@@ -70,7 +70,7 @@ GitHub Issue 番号のみの branch → 最初の meaningful commit → 直ち�
 
 - `templates/agent-routing/` の route 契約: top-level 委譲を実際に行う段階で導入
 - worktree の setup/teardown 入口（`.config/wt.toml`・`scripts/worktree/`・`orca.yaml`）: worktree 運用開始時に `worktree-workflow` に従い materialize
-- GitHub remote / repository 作成、`main` 保護設定、merge method 設定: remote 決定後に `github-delivery` の baseline へ reconcile
+- GitHub remote: `rebuildup/mace`、初期 main は d3bf32e。main 保護・merge method・native Issue dependency metadata・Linear確認は OPS-01 (#43) で reconcile。管理設定を適用済みと見なさない。
 
 ## Mace 固有の開発ゲート
 
