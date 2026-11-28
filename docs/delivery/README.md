@@ -6,7 +6,7 @@
 - `coverage`: FR/NFR/INV/F/AC/A/EG→担当work unit/Issue→検証ID→status/evidence。
 - `NOT RUN` は未実施。PASSには対象SHA、実行環境・手順・期待/実測・証跡を要求する。
 - Planning modeでは欠損・未知ID・参照先欠落・循環・未割当を拒否する。Qualification modeは必須NOT RUN/FAIL/BLOCKED・根拠なしPASS・候補と異なるSHAを拒否する。
-- GitHubネイティブIssue依存metadataは #43 で設定・readbackする。現在は本文の具体的blocked-byと本ファイルの対応を確認済み。
+- GitHubネイティブIssue依存metadata（blocked_by）は OPS-01 (#43) で `depends_on` に基づき登録・readback済み（ADR-0004）。`depends_on_work_units` のみの依存は本ファイルがSoT。
 
 ## 機械検証（#44 / M0-02b）
 
