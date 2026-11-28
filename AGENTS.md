@@ -5,7 +5,7 @@
 ## Project
 
 - Mace (`mace`): Rust 製ツール。対象環境は Linux / macOS / Windows。初期リリースは v0.1.0。
-- プロダクト要求の正本は `docs/concept/CONCEPT-v1.0.md`、技術設計の正本は `docs/design/TECHNICAL-DESIGN-v1.0.md`（Final 確定後）。**現時点で入力資料は未提供であり、目的・要求・設計を推測して実装しない。**
+- プロダクト要求の正本は `docs/concept/CONCEPT-v1.0.md`、技術設計の正本は `docs/design/TECHNICAL-DESIGN-v1.0.md`。Concept v1.0は凍結、Technical Design v1.0 Finalが唯一の技術正本。M0 evidence gateが未検証のため、Binding本実装を先行させない。
 - 文書の正本配置と版管理は `docs/README.md` と `docs/adr/ADR-0002` に従う。
 
 ## Sources of truth
@@ -71,3 +71,11 @@ GitHub Issue 番号のみの branch → 最初の meaningful commit → 直ち�
 - `templates/agent-routing/` の route 契約: top-level 委譲を実際に行う段階で導入
 - worktree の setup/teardown 入口（`.config/wt.toml`・`scripts/worktree/`・`orca.yaml`）: worktree 運用開始時に `worktree-workflow` に従い materialize
 - GitHub remote / repository 作成、`main` 保護設定、merge method 設定: remote 決定後に `github-delivery` の baseline へ reconcile
+
+## Mace 固有の開発ゲート
+
+- 正本は `docs/README.md` の参照に従う。各IssueからFR/NFR/INV/F/AC、契約、テストID、証跡へ追跡する。`docs/delivery/traceability.yaml` を更新し、未実施をPASSにしない。
+- M0-07、M1-14、M3-07の明示的な人間Sign-offはマイルストーンの成立判定のみ。通常ticket PRは採用済みquality gate後に自律landingする。release PRの承認は別。
+- M1-01 Domain＋境界Trait → M1-06 wire型を固定し、その後に依存実装を並列化する。
+- A-02は専用CLI/MCPをシステムプロンプトで誘導しただけ、非公開内部ファイルの改変、文字列横取り・擬似状態でPASSとしない。必要な正式境界を実測する。
+- 正本の受入条件・Conceptを局所実装の都合で縮小しない。未確定はEvidence Gateとして明示する。

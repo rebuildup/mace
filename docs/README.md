@@ -1,21 +1,13 @@
 # Documentation map
 
-Mace の正本（source of truth）の配置と版管理ルール。
+| 正本・記録 | 役割 |
+|---|---|
+| [Concept v1.0](concept/CONCEPT-v1.0.md) | Frozen。目的・要求の上位正本 |
+| [Technical Design v1.0 Final](design/TECHNICAL-DESIGN-v1.0.md) | 技術設計の唯一の正本 |
+| [RC1 source record](design/TECHNICAL-DESIGN-v1.0-rc1.md) | 履歴資料（対話からの構造・差分転記、非正本） |
+| [Final review](reviews/FINAL-REVIEW.md) | レビュー7点の内容転記・反映追跡 |
+| [Development plan](plan/DEVELOPMENT-PLAN.md) | マイルストーン・実装順 |
+| [Traceability](delivery/traceability.yaml) | 要求→Issue→検証・証跡 |
+| [ADR](adr/) | 決定・変更理由 |
 
-## 正本一覧
-
-| 文書 | 役割 | 状態 |
-| --- | --- | --- |
-| `concept/CONCEPT-v1.0.md` | プロダクトの目的・要求。**要求の正本。変更しない** | 入力資料未提供・配置待ち |
-| `design/TECHNICAL-DESIGN-v1.0.md` | 技術設計の正本（Technical Design v1.0 Final）。RC1 と最終レビューの指摘を反映した版 | 入力資料未提供・配置待ち |
-| `design/TECHNICAL-DESIGN-v1.0-rc1.md` | Final の入力となった RC1 スナップショット | 入力資料未提供・配置待ち |
-| `reviews/FINAL-REVIEW.md` | Technical Design v1.0 RC1 に対する最終レビュー（7点の指摘を含む） | 入力資料未提供・配置待ち |
-| `plan/DEVELOPMENT-PLAN.md` | M0〜M3 の開発計画。契約先行の実装順序を定義 | 骨格のみ・内容は設計確定後 |
-| `adr/` | 長期的な設計・運用判断の記録 | ADR-0001, ADR-0002 あり |
-
-## 版管理ルール
-
-- Concept v1.0 は確定版として扱い、内容を変更しない。変更が必要な場合は新しい版（v1.1 等）として起こし、旧版を残す。
-- Technical Design は `RCn`（レビュー候補）→ `Final`（正本）の順で版を重ねる。Final 確定後に RC 版を編集しない。
-- レビュー記録は `reviews/` に残し、指摘と Final への反映対応を追跡可能にする。
-- 実装の契約（型・CLI・設定スキーマ等）は Technical Design Final を正本とし、コードはそれに従う。乖離が生じた場合は設計側を先に更新する。
+Concept変更は新しい版でのみ行う。Technical Design Finalを唯一の設計正本として保ち、必要な改訂を先に行う。Issue、PR、契約型、テストは正本を参照し、別の仕様を作らない。RC1とレビューは実装指示ではない。実機証跡が必要なGateは未検証のままであり、設計正本化はPASS判定を意味しない。会話の入力資料は正確な意味の保存を目的として統合・転記したもので、元の逐語ファイルを取得したものではない。

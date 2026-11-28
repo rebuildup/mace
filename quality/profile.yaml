@@ -1,7 +1,7 @@
 schema_version: 1
 profile_version: "0.1.0"
 updated: "2026-11-29"
-source_revision: "M0-01 project initialization"
+source_revision: "M0-02 design baseline"
 
 project:
   name: mace
@@ -10,9 +10,9 @@ project:
   primary_targets: [linux, macos, windows]
   initial_release: "v0.1.0"
   notes: >
-    Product requirements are pending Concept v1.0 input.
-    Change-type mapping below is the M0 baseline and must be
-    recompiled when Technical Design v1.0 Final lands.
+    Concept v1.0 and Technical Design v1.0 Final define acceptance.
+    M0 native evidence is NOT RUN; domain-specific entries are
+    materialized with their implementation issues.
 
 toolchain:
   rust: "1.100.1 (rust-toolchain.toml; rustup shim is canonical)"
@@ -90,3 +90,12 @@ coverage_policy:
 failure_policy:
   false_green: prohibited
   skipped_or_ignored_checks: prohibited
+
+product_qualification:
+  canonical_design: docs/design/TECHNICAL-DESIGN-v1.0.md
+  traceability: docs/delivery/traceability.yaml
+  evidence_status: NOT RUN
+  milestone_sign_off: [M0-07, M1-14, M3-07]
+  note: "Milestone sign-off is separate from routine ticket integration and release merge authorization."
+  ticket_scope: "T0-T3 as applicable; targeted T4 only for explicit evidence needs"
+  candidate_scope: "T0-T5, AC-01 through AC-15, current candidate SHA"
