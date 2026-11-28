@@ -22,3 +22,7 @@ run = "cargo fmt --check && cargo clippy --all-targets -- -D warnings"
 [tasks.build]
 description = "Build release artifacts"
 run = "cargo build --release"
+
+[tasks.traceability]
+description = "Validate docs/delivery/traceability.yaml (planning mode)"
+run = "cargo run --bin tracecheck -- --mode planning docs/delivery/traceability.yaml"
