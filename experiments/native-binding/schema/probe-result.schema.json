@@ -1,0 +1,74 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rebuildup/mace/experiments/native-binding/schema/probe-result.schema.json",
+  "title": "Mace Native Binding ProbeResult",
+  "description": "Technical Design v1.0 Final §6 の ProbeResult。実機検証の結果を捏造せず、未検証は unverified とする。実行可能な検証は `cargo run --bin probecheck` が行う。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "probe_id",
+    "harness",
+    "harness_version",
+    "environment_ref",
+    "capability",
+    "result",
+    "observations",
+    "evidence_refs",
+    "reproduction",
+    "limitations"
+  ],
+  "properties": {
+    "probe_id": {
+      "type": "string",
+      "pattern": "^A-(0[1-9]|1[0-4])$",
+      "description": "probe catalog の ID（A-01〜A-14）"
+    },
+    "harness": {
+      "type": "string",
+      "minLength": 1,
+      "description": "検証対象ハーネス名（例: claude-code, codex, acp-<agent>）"
+    },
+    "harness_version": {
+      "type": "string",
+      "minLength": 1,
+      "description": "固定したハーネス/SDK/CLI の版"
+    },
+    "environment_ref": {
+      "type": "string",
+      "minLength": 1,
+      "description": "environment record への参照（experiments/native-binding/environments/ 配下のパス等）"
+    },
+    "capability": {
+      "type": "string",
+      "minLength": 1,
+      "description": "検証した能力の要約（catalog の capability と対応）"
+    },
+    "result": {
+      "enum": ["verified", "conditional", "unsupported", "unverified", "failed"],
+      "description": "verified=実機確認 / conditional=条件付き成立 / unsupported=非対応確認 / unverified=未検証・部分観測 / failed=probe 実行失敗"
+    },
+    "observations": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "実際に観測した事実。期待の写しではなく一次観測を書く"
+    },
+    "evidence_refs": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "一次ログ・成果物への参照。verified/conditional/unsupported/failed では必須"
+    },
+    "reproduction": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "再現手順。fixture SHA・コマンド・前提を含める"
+    },
+    "limitations": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1 },
+      "description": "未確認事項・条件・既知の制約。なければ空配列"
+    }
+  }
+}
