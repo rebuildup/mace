@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rebuildup/mace/experiments/native-binding/schema/environment-record.schema.json",
+  "title": "Mace Native Binding Environment Record",
+  "description": "probe 実行環境の記録。秘密値（トークン・キー・パスワード）は絶対に書かない。auth_method には方式名のみ記す。実行可能な検証は `cargo run --bin probecheck` が行う。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "environment_id",
+    "recorded_at",
+    "os",
+    "os_version",
+    "arch",
+    "harness",
+    "harness_version",
+    "model",
+    "permission_mode",
+    "feature_flags",
+    "auth_method"
+  ],
+  "properties": {
+    "environment_id": { "type": "string", "minLength": 1 },
+    "recorded_at": {
+      "type": "string",
+      "minLength": 1,
+      "description": "記録日時（RFC 3339 推奨）"
+    },
+    "os": { "type": "string", "minLength": 1 },
+    "os_version": { "type": "string", "minLength": 1 },
+    "arch": { "type": "string", "minLength": 1 },
+    "harness": { "type": "string", "minLength": 1 },
+    "harness_version": { "type": "string", "minLength": 1 },
+    "model": {
+      "type": "string",
+      "minLength": 1,
+      "description": "使用モデル識別子。未固定ならその旨を書く"
+    },
+    "permission_mode": {
+      "type": "string",
+      "minLength": 1,
+      "description": "権限モード（例: default, plan, acceptEdits, bypassPermissions とその設定根拠）"
+    },
+    "feature_flags": {
+      "type": "object",
+      "description": "有効/無効にした機能フラグ。値は真偽値・文字列・数値"
+    },
+    "auth_method": {
+      "type": "string",
+      "minLength": 1,
+      "description": "認証方式の名前のみ（例: oauth-device-flow）。秘密値は禁止"
+    },
+    "notes": { "type": "string" }
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "schema_version": 1,
+  "format": "JSON-compatible",
+  "design_ref": "docs/design/TECHNICAL-DESIGN-v1.0.md §6 (Experiment A / M0 evidence gate)",
+  "notes": "正常系は各 probe 最低3回、異常系（権限拒否・競合・切断等）は別 run として同一形式で記録する。A-02/03/04/06/08/10 は重要 probe。",
+  "probes": [
+    { "probe_id": "A-01", "capability": "セッションと実行IDの構造化取得", "critical": false, "min_normal_runs": 3 },
+    { "probe_id": "A-02", "capability": "通常のネイティブ操作から外部実行先へ接続（§5禁止例を除外）", "critical": true, "min_normal_runs": 3 },
+    { "probe_id": "A-03", "capability": "委譲と結果の双方向・対応付き交換", "critical": true, "min_normal_runs": 3 },
+    { "probe_id": "A-04", "capability": "親・外部実行のネイティブ待機/通知関係維持", "critical": true, "min_normal_runs": 3 },
+    { "probe_id": "A-05", "capability": "応答完了・実行中・待機・終了を必要範囲で識別", "critical": false, "min_normal_runs": 3 },
+    { "probe_id": "A-06", "capability": "外部入力で同一セッションを安全に継続", "critical": true, "min_normal_runs": 3 },
+    { "probe_id": "A-07", "capability": "入力受付と対応する処理境界の識別", "critical": false, "min_normal_runs": 3 },
+    { "probe_id": "A-08", "capability": "安全な移譲のための停止境界", "critical": true, "min_normal_runs": 3 },
+    { "probe_id": "A-09", "capability": "管理対象の取消要求と結果確認", "critical": false, "min_normal_runs": 3 },
+    { "probe_id": "A-10", "capability": "委譲後の権限制約の実効性", "critical": true, "min_normal_runs": 3 },
+    { "probe_id": "A-11", "capability": "ネイティブ入力から構造化助言を取得・検証", "critical": false, "min_normal_runs": 3, "note": "M0-06 で補完" },
+    { "probe_id": "A-12", "capability": "切断後の既存実行照合", "critical": false, "min_normal_runs": 3 },
+    { "probe_id": "A-13", "capability": "セッション入力の排他", "critical": false, "min_normal_runs": 3 },
+    { "probe_id": "A-14", "capability": "Mace解除後も元のハーネスを独立利用", "critical": false, "min_normal_runs": 3 }
+  ]
+}
