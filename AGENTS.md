@@ -1,0 +1,73 @@
+# Mace — Agent Root Contract
+
+このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.14.1（commit `2ac7951c01cdce3a59dade7eb6434e9b13382cb8`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
+
+## Project
+
+- Mace (`mace`): Rust 製ツール。対象環境は Linux / macOS / Windows。初期リリースは v0.1.0。
+- プロダクト要求の正本は `docs/concept/CONCEPT-v1.0.md`、技術設計の正本は `docs/design/TECHNICAL-DESIGN-v1.0.md`（Final 確定後）。**現時点で入力資料は未提供であり、目的・要求・設計を推測して実装しない。**
+- 文書の正本配置と版管理は `docs/README.md` と `docs/adr/ADR-0002` に従う。
+
+## Sources of truth
+
+- released source state: `main`
+- release integration line: `release-x-y-z`（v0.1.0 では `release-0-1-0`）
+- durable work / acceptance criteria / dependency: GitHub Issues（title/body は日本語）
+- review / validation evidence: GitHub Pull Requests
+- secret value: Infisical（application が secret を使う段階で `secrets-management` に従い導入。plaintext `.env` を canonical store にしない）
+
+## Bootstrap / validation
+
+- toolchain: `rust-toolchain.toml`（rustup shim が canonical。mise.toml に rust version の独立 pin を作らない）
+- `mise run setup` — 依存取得 + build
+- `mise run test` / `mise run lint` / `mise run build`
+- 品質ゲートの stage 別定義は `quality/profile.yaml` が正本
+
+## 作業開始の約束
+
+GitHub Issue 番号のみの branch → 最初の meaningful commit → 直ちに push → 直ちに PR（active なら Draft、readiness を満たせば Ready）。ticket-class PR は自律 landing、`release-* -> main` は explicit user authorization が必要。詳細は `.agents/skills/github-delivery/SKILL.md`。
+
+## Skill routing（能力 → 担当）
+
+| 能力 | Skill（`.agents/skills/` 配下） | 使う場面 |
+| --- | --- | --- |
+| 実装判断の優先順位・user へ返す判断 | engineering-decisions | 設計・実装・修正方針の決定時 |
+| 全体品質・要求保存・アンチケース | system-quality | 初期化・新規実装・機能追加・要求変更・再構成時 |
+| 命名・責務・階層 | code-naming | コードの初回実装・追加・変更・リネーム時 |
+| 品質ゲート・検証レベル | quality-gate | 検証設計・CI・動作確認レベルの判断時 |
+| 不変条件の保証設計 | correctness-assurance | 重要な不変条件を持つ処理の設計時 |
+| GitHub delivery | github-delivery | Issue/branch/PR/release の運用時 |
+| release planning | linear-release-control | Linear で release goal/health を管理する場合 |
+| 見積もり | agent-delivery-estimation | 中長期の release 計画・capacity 判断時 |
+| 脆弱性情報 | security-maintenance | dependency / framework の脆弱性対応時 |
+| 設計前整理 | design-refinement | 非自明な feature/architecture/product design の実装前 |
+| prose（文書・Issue・PR） | writing-discipline | README/ADR/Issue/PR/commit 等の文章を書く時 |
+| 日本語の自然さ | natural-japanese | 日本語の読み手向け文章の推敲時 |
+| 中断復旧 | agent-recovery | session/sandbox 中断からの復旧時 |
+| onboarding docs | onboarding | fresh contributor 向け docs の整備・更新時 |
+| 並行委譲 | parallel-orchestration | subagent / 複数 worker への分解・委譲時 |
+| worker runtime 分離 | sandbox-runtime | implementation worker の独立 runtime が必要な時 |
+| worktree lifecycle | worktree-workflow | worktree 作成・削除・cache 運用時 |
+| Skill 選定 | skill-selection | 新しい Skill 導入・再評価時 |
+| バグ診断 | diagnosing-bugs | 再現できる失敗・性能劣化の診断時 |
+| diff レビュー | code-review | branch/PR の規約・仕様照合レビュー時 |
+| TDD（**手動起動**） | `.agents/skills/tdd/SKILL.md` | user が明示的に TDD/失敗 test を求めた時、または安価な回帰 test 経路が明確な bug 修正時 |
+
+## House rules
+
+- source code（identifier・comment・developer log を含む）と commit message は英語。internal documentation・Issue・PR・review discussion は日本語。localization resource は例外。
+- commit message 形式: `<work-prefix>: <ごく短い title>`
+- text search は `rg` / `rg --files`
+- 新しい script を `.py` で追加しない。project の言語（Rust）か shell を使う
+- 新しい container definition は `Containerfile`
+- project 固有の rule を global 設定・home directory・agent の私的 memory にだけ置かない。repository に残す
+
+## 文書を書く前に
+
+残る文章（README・ADR・Issue・PR・commit・設計文書）を書く前に `writing-discipline`（日本語なら `natural-japanese` も）を読む。
+
+## Deferred（現時点で未 materialize）
+
+- `templates/agent-routing/` の route 契約: top-level 委譲を実際に行う段階で導入
+- worktree の setup/teardown 入口（`.config/wt.toml`・`scripts/worktree/`・`orca.yaml`）: worktree 運用開始時に `worktree-workflow` に従い materialize
+- GitHub remote / repository 作成、`main` 保護設定、merge method 設定: remote 決定後に `github-delivery` の baseline へ reconcile

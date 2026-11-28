@@ -1,0 +1,92 @@
+schema_version: 1
+profile_version: "0.1.0"
+updated: "2026-11-29"
+source_revision: "M0-01 project initialization"
+
+project:
+  name: mace
+  type: cli
+  language: rust
+  primary_targets: [linux, macos, windows]
+  initial_release: "v0.1.0"
+  notes: >
+    Product requirements are pending Concept v1.0 input.
+    Change-type mapping below is the M0 baseline and must be
+    recompiled when Technical Design v1.0 Final lands.
+
+toolchain:
+  rust: "1.100.1 (rust-toolchain.toml; rustup shim is canonical)"
+  rust_components: [rustfmt, clippy]
+  package_manager: cargo
+  task_runner: mise
+  package_manager_js_ts: bun # only for agent skill tooling; no JS/TS runtime code yet
+
+test_taxonomy:
+  unit:
+    meaning: "Pure/domain logic, isolated modules, error branches"
+    command: "cargo test --lib"
+    status: scaffolded
+  integration:
+    meaning: "Multiple real boundaries (CLI I/O, filesystem, config)"
+    command: "cargo test --test '*'"
+    status: pending-first-implementation
+  smoke:
+    meaning: "Binary startup and critical entry path"
+    command: "cargo run -- --help (planned)"
+    status: pending-first-implementation
+  e2e:
+    meaning: "User-visible critical flows on target OSes"
+    command: null
+    status: pending-design
+
+change_type_verification:
+  pure_logic: [unit]
+  cli_io_or_config: [unit, integration, smoke]
+  release_candidate: [full integration, critical e2e, release-specific checks]
+  packaging_or_distribution: [build, smoke on each target OS]
+
+entry_points:
+  setup: "mise run setup"
+  test: "mise run test"
+  lint: "mise run lint"
+  build: "mise run build"
+
+worker_gate:
+  - "cargo fmt --check"
+  - "cargo clippy --all-targets -- -D warnings"
+  - "cargo test"
+
+ticket_integration_gate:
+  - "mise run lint"
+  - "mise run test"
+  - "current-SHA evidence bound to PR head"
+
+stack_reconciliation:
+  policy: "re-run affected verification when predecessor SHA changes; never reuse old green"
+
+release_gate:
+  - "mise run lint"
+  - "mise run test"
+  - "mise run build"
+  - "target-OS matrix check (linux/macos/windows) at candidate freeze"
+  - "publication verification per project-local release contract (tag/GitHub Release TBD)"
+
+ci:
+  provider: github-actions
+  status: initial-workflow-committed
+  triggers:
+    pull_request: "full worker gate (fmt, clippy, test) on ubuntu/windows/macos"
+    push_main: "same gate as post-merge health"
+    workflow_dispatch: "manual full verification"
+  resource_policy:
+    concurrency_cancel_in_progress: true
+    timeout_minutes: 20
+    required_status_checks_on_main: false # per github-delivery baseline; merge executor enforces release-only main
+
+coverage_policy:
+  enabled: false
+  reason: "No coverage baseline yet; revisit when domain logic exists"
+
+failure_policy:
+  false_green: prohibited
+  skipped_or_ignored_checks: prohibited

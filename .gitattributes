@@ -1,0 +1,7 @@
+# Normalize text files to LF in the repository.
+* text=auto
+
+# Vendored agent skills and the lockfile must keep LF so that
+# skills-lock.json computedHash verification is stable across platforms.
+.agents/skills/** text eol=lf
+skills-lock.json text eol=lf

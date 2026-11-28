@@ -1,0 +1,24 @@
+# Project-local task entry points.
+# Rust toolchain itself is pinned by rust-toolchain.toml (rustup shim);
+# do not duplicate a rust version pin here.
+
+[settings]
+# rust-toolchain.toml is the canonical version source (rustup shim).
+# Do not let mise treat it as a request to install its own rust backend.
+idiomatic_version_file_enable_tools = []
+
+[tasks.setup]
+description = "Fetch dependencies and build the workspace"
+run = "cargo fetch && cargo build"
+
+[tasks.test]
+description = "Run the test suite"
+run = "cargo test"
+
+[tasks.lint]
+description = "Format check + clippy with warnings denied"
+run = "cargo fmt --check && cargo clippy --all-targets -- -D warnings"
+
+[tasks.build]
+description = "Build release artifacts"
+run = "cargo build --release"
