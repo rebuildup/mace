@@ -11,7 +11,7 @@
 //! The transcript contains every raw message in both directions, which is the
 //! primary evidence for ProbeResult records.
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
@@ -74,7 +74,8 @@ impl AppServer {
         let mut line = String::new();
         let n = {
             let mut r = self.stdout.lock().unwrap();
-            r.read_line(&mut line).map_err(|e| format!("read error: {e}"))?
+            r.read_line(&mut line)
+                .map_err(|e| format!("read error: {e}"))?
         };
         if n == 0 {
             return Ok(None);
@@ -106,11 +107,7 @@ impl AppServer {
 
 /// Read until the JSON-RPC response for `want_id` arrives.
 /// Server->client requests are declined conservatively and recorded.
-fn wait_response(
-    server: &AppServer,
-    want_id: u64,
-    deadline: Instant,
-) -> Result<Value, String> {
+fn wait_response(server: &AppServer, want_id: u64, deadline: Instant) -> Result<Value, String> {
     loop {
         if Instant::now() > deadline {
             return Err(format!("timeout waiting for response id={want_id}"));
@@ -207,7 +204,10 @@ fn main() {
         )
         .expect("send initialize");
     match wait_response(&server, init_id, deadline) {
-        Ok(v) => eprintln!("initialize -> {}", serde_json::to_string(&v).unwrap_or_default()),
+        Ok(v) => eprintln!(
+            "initialize -> {}",
+            serde_json::to_string(&v).unwrap_or_default()
+        ),
         Err(e) => {
             eprintln!("initialize failed: {e}");
             std::process::exit(1);
@@ -260,7 +260,9 @@ fn main() {
         "input": [{"type": "text", "text": prompt}],
         "cwd": cwd.to_string_lossy(),
     });
-    let turn_req = server.request("turn/start", turn_params).expect("send turn/start");
+    let turn_req = server
+        .request("turn/start", turn_params)
+        .expect("send turn/start");
     let turn_resp = match wait_response(&server, turn_req, deadline) {
         Ok(v) => v,
         Err(e) => {
@@ -276,7 +278,8 @@ fn main() {
     eprintln!("turn id: {turn_id}");
 
     // wait for turn/completed notification (or interrupt)
-    let interrupt_deadline = interrupt_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
+    let interrupt_deadline =
+        interrupt_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut interrupted = false;
     loop {
         if Instant::now() > deadline {
