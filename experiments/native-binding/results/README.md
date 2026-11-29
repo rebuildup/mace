@@ -15,7 +15,7 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 | probe_id | 能力 | claude-code (2026-11-29) | codex | acp-claude-agent | opencode (2026-11-29, #59) |
 |---|---|---|---|---|---|
 | A-01 | セッションと実行IDの構造化取得 | verified | verified | verified（3 runs） | verified（ses_/msg_/prt_ ID、step_finish、3 runs） |
-| A-02 | 外部実行先への接続 | conditional | unverified | unverified | conditional（serve+`--server`+password認証、localhost のみ、3 runs） |
+| A-02 | 外部実行先への接続 | conditional | unverified | unverified | verified（serve+`--server`+password認証、localhost 3 runs + Tailscale 越し別ホスト device-mac 1 run） |
 | A-03 | 委譲と結果の双方向交換 | verified | unverified | conditional（Agent tool async subagent、1 run） | verified（subagent tool、子 sessionID 相関の background-result、3 runs） |
 | A-04 | 親・外部実行の待機/通知 | conditional | conditional | verified（session/update push + stopReason、3 runs） | conditional（client blocking + busy/idle polling + background_wait、run-2 で job 完了通知ハング） |
 | A-05 | 状態識別 | verified | conditional | verified（3 runs） | verified（step_start/finish reason、error type=aborted、background_wait、3 runs） |
@@ -47,6 +47,7 @@ codex の verified/conditional は branch `5`（PR #49）の `results/2026-11-29
 - **構造化 ID**: sessionID(`ses_*`)・messageID(`msg_*`)・partID(`prt_*`) が全イベントに付随。`step_finish.part.reason`（stop/tool-calls 等）・tokens/cost/snapshot も取得可能。
 - **委譲（A-03）**: `subagent` tool が agent=general のバックグラウンド子セッションを起動。子 sessionID 宛にフォローアップ送信可能で、結果は `<background-result kind="subagent" sessionID=...>` で相関配送。
 - **外部実行・切断（A-02/A-12）**: `--server` 実行はサーバープロセス上で turn が完走。クライアントを taskkill で切断してもサーバー側 session は継続し `outcome=succeeded` まで到達。`GET /api/session/<id>` と `/message`（created/firstToken/completed）で照合可能。
+- **真のリモート実行（A-02 run-4）**: Windows クライアント (opencode 2.4.2) から Tailscale 経由で別ホスト device-mac (macOS 27.2.0 arm64) の `opencode serve 2.3.2` (port 54931, OPENCODE_PASSWORD basic auth) に接続し、`POST /api/session/{id}/model` + `/prompt` で推論をリモートホストのプロバイダ資格情報で完走（reply "OK", outcome=succeeded）。API 駆動のためクライアント cwd 問題を回避可能。制約: TLS なし、クライアント/サーバー版差は警告のみ。
 - **待機/通知（A-04/A-07/A-13）**: クライアントは turn 完了までブロッキング。busy 中の同一 session への入力はサーバー側でキューイングされ逐次処理（turn 割り込みなし）。ただし run-2 で背景 shell job の `background_wait` 完了通知がクライアントに届かずハングを観測 — background job を伴う turn の待機は信頼性未確認。
 - **停止/取消（A-08/A-09）**: `POST /api/session/<id>/interrupt` → `{"interrupted":true}`、イベントに `error type=aborted`、session `outcome=interrupted`。interrupt 後も同一 sessionID を `--session` で再開可能（RESUMED 応答・outcome=succeeded）。
 - **権限（A-10）**: `permissions` 設定で tool を実効的に除外可能（隔離 profile + deny-all で write tool 不発・ファイル未作成）。ただしユーザーのグローバル `allow *` が先勝ちで、プロジェクト側 deny では上書き不能 — 通常 route では write（プロジェクト外含む）も無確認で実行される。
