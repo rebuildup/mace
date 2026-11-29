@@ -1,0 +1,308 @@
+//! RPC method surface for the v0.0.1 local loop (subset of TD 12.3).
+//!
+//! Methods marked `admin.*` are a provisional v0.0.1 management extension;
+//! the full §12.3 surface (execution.*/invocation.*/advisory.*/artifact.*)
+//! is fixed by M1-06 for v0.0.1's product line and is not claimed here.
+
+use mace_core::ids::*;
+use mace_core::types::*;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+/// Method name constants.
+pub mod method {
+    pub const HOST_HELLO: &str = "host.hello";
+    pub const HOST_ATTACH: &str = "host.attach";
+    pub const HOST_STATUS: &str = "host.status";
+    pub const DELIVERY_SUBMIT: &str = "delivery.submit";
+    pub const DELIVERY_INSPECT: &str = "delivery.inspect";
+    pub const EVENTS_AVAILABLE: &str = "events.available";
+    pub const EVENTS_READ: &str = "events.read";
+    pub const EVENTS_ACK: &str = "events.ack";
+    pub const STREAMS_LIST: &str = "streams.list";
+    pub const EVIDENCE_RECORD: &str = "evidence.record";
+    // Provisional v0.0.1 admin surface (pending M1-06 full contract).
+    pub const ADMIN_MARKER_CREATE: &str = "admin.marker.create";
+    pub const ADMIN_MARKER_GET: &str = "admin.marker.get";
+    pub const ADMIN_MARKER_LIST: &str = "admin.marker.list";
+    pub const ADMIN_MARKER_STOP: &str = "admin.marker.stop";
+    pub const ADMIN_PARTICIPANT_REGISTER: &str = "admin.participant.register";
+    pub const ADMIN_TARGET_REGISTER: &str = "admin.target.register";
+}
+
+// ---------- host.* ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostHelloParams {
+    pub expected: ExpectedIdentity,
+    pub versions: VersionInfo,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ExpectedIdentity {
+    pub authority_id: String,
+    pub target_id: TargetId,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VersionInfo {
+    pub protocol_version: u32,
+    pub host_version: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostHelloResult {
+    pub identity: crate::types::ConnectionIdentity,
+    pub capabilities: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostAttachParams {
+    pub identity: crate::types::ConnectionIdentity,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostAttachResult {
+    /// New connection generation fencing previous attaches.
+    pub connection_generation: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostStatusParams;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct HostStatusResult {
+    pub host_instance_id: String,
+    pub uptime_secs: u64,
+    pub active_executions: u32,
+    pub pending_deliveries: u32,
+    pub outbox_pending_events: u64,
+}
+
+// ---------- delivery.* ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliverySubmitParams {
+    pub delivery: WireDelivery,
+}
+
+/// Wire form of a delivery; mirrors `mace_core::delivery::Delivery` with
+/// canonical field names.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WireDelivery {
+    pub delivery_id: DeliveryId,
+    pub marker_id: MarkerId,
+    pub execution_id: ExecutionId,
+    pub expected_generation: u64,
+    pub address: WireDeliveryAddress,
+    pub mode: WireDeliveryMode,
+    pub payload_ref: String,
+    pub payload_digest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum WireDeliveryAddress {
+    Marker,
+    Participant { participant_id: ParticipantId },
+    NativeInvocation { invocation_id: InvocationId },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WireDeliveryMode {
+    Normal,
+    Activation,
+    NativeReply,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliverySubmitResult {
+    /// Durable acceptance state; duplicates return the recorded state.
+    pub delivery_id: DeliveryId,
+    pub state: DeliveryState,
+    /// True when this was an idempotent replay of a recorded operation.
+    pub replayed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryInspectParams {
+    pub delivery_id: DeliveryId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryInspectResult {
+    pub delivery_id: DeliveryId,
+    pub state: DeliveryState,
+    pub last_error: Option<String>,
+    pub attempts: u32,
+}
+
+// ---------- events.* / streams.* ----------
+
+/// `events.available` notification params (Host -> Authority).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventsAvailableParams {
+    pub stream_id: StreamId,
+    pub latest_seq: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventsReadParams {
+    pub stream_id: StreamId,
+    pub after_seq: u64,
+    pub limit: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventsReadResult {
+    pub events: Vec<crate::types::EventEnvelope>,
+    /// Highest contiguous seq the authority may ack after persisting.
+    pub contiguous_upto: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventsAckParams {
+    pub stream_id: StreamId,
+    /// Last contiguous acked seq; non-contiguous acks are rejected.
+    pub last_contiguous_seq: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EventsAckResult {
+    pub acked_seq: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamsListParams {
+    #[serde(default)]
+    pub target_id: Option<TargetId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamInfo {
+    pub stream_id: StreamId,
+    pub kind: StreamKind,
+    pub retained_from_seq: u64,
+    pub latest_seq: u64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamKind {
+    /// Per-execution event stream.
+    Execution,
+    /// Host management stream (execution_id may be absent).
+    HostManagement,
+    /// Marker-level management stream.
+    MarkerManagement,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StreamsListResult {
+    pub streams: Vec<StreamInfo>,
+}
+
+// ---------- evidence.record ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EvidenceRecordParams {
+    pub evidence: WireVerificationResult,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WireVerificationResult {
+    pub evidence_id: EvidenceId,
+    pub marker_id: MarkerId,
+    pub objective_revision: String,
+    pub acceptance_ref: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub artifact_ref: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit_oid: Option<String>,
+    pub verification_run_id: String,
+    pub verifier_id: String,
+    pub outcome: VerificationOutcome,
+    pub summary_ref: String,
+    /// UTC RFC 3339.
+    pub verified_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct EvidenceRecordResult {
+    pub evidence_id: EvidenceId,
+    /// True when identical content was already recorded (idempotent).
+    pub replayed: bool,
+}
+
+// ---------- admin.* (provisional v0.0.1) ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerCreateParams {
+    pub marker: WireMarkerCreate,
+    #[serde(default)]
+    pub operation_id: Option<OperationId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WireMarkerCreate {
+    pub objective_anchor: serde_json::Value,
+    pub policy_ref: String,
+    pub budget: Option<TermBudget>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerCreateResult {
+    pub marker_id: MarkerId,
+    pub generation: u64,
+    pub revision: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerGetParams {
+    pub marker_id: MarkerId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerGetResult {
+    pub marker: Marker,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerListParams {
+    #[serde(default)]
+    pub status: Option<MarkerStatus>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerListResult {
+    pub markers: Vec<MarkerId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerStopParams {
+    pub marker_id: MarkerId,
+    pub reason: String,
+    #[serde(default)]
+    pub operation_id: Option<OperationId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerStopResult {
+    pub marker_id: MarkerId,
+    pub status: MarkerStatus,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminParticipantRegisterParams {
+    pub participant: Participant,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminTargetRegisterParams {
+    pub target: Target,
+}
+
+/// Catch-all for methods not yet typed: params/result stay opaque JSON.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OpaqueParams(pub Value);
