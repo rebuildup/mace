@@ -666,7 +666,9 @@ mod tests {
     use std::path::Path;
 
     fn real_doc() -> Value {
-        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("docs/delivery/traceability.yaml");
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
+            .join("docs/delivery/traceability.yaml");
         let text = fs::read_to_string(path).unwrap();
         serde_json::from_str(&text).unwrap()
     }
