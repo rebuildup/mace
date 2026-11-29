@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-06",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "外部入力で同一セッションを安全に継続",
+  "result": "verified",
+  "observations": [
+    "--resume <session-id> で同一 session_id のまま新規 stream-json セッションを開始（3 run 全て同一 ID）",
+    "resume 後のプロンプト応答で前 turn の内容を想起",
+    "kill 後の resume でも同一 session_id で継続"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-06/claude-code/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "same as basic + --resume <session-id>  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": []
+}

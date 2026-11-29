@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-07",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "入力受付と対応する処理境界の識別",
+  "result": "conditional",
+  "observations": [
+    "--replay-user-messages で投入 user message が stdout にエコーされ受付確認可能",
+    "interrupt の control_response に still_queued フィールドがあり入力キューの存在を示唆",
+    "result.queued_turn_count フィールドで滞留 turn 数を観測"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-07/claude-code/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "cargo run -q --example claudeprobe -- --log experiments/native-binding/results/2026-11-29/A-07/claude-code/run-2/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --route openrouter-free --timeout-ms 240000  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": [
+    "受付 ACK と処理開始の厳密な境界は未確定"
+  ]
+}
