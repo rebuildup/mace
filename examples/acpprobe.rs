@@ -183,7 +183,7 @@ fn wait_response(
             match method.as_str() {
                 "session/request_permission" => {
                     let outcome = if permission == "allow" {
-                        json!({"outcome": {"outcome": "selected", "optionId": "allow"}})
+                        json!({"outcome": {"outcome": "selected", "optionId": "allow-once"}})
                     } else {
                         json!({"outcome": {"outcome": "selected", "optionId": "reject"}})
                     };
@@ -207,6 +207,7 @@ fn main() {
     let mut prompt = String::new();
     let mut session_id: Option<String> = None;
     let mut permission = "deny".to_string();
+    let mut mode: Option<String> = None;
     let mut timeout_ms: u64 = 300_000;
     let mut cancel_after_ms: Option<u64> = None;
 
@@ -218,6 +219,7 @@ fn main() {
             "--prompt" => { i += 1; prompt = args[i].clone(); }
             "--session-id" => { i += 1; session_id = Some(args[i].clone()); }
             "--permission" => { i += 1; permission = args[i].clone(); }
+            "--mode" => { i += 1; mode = Some(args[i].clone()); }
             "--timeout-ms" => { i += 1; timeout_ms = args[i].parse().unwrap(); }
             "--cancel-after-ms" => { i += 1; cancel_after_ms = Some(args[i].parse().unwrap()); }
             "run" => {}
@@ -265,6 +267,15 @@ fn main() {
         .unwrap_or("")
         .to_string();
     eprintln!("session id: {sid}");
+    if let Some(m) = &mode {
+        let m_id = acp
+            .request("session/set_mode", json!({"sessionId": sid, "modeId": m}))
+            .expect("send session/set_mode");
+        match wait_response(&mut acp, m_id, deadline, &permission) {
+            Ok(v) => eprintln!("set_mode {m} -> {}", v),
+            Err(e) => eprintln!("set_mode failed: {e}"),
+        }
+    }
 
     // session/prompt
     let p_id = acp
@@ -307,7 +318,7 @@ fn main() {
                 eprintln!("agent request: {method}");
                 if method == "session/request_permission" {
                     let outcome = if permission == "allow" {
-                        json!({"outcome": {"outcome": "selected", "optionId": "allow"}})
+                        json!({"outcome": {"outcome": "selected", "optionId": "allow-once"}})
                     } else {
                         json!({"outcome": {"outcome": "selected", "optionId": "reject"}})
                     };

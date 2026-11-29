@@ -1,0 +1,21 @@
+{
+  "probe_id": "A-10",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "委譲後の権限制約の実効性",
+  "result": "verified",
+  "observations": [
+    "optionId=allow-once で session/request_permission が承認され Write が実行、acp-out.txt が作成された",
+    "request_permission は Write/Glob/Bash を個別に提示し各々に応答可能"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-10/acp-claude-agent/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent)",
+    "acpprobe --prompt \"Use the Write tool...\" --mode default --permission allow (optionId=allow-once)"
+  ],
+  "limitations": []
+}

@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-03",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "委譲と結果の双方向・対応付き交換",
+  "result": "conditional",
+  "observations": [
+    "Agent tool_call が session/update(tool_call/tool_call_update) で観測され async subagent が起動 (agentId=ab9a0d8ba006e1bfe, isAsync, async_launched→completed)",
+    "available_commands_update で deep-research 等の組込みコマンドを列挙"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-03/acp-claude-agent/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent)",
+    "acpprobe --prompt \"Use the Agent tool to delegate...\" --mode acceptEdits --permission allow"
+  ],
+  "limitations": [
+    "親→子の構造化メッセージ往復（claude-code の SendMessage 相当）は ACP update 面では未確認",
+    "正常系 3 run 未満"
+  ]
+}

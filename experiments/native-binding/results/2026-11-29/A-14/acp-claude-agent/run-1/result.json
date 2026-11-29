@@ -1,0 +1,20 @@
+{
+  "probe_id": "A-14",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "Mace解除後も元のハーネスを独立利用",
+  "result": "verified",
+  "observations": [
+    "ACP server は mace 非依存で動作。probe client のみ mace repo 内の実験コード"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-01/acp-claude-agent/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent)",
+    "全 acp run は acpprobe→with-secrets→claude-agent-acp の直接起動。mace 製品コード非依存"
+  ],
+  "limitations": []
+}
