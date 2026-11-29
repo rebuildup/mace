@@ -416,8 +416,18 @@ fn main() {
             continue;
         }
         if msg.get("method").and_then(Value::as_str) == Some("turn/completed") {
-            eprintln!("turn/completed received");
-            break;
+            // multi_agent_v2 emits turn/completed for sub-agent threads too;
+            // only the root thread's completion ends this probe.
+            let completed_thread = msg
+                .pointer("/params/threadId")
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            if completed_thread == tid {
+                eprintln!("turn/completed received for root thread {tid}");
+                break;
+            }
+            eprintln!("turn/completed for sub-thread {completed_thread} (ignored)");
+            continue;
         }
     }
 

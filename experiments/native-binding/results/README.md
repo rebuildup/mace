@@ -15,8 +15,8 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 | probe_id | 能力 | claude-code (2026-11-29) | codex | acp-claude-agent | opencode (2026-11-29, #59) |
 |---|---|---|---|---|---|
 | A-01 | セッションと実行IDの構造化取得 | verified | verified | verified（3 runs） | verified（ses_/msg_/prt_ ID、step_finish、3 runs） |
-| A-02 | 外部実行先への接続 | verified（SSH-over-ACP、claude-agent-acp 0.113.0 on device-mac、run-4） | conditional（exec-server/--remote/cloud の experimental 面を確認、end-to-end 未検証） | verified（同一経路、run-4） | verified（serve+`--server`+password認証、localhost 3 runs + Tailscale 越し別ホスト device-mac 1 run） |
-| A-03 | 委譲と結果の双方向交換 | verified | unverified（委譲拡張点なし） | verified（Task/TaskOutput tool_call、task_id 相関、3 runs） | verified（subagent tool、子 sessionID 相関の background-result、3 runs） |
+| A-02 | 外部実行先への接続 | verified（SSH-over-ACP、claude-agent-acp 0.113.0 on device-mac、run-4） | verified（codexprobe --ssh-host で SSH stdio 越しリモート app-server、turn 完走） | verified（同一経路、run-4） | verified（serve+`--server`+password認証、localhost 3 runs + Tailscale 越し別ホスト device-mac 1 run） |
+| A-03 | 委譲と結果の双方向交換 | verified | verified（multi_agent_v2 feature: spawn_agent→subAgentActivity→collabAgentToolCall wait→親 turn 完走、19*31=589） | verified（Task/TaskOutput tool_call、task_id 相関、3 runs） | verified（subagent tool、子 sessionID 相関の background-result、3 runs） |
 | A-04 | 親・外部実行の待機/通知 | conditional | verified（turn/completed 通知待機、3 runs） | verified（session/update push + stopReason、3 runs） | conditional（client blocking + busy/idle polling + background_wait、run-2 で job 完了通知ハング） |
 | A-05 | 状態識別 | verified | verified（turn/item status、3 runs） | verified（3 runs） | verified（step_start/finish reason、error type=aborted、background_wait、3 runs） |
 | A-06 | 外部入力でのセッション継続 | verified | verified（--thread-id resume で codeword 想起、run-2） | verified（session/load、3 runs） | verified（`--session` で文脈想起、3 runs） |
@@ -29,7 +29,7 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 | A-13 | セッション入力排他 | conditional | verified（active writer -32600 拒否） | verified（同一 session へ2 prompt in-flight → 逐次処理・インターリーブなし、run-2/3） | verified（busy 中の第2入力はキューイング逐次処理、二重通知、3 runs） |
 | A-14 | Mace解除後の独立利用 | verified | verified | verified | verified |
 
-codex は OpenRouter provider（CODEX_HOME=/tmp/codex-or-home, wire_api=responses）経由で turn を完走させ、A-04〜A-10/A-13/A-14 を verified に更新。ChatGPT quota 非依存。A-02 は SSH-over-app-server で verified（run-2）。残: A-03（委譲拡張点なし）・A-11（#7 委譲）。A-12 は remote-control daemon 経由で verified。
+codex は OpenRouter provider（CODEX_HOME=/tmp/codex-or-home, wire_api=responses）経由で turn を完走させ、A-04〜A-14 を verified に更新。ChatGPT quota 非依存。A-02 は SSH-over-app-server、A-12 は remote-control daemon、A-03 は multi_agent_v2 feature（spawn_agent/collab wait）で verified。残 unverified は A-11（#7 委譲）のみ。
 
 ### A-11 実測サマリ（EG-04 / F-19 / F-20 関連、M0-06 #7）
 
