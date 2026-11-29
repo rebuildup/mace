@@ -11,11 +11,11 @@
 //!       --cwd <dir> --prompt <text> [--session-id <id>] \
 //!       [--permission allow|deny] [--timeout-ms N] [--cancel-after-ms N]
 
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{channel, Receiver};
+use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -136,7 +136,9 @@ impl Acp {
     fn request(&mut self, method: &str, params: Value) -> std::io::Result<u64> {
         let id = self.next_id;
         self.next_id += 1;
-        self.record_outgoing(&json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}))?;
+        self.record_outgoing(
+            &json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}),
+        )?;
         Ok(id)
     }
 
@@ -214,16 +216,43 @@ fn main() {
     let mut i = 0;
     while i < args.len() {
         match args[i].as_str() {
-            "--log" => { i += 1; log = PathBuf::from(&args[i]); }
-            "--cwd" => { i += 1; cwd = PathBuf::from(&args[i]); }
-            "--prompt" => { i += 1; prompt = args[i].clone(); }
-            "--session-id" => { i += 1; session_id = Some(args[i].clone()); }
-            "--permission" => { i += 1; permission = args[i].clone(); }
-            "--mode" => { i += 1; mode = Some(args[i].clone()); }
-            "--timeout-ms" => { i += 1; timeout_ms = args[i].parse().unwrap(); }
-            "--cancel-after-ms" => { i += 1; cancel_after_ms = Some(args[i].parse().unwrap()); }
+            "--log" => {
+                i += 1;
+                log = PathBuf::from(&args[i]);
+            }
+            "--cwd" => {
+                i += 1;
+                cwd = PathBuf::from(&args[i]);
+            }
+            "--prompt" => {
+                i += 1;
+                prompt = args[i].clone();
+            }
+            "--session-id" => {
+                i += 1;
+                session_id = Some(args[i].clone());
+            }
+            "--permission" => {
+                i += 1;
+                permission = args[i].clone();
+            }
+            "--mode" => {
+                i += 1;
+                mode = Some(args[i].clone());
+            }
+            "--timeout-ms" => {
+                i += 1;
+                timeout_ms = args[i].parse().unwrap();
+            }
+            "--cancel-after-ms" => {
+                i += 1;
+                cancel_after_ms = Some(args[i].parse().unwrap());
+            }
             "run" => {}
-            other => { eprintln!("unknown arg: {other}"); std::process::exit(2); }
+            other => {
+                eprintln!("unknown arg: {other}");
+                std::process::exit(2);
+            }
         }
         i += 1;
     }
@@ -234,7 +263,10 @@ fn main() {
 
     let mut acp = match Acp::spawn(&log, &cwd) {
         Ok(a) => a,
-        Err(e) => { eprintln!("failed to spawn claude-agent-acp: {e}"); std::process::exit(1); }
+        Err(e) => {
+            eprintln!("failed to spawn claude-agent-acp: {e}");
+            std::process::exit(1);
+        }
     };
     let deadline = Instant::now() + Duration::from_millis(timeout_ms);
 
@@ -247,19 +279,36 @@ fn main() {
         }))
         .expect("send initialize");
     match wait_response(&mut acp, init_id, deadline, &permission) {
-        Ok(v) => eprintln!("initialize ok: agent={}", v.pointer("/agentInfo/name").and_then(Value::as_str).unwrap_or("?")),
-        Err(e) => { eprintln!("initialize failed: {e}"); std::process::exit(1); }
+        Ok(v) => eprintln!(
+            "initialize ok: agent={}",
+            v.pointer("/agentInfo/name")
+                .and_then(Value::as_str)
+                .unwrap_or("?")
+        ),
+        Err(e) => {
+            eprintln!("initialize failed: {e}");
+            std::process::exit(1);
+        }
     }
 
     // session/new or session/load
     let (method, params) = match &session_id {
-        Some(sid) => ("session/load", json!({"sessionId": sid, "cwd": cwd.to_string_lossy(), "mcpServers": []})),
-        None => ("session/new", json!({"cwd": cwd.to_string_lossy(), "mcpServers": []})),
+        Some(sid) => (
+            "session/load",
+            json!({"sessionId": sid, "cwd": cwd.to_string_lossy(), "mcpServers": []}),
+        ),
+        None => (
+            "session/new",
+            json!({"cwd": cwd.to_string_lossy(), "mcpServers": []}),
+        ),
     };
     let s_id = acp.request(method, params).expect("send session request");
     let s_resp = match wait_response(&mut acp, s_id, deadline, &permission) {
         Ok(v) => v,
-        Err(e) => { eprintln!("{method} failed: {e}"); std::process::exit(1); }
+        Err(e) => {
+            eprintln!("{method} failed: {e}");
+            std::process::exit(1);
+        }
     };
     let sid = s_resp
         .get("sessionId")
@@ -279,10 +328,13 @@ fn main() {
 
     // session/prompt
     let p_id = acp
-        .request("session/prompt", json!({
-            "sessionId": sid,
-            "prompt": [{"type": "text", "text": prompt}]
-        }))
+        .request(
+            "session/prompt",
+            json!({
+                "sessionId": sid,
+                "prompt": [{"type": "text", "text": prompt}]
+            }),
+        )
         .expect("send session/prompt");
 
     let cancel_deadline = cancel_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
@@ -308,7 +360,10 @@ fn main() {
         // drain until response id == p_id, handling agent requests inline
         let msg = match acp.recv(remaining.min(Duration::from_secs(5))) {
             Ok(Some(v)) => v,
-            Ok(None) => { eprintln!("acp closed stdout"); break; }
+            Ok(None) => {
+                eprintln!("acp closed stdout");
+                break;
+            }
             Err(_) => continue,
         };
         if msg.get("method").is_some() {
@@ -339,13 +394,19 @@ fn main() {
                 eprintln!("session/prompt error: {err}");
             } else {
                 final_result = msg.get("result").cloned();
-                eprintln!("prompt result: {}", msg.get("result").map(|r| r.to_string()).unwrap_or_default());
+                eprintln!(
+                    "prompt result: {}",
+                    msg.get("result").map(|r| r.to_string()).unwrap_or_default()
+                );
             }
             break;
         }
     }
 
     let _ = acp.child.kill();
-    eprintln!("done. session={sid} updates={updates} result={}", final_result.is_some());
+    eprintln!(
+        "done. session={sid} updates={updates} result={}",
+        final_result.is_some()
+    );
     let _ = session_id;
 }
