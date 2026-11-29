@@ -4,6 +4,7 @@
 //! the full §12.3 surface (execution.*/invocation.*/advisory.*/artifact.*)
 //! is fixed by M1-06 for v0.0.1's product line and is not claimed here.
 
+use mace_core::delivery::Delivery;
 use mace_core::ids::*;
 use mace_core::types::*;
 use serde::{Deserialize, Serialize};
@@ -16,6 +17,7 @@ pub mod method {
     pub const HOST_STATUS: &str = "host.status";
     pub const DELIVERY_SUBMIT: &str = "delivery.submit";
     pub const DELIVERY_INSPECT: &str = "delivery.inspect";
+    pub const DELIVERY_LIST: &str = "delivery.list";
     pub const EVENTS_AVAILABLE: &str = "events.available";
     pub const EVENTS_READ: &str = "events.read";
     pub const EVENTS_ACK: &str = "events.ack";
@@ -138,6 +140,25 @@ pub struct DeliveryInspectResult {
     pub state: DeliveryState,
     pub last_error: Option<String>,
     pub attempts: u32,
+}
+
+/// `delivery.list` — receiver-side discovery of durable deliveries.
+/// All filters optional; absent filters match everything.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryListParams {
+    #[serde(default)]
+    pub marker_id: Option<MarkerId>,
+    #[serde(default)]
+    pub participant_id: Option<ParticipantId>,
+    #[serde(default)]
+    pub state: Option<DeliveryState>,
+    #[serde(default)]
+    pub limit: Option<u32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryListResult {
+    pub deliveries: Vec<Delivery>,
 }
 
 // ---------- events.* / streams.* ----------

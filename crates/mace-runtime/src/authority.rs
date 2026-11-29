@@ -84,6 +84,26 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             })
             .unwrap())
         }
+        methods::method::DELIVERY_LIST => {
+            let p: DeliveryListParams = parse(params)?;
+            let deliveries = store
+                .list_deliveries(p.marker_id)
+                .map_err(store_err)?
+                .into_iter()
+                .filter(|d| {
+                    p.participant_id.is_none_or(|pid| {
+                        matches!(
+                            &d.address,
+                            mace_core::delivery::DeliveryAddress::Participant {
+                                participant_id
+                            } if *participant_id == pid
+                        )
+                    }) && p.state.is_none_or(|s| d.state == s)
+                })
+                .take(p.limit.unwrap_or(u32::MAX) as usize)
+                .collect();
+            Ok(serde_json::to_value(DeliveryListResult { deliveries }).unwrap())
+        }
         methods::method::EVENTS_READ => {
             let p: EventsReadParams = parse(params)?;
             let events = store

@@ -535,6 +535,37 @@ impl SqliteStore {
         .transpose()
     }
 
+    /// Lists durable deliveries, optionally scoped to one marker.
+    /// Ordering is insertion order (rowid); filtering by address/state is
+    /// left to the caller.
+    pub fn list_deliveries(
+        &self,
+        marker_id: Option<MarkerId>,
+    ) -> Result<Vec<Delivery>, StoreError> {
+        let c = self.lock()?;
+        let records: Vec<String> = if let Some(m) = marker_id {
+            let mut stmt = c
+                .prepare("SELECT record FROM deliveries WHERE marker_id=?1 ORDER BY rowid")
+                .map_err(db_err)?;
+            stmt.query_map(params![m.to_string()], |r| r.get::<_, String>(0))
+                .map_err(db_err)?
+                .collect::<Result<_, _>>()
+                .map_err(db_err)?
+        } else {
+            let mut stmt = c
+                .prepare("SELECT record FROM deliveries ORDER BY rowid")
+                .map_err(db_err)?;
+            stmt.query_map([], |r| r.get::<_, String>(0))
+                .map_err(db_err)?
+                .collect::<Result<_, _>>()
+                .map_err(db_err)?
+        };
+        records
+            .into_iter()
+            .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .collect()
+    }
+
     // ---------- session bindings ----------
 
     /// Reserves a session binding; the partial unique index enforces

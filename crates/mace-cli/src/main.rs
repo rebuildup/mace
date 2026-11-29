@@ -156,6 +156,21 @@ enum DeliveryCmd {
     Submit { file: PathBuf },
     /// Inspect a delivery.
     Inspect { delivery_id: String },
+    /// List deliveries (receiver-side mailbox discovery).
+    List {
+        /// Filter by marker id.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Filter by participant address.
+        #[arg(long)]
+        participant: Option<String>,
+        /// Filter by state (pending|dispatching|host_accepted|delivered|consumed|failed|unknown).
+        #[arg(long)]
+        state: Option<String>,
+        /// Max results.
+        #[arg(long)]
+        limit: Option<u32>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -372,6 +387,33 @@ fn main() -> ExitCode {
                 ) {
                     Ok(r) => emit(json_out, &r, |v| {
                         format!("delivery {}: {}", v["delivery_id"], v["state"])
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::List {
+                marker,
+                participant,
+                state,
+                limit,
+            } => {
+                let mut params = serde_json::Map::new();
+                if let Some(m) = marker {
+                    params.insert("marker_id".into(), json!(m));
+                }
+                if let Some(p) = participant {
+                    params.insert("participant_id".into(), json!(p));
+                }
+                if let Some(s) = state {
+                    params.insert("state".into(), json!(s));
+                }
+                if let Some(l) = limit {
+                    params.insert("limit".into(), json!(l));
+                }
+                match rpc(&ep, methods::method::DELIVERY_LIST, Value::Object(params)) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        let n = v["deliveries"].as_array().map_or(0, Vec::len);
+                        format!("{n} delivery(ies)")
                     }),
                     Err(c) => c,
                 }
