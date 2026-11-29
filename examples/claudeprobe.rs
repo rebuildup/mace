@@ -304,7 +304,6 @@ fn main() {
         interrupt_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let kill_deadline = kill_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut interrupted = false;
-    let mut killed = false;
     let mut session_id = String::new();
     let mut saw_result = false;
     loop {
@@ -314,10 +313,9 @@ fn main() {
             break;
         }
         if let Some(d) = kill_deadline {
-            if !killed && Instant::now() > d {
+            if Instant::now() > d {
                 eprintln!("killing claude process (simulated disconnect)");
                 let _ = claude.child.kill();
-                killed = true;
                 break;
             }
         }
