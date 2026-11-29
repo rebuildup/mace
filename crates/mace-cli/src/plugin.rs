@@ -1,0 +1,479 @@
+//! `mace plugin` — harness-native plugin packaging and lifecycle (ADR-0008).
+//!
+//! `pack` materializes the embedded plugin bundles; `install`/`remove` drive
+//! each harness's own plugin commands where available and fall back to
+//! managed-directory copies. Only mace-managed files are ever removed.
+
+use clap::Subcommand;
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+
+#[derive(Subcommand)]
+pub enum PluginCmd {
+    /// Generate plugin bundles for one or all harnesses.
+    Pack {
+        /// Harness: claude-code, codex, opencode, or all.
+        #[arg(long, default_value = "all")]
+        harness: String,
+        /// Output directory.
+        #[arg(long)]
+        out: PathBuf,
+    },
+    /// Install the plugin into a harness via its native mechanism.
+    Install {
+        /// Harness: claude-code, codex, or opencode.
+        #[arg(long)]
+        harness: String,
+        /// Bundle source dir (default: packed to the mace plugin cache).
+        #[arg(long)]
+        source: Option<PathBuf>,
+    },
+    /// List installed mace plugins per harness.
+    List {
+        /// Harness filter (default: all).
+        #[arg(long)]
+        harness: Option<String>,
+    },
+    /// Remove the mace plugin from a harness.
+    Remove {
+        /// Harness: claude-code, codex, or opencode.
+        #[arg(long)]
+        harness: String,
+    },
+    /// Verify plugin installation state per harness.
+    Doctor {
+        /// Harness filter (default: all).
+        #[arg(long)]
+        harness: Option<String>,
+    },
+}
+
+const BUNDLE: &[(&str, &str)] = &[
+    (
+        ".claude-plugin/marketplace.json",
+        include_str!("../assets/bundle/.claude-plugin/marketplace.json"),
+    ),
+    (
+        "mace-claude/.claude-plugin/plugin.json",
+        include_str!("../assets/bundle/mace-claude/.claude-plugin/plugin.json"),
+    ),
+    (
+        "mace-claude/hooks/hooks.json",
+        include_str!("../assets/bundle/mace-claude/hooks/hooks.json"),
+    ),
+    (
+        "mace-codex/.codex-plugin/plugin.json",
+        include_str!("../assets/bundle/mace-codex/.codex-plugin/plugin.json"),
+    ),
+    (
+        "mace-codex/hooks/hooks.json",
+        include_str!("../assets/bundle/mace-codex/hooks/hooks.json"),
+    ),
+];
+
+const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode/mace.ts");
+
+fn harnesses(filter: Option<&str>) -> Vec<&'static str> {
+    match filter {
+        Some("claude-code") => vec!["claude-code"],
+        Some("codex") => vec!["codex"],
+        Some("opencode") => vec!["opencode"],
+        Some("all") | None => vec!["claude-code", "codex", "opencode"],
+        Some(other) => {
+            eprintln!("error: unknown harness '{other}' (claude-code|codex|opencode|all)");
+            std::process::exit(2);
+        }
+    }
+}
+
+fn write_bundle(out: &Path) -> std::io::Result<()> {
+    for (rel, content) in BUNDLE {
+        let path = out.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, content)?;
+    }
+    Ok(())
+}
+
+fn dirs_home() -> PathBuf {
+    std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn plugin_cache_dir() -> PathBuf {
+    if let Ok(dir) = std::env::var("MACE_STATE_DIR") {
+        return Path::new(&dir).join("plugin-bundle");
+    }
+    dirs_home()
+        .join(".local")
+        .join("share")
+        .join("mace")
+        .join("plugin-bundle")
+}
+
+fn opencode_plugin_path() -> PathBuf {
+    dirs_home()
+        .join(".config")
+        .join("opencode")
+        .join("plugins")
+        .join("mace.ts")
+}
+
+fn run_tool(cmd: &str, args: &[&str]) -> Result<String, String> {
+    let out = Command::new(cmd)
+        .args(args)
+        .stdin(Stdio::null())
+        .output()
+        .map_err(|e| format!("{cmd}: {e}"))?;
+    if out.status.success() {
+        Ok(String::from_utf8_lossy(&out.stdout).to_string())
+    } else {
+        Err(format!(
+            "{cmd} {}: {}",
+            args.join(" "),
+            String::from_utf8_lossy(&out.stderr).trim()
+        ))
+    }
+}
+
+fn which(name: &str) -> bool {
+    let Some(path_var) = std::env::var_os("PATH") else {
+        return false;
+    };
+    let names: Vec<String> = if cfg!(windows) {
+        vec![
+            name.to_string(),
+            format!("{name}.cmd"),
+            format!("{name}.exe"),
+        ]
+    } else {
+        vec![name.to_string()]
+    };
+    std::env::split_paths(&path_var).any(|dir| names.iter().any(|n| dir.join(n).is_file()))
+}
+
+fn pack_one(h: &str, out: &Path) -> Result<(), String> {
+    match h {
+        // One marketplace bundle serves claude-code and codex (codex reads
+        // the .claude-plugin/marketplace.json compatibility path).
+        "claude-code" | "codex" => write_bundle(out).map_err(|e| e.to_string()),
+        "opencode" => {
+            let dir = out.join("mace");
+            std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+            std::fs::write(dir.join("mace.ts"), OPENCODE_PLUGIN).map_err(|e| e.to_string())
+        }
+        _ => Err(format!("unsupported harness '{h}'")),
+    }
+}
+
+pub fn run(cmd: PluginCmd, json_out: bool) -> ExitCode {
+    match cmd {
+        PluginCmd::Pack { harness, out } => {
+            let hs = harnesses(Some(&harness));
+            if let Err(e) = std::fs::create_dir_all(&out) {
+                eprintln!("error: {e}");
+                return ExitCode::FAILURE;
+            }
+            for h in &hs {
+                if let Err(e) = pack_one(h, &out.join(h)) {
+                    eprintln!("error: pack {h}: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            let v = serde_json::json!({"packed": hs, "out": out});
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            } else {
+                println!("packed {} plugin(s) to {}", hs.len(), out.display());
+            }
+            ExitCode::SUCCESS
+        }
+        PluginCmd::Install { harness, source } => install(&harness, source, json_out),
+        PluginCmd::List { harness } => list(harness.as_deref(), json_out),
+        PluginCmd::Remove { harness } => remove(&harness),
+        PluginCmd::Doctor { harness } => doctor(harness.as_deref(), json_out),
+    }
+}
+
+fn ensure_bundle(source: Option<PathBuf>) -> Result<PathBuf, String> {
+    if let Some(s) = source {
+        return Ok(s);
+    }
+    let cache = plugin_cache_dir();
+    write_bundle(&cache).map_err(|e| e.to_string())?;
+    Ok(cache)
+}
+
+fn marketplace_add(dir: &str, tool: &str) {
+    match run_tool(tool, &["plugin", "marketplace", "add", dir]) {
+        Ok(o) => eprintln!("marketplace add: {}", o.trim()),
+        Err(e) => {
+            if !e.contains("already") && !e.contains("exists") {
+                eprintln!("warn: marketplace add: {e}");
+            }
+        }
+    }
+}
+
+fn install(harness: &str, source: Option<PathBuf>, json_out: bool) -> ExitCode {
+    match harness {
+        "claude-code" => {
+            if !which("claude") {
+                eprintln!("error: claude CLI not found on PATH");
+                return ExitCode::FAILURE;
+            }
+            let bundle = match ensure_bundle(source) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let dir = bundle.to_string_lossy().to_string();
+            marketplace_add(&dir, "claude");
+            match run_tool("claude", &["plugin", "install", "mace@mace", "-y"]) {
+                Ok(o) => {
+                    if json_out {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(
+                                &serde_json::json!({"installed": "claude-code/mace", "output": o})
+                            )
+                            .unwrap()
+                        );
+                    } else {
+                        println!("installed mace@mace for claude-code");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("error: claude plugin install: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "codex" => {
+            if !which("codex") {
+                eprintln!("error: codex CLI not found on PATH");
+                return ExitCode::FAILURE;
+            }
+            let bundle = match ensure_bundle(source) {
+                Ok(b) => b,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let dir = bundle.to_string_lossy().to_string();
+            marketplace_add(&dir, "codex");
+            match run_tool("codex", &["plugin", "add", "mace-codex@mace", "--json"]) {
+                Ok(o) => {
+                    if json_out {
+                        println!("{}", o.trim());
+                    } else {
+                        println!("installed mace-codex@mace for codex");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("error: codex plugin add: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        "opencode" => {
+            let target = opencode_plugin_path();
+            if let Some(parent) = target.parent() {
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    eprintln!("error: cannot create {}: {e}", parent.display());
+                    return ExitCode::FAILURE;
+                }
+            }
+            if let Err(e) = std::fs::write(&target, OPENCODE_PLUGIN) {
+                eprintln!("error: write {}: {e}", target.display());
+                return ExitCode::FAILURE;
+            }
+            if json_out {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(
+                        &serde_json::json!({"installed": "opencode/mace", "path": target})
+                    )
+                    .unwrap()
+                );
+            } else {
+                println!("installed opencode plugin at {}", target.display());
+            }
+            ExitCode::SUCCESS
+        }
+        other => {
+            eprintln!(
+                "error: unsupported harness '{other}' for install (claude-code|codex|opencode)"
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn list(harness: Option<&str>, json_out: bool) -> ExitCode {
+    let mut report = serde_json::Map::new();
+    for h in harnesses(harness) {
+        let entry = match h {
+            "claude-code" => {
+                if which("claude") {
+                    run_tool("claude", &["plugin", "list"])
+                        .map(|o| {
+                            o.lines()
+                                .filter(|l| l.contains("mace"))
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_else(|e| format!("error: {e}"))
+                } else {
+                    "claude CLI not found".into()
+                }
+            }
+            "codex" => {
+                if which("codex") {
+                    run_tool("codex", &["plugin", "list", "--json"])
+                        .map(|o| o.contains("mace").to_string())
+                        .unwrap_or_else(|e| format!("error: {e}"))
+                } else {
+                    "codex CLI not found".into()
+                }
+            }
+            "opencode" => {
+                let p = opencode_plugin_path();
+                if p.exists() {
+                    format!("installed: {}", p.display())
+                } else {
+                    "not installed".into()
+                }
+            }
+            _ => unreachable!(),
+        };
+        report.insert(h.to_string(), Value::String(entry));
+    }
+    let v = Value::Object(report);
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v).unwrap());
+    } else {
+        for (h, e) in v.as_object().unwrap() {
+            println!("{h}: {e}");
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn remove(harness: &str) -> ExitCode {
+    match harness {
+        "claude-code" => {
+            if !which("claude") {
+                eprintln!("error: claude CLI not found");
+                return ExitCode::FAILURE;
+            }
+            match run_tool("claude", &["plugin", "uninstall", "mace@mace", "-y"]) {
+                Ok(_) => println!("uninstalled mace@mace (claude-code)"),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        "codex" => {
+            if !which("codex") {
+                eprintln!("error: codex CLI not found");
+                return ExitCode::FAILURE;
+            }
+            match run_tool("codex", &["plugin", "remove", "mace-codex@mace"]) {
+                Ok(_) => println!("uninstalled mace-codex@mace (codex)"),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
+        "opencode" => {
+            let p = opencode_plugin_path();
+            if p.exists() {
+                if let Err(e) = std::fs::remove_file(&p) {
+                    eprintln!("error: remove {}: {e}", p.display());
+                    return ExitCode::FAILURE;
+                }
+                println!("removed {}", p.display());
+            } else {
+                println!("not installed");
+            }
+        }
+        other => {
+            eprintln!("error: unsupported harness '{other}'");
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
+}
+
+fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
+    let mut checks = Vec::new();
+    for h in harnesses(harness) {
+        let (cli_present, detail) = match h {
+            "claude-code" => {
+                let cli = which("claude");
+                let installed = cli
+                    && run_tool("claude", &["plugin", "list"])
+                        .map(|o| o.contains("mace"))
+                        .unwrap_or(false);
+                (
+                    cli,
+                    if installed {
+                        "plugin installed".to_string()
+                    } else {
+                        "cli present, plugin not detected".to_string()
+                    },
+                )
+            }
+            "codex" => {
+                let cli = which("codex");
+                let installed = cli
+                    && run_tool("codex", &["plugin", "list", "--json"])
+                        .map(|o| o.contains("mace"))
+                        .unwrap_or(false);
+                (
+                    cli,
+                    if installed {
+                        "plugin installed".to_string()
+                    } else {
+                        "cli present, plugin not detected".to_string()
+                    },
+                )
+            }
+            "opencode" => {
+                let p = opencode_plugin_path();
+                (
+                    which("opencode"),
+                    if p.exists() {
+                        format!("installed: {}", p.display())
+                    } else {
+                        "plugin file not found".to_string()
+                    },
+                )
+            }
+            _ => unreachable!(),
+        };
+        checks.push(serde_json::json!({"harness": h, "cli": cli_present, "detail": detail}));
+    }
+    let v = serde_json::json!({"checks": checks});
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&v).unwrap());
+    } else {
+        for c in checks {
+            println!("{}: {} — {}", c["harness"], c["cli"], c["detail"]);
+        }
+    }
+    ExitCode::SUCCESS
+}
