@@ -177,6 +177,16 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             store.upsert_target(&p.target).map_err(store_err)?;
             Ok(Value::Null)
         }
+        methods::method::ADMIN_PARTICIPANT_GET => {
+            let p: AdminParticipantGetParams = parse(params)?;
+            let participant = store.get_participant(p.participant_id).map_err(store_err)?;
+            Ok(serde_json::to_value(AdminParticipantGetResult { participant }).unwrap())
+        }
+        methods::method::ADMIN_TARGET_GET => {
+            let p: AdminTargetGetParams = parse(params)?;
+            let target = store.get_target(p.target_id).map_err(store_err)?;
+            Ok(serde_json::to_value(AdminTargetGetResult { target }).unwrap())
+        }
         other => Err(err(
             ErrorCode::MethodNotFound,
             format!("unknown method: {other}"),

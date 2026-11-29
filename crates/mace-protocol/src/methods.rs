@@ -28,6 +28,8 @@ pub mod method {
     pub const ADMIN_MARKER_STOP: &str = "admin.marker.stop";
     pub const ADMIN_PARTICIPANT_REGISTER: &str = "admin.participant.register";
     pub const ADMIN_TARGET_REGISTER: &str = "admin.target.register";
+    pub const ADMIN_PARTICIPANT_GET: &str = "admin.participant.get";
+    pub const ADMIN_TARGET_GET: &str = "admin.target.get";
 }
 
 // ---------- host.* ----------
@@ -301,6 +303,26 @@ pub struct AdminParticipantRegisterParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminTargetRegisterParams {
     pub target: Target,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminParticipantGetParams {
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminParticipantGetResult {
+    pub participant: Option<Participant>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminTargetGetParams {
+    pub target_id: TargetId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminTargetGetResult {
+    pub target: Option<Target>,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.
