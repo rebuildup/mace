@@ -25,11 +25,11 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 | A-09 | 取消要求と結果確認 | verified | verified（status=interrupted 終端通知） | verified（session/cancel→stopReason=cancelled、3 runs） | verified（interrupt API→error type=aborted→outcome=interrupted、3 runs） |
 | A-10 | 委譲後の権限制約 | verified | verified（approval=never+readOnly で書込機械拒否） | verified（session/set_mode + request_permission allow-once/reject） | verified（OPENCODE_CONFIG_CONTENT 包括 deny が global allow * に優先、run-5/6。部分 deny は shell 迂回、run-7） |
 | A-11 | 構造化助言 | verified（run-1〜7） | unverified | conditional（run-1〜2） | conditional（prompt 制約 JSON + client-side validation、schema 強制なし、3 runs） |
-| A-12 | 切断後の実行照合 | verified | unverified（stdio in-process、切断=サーバー終了） | verified（turn 中 client kill → session/load で文脈想起照合、run-2/3） | verified（client kill 後も server 側で turn 完走→outcome=succeeded、3 runs） |
+| A-12 | 切断後の実行照合 | verified | verified（exec --remote unix://→daemon、切断後も turn 継続・resume 想起） | verified（turn 中 client kill → session/load で文脈想起照合、run-2/3） | verified（client kill 後も server 側で turn 完走→outcome=succeeded、3 runs） |
 | A-13 | セッション入力排他 | conditional | verified（active writer -32600 拒否） | verified（同一 session へ2 prompt in-flight → 逐次処理・インターリーブなし、run-2/3） | verified（busy 中の第2入力はキューイング逐次処理、二重通知、3 runs） |
 | A-14 | Mace解除後の独立利用 | verified | verified | verified | verified |
 
-codex は OpenRouter provider（CODEX_HOME=/tmp/codex-or-home, wire_api=responses）経由で turn を完走させ、A-04〜A-10/A-13/A-14 を verified に更新。ChatGPT quota 非依存。A-02 は SSH-over-app-server で verified（run-2）。残: A-03（委譲拡張点なし）・A-11（#7 委譲）・A-12（stdio in-process。daemon/remote-control 切断耐性は #105）。
+codex は OpenRouter provider（CODEX_HOME=/tmp/codex-or-home, wire_api=responses）経由で turn を完走させ、A-04〜A-10/A-13/A-14 を verified に更新。ChatGPT quota 非依存。A-02 は SSH-over-app-server で verified（run-2）。残: A-03（委譲拡張点なし）・A-11（#7 委譲）。A-12 は remote-control daemon 経由で verified。
 
 ### A-11 実測サマリ（EG-04 / F-19 / F-20 関連、M0-06 #7）
 

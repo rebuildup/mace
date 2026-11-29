@@ -434,8 +434,8 @@ entries:
     harness_version: "2.1.332"
   - capability: A-12
     harness: codex
-    status: unverified
-    native_mechanism: "app-server は stdio in-process。切断=サーバー終了。thread 永続化による resume は可能だが turn 継続は不可"
+    status: verified
+    native_mechanism: "codex exec --remote unix:// → remote-control daemon。切断後も daemon が turn 継続、resume で文脈想起"
     preconditions: ["codex app-server", "quota 回復"]
     limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/codex/"
