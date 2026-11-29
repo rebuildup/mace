@@ -1,0 +1,32 @@
+name: pr-governance
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  base-check:
+    name: pr base routing
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify PR base branch routing
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            scripts/check-pr-base.sh --head "$HEAD_REF" --base "$BASE_REF"
+          else
+            echo "workflow_dispatch: skipping base check"
+          fi
+
+  script-tests:
+    name: governance script regression
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run governance script tests
+        run: bash scripts/test-pr-governance.sh
