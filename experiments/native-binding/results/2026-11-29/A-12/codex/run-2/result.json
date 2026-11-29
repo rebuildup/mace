@@ -1,0 +1,23 @@
+{
+  "probe_id": "A-12",
+  "harness": "codex",
+  "harness_version": "0.172.0 client / daemon app-server 0.172.0 (device-mac)",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "切断後の実行照合",
+  "result": "verified",
+  "observations": [
+    "`codex exec --remote unix://` で daemon（remote-control 有効）経由の turn を開始し thread_id=01a227a8-54f2-7820-bf58-d6e6a3e54057 を取得",
+    "turn.started 確認後に ssh クライアントを切断（turn 進行中）。app-server daemon は CODEX_HOME 配下で独立常駐"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-12/codex/run-2/stdout.log"
+  ],
+  "reproduction": [
+    "fixture: remote cwd /tmp on device-mac",
+    "ssh device-mac 'CODEX_HOME=$HOME/.codex-or codex exec --remote unix:// --json \"Remember the codeword FOXTROT-9. Then write a 300-line poem...\"'  # turn 中に ssh kill",
+    "前提: device-mac で codex remote-control start（CODEX_HOME=/Users/rebui/.codex-or, with-secrets→openrouter）、Windows から ssh"
+  ],
+  "limitations": [
+    "turn-1 の終端 status をクライアント側から直接照合する API は exec --remote にはない（run-3 の文脈想起で間接確認）"
+  ]
+}
