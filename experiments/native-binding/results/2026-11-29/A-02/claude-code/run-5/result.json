@@ -1,0 +1,26 @@
+{
+  "probe_id": "A-02",
+  "harness": "claude-code",
+  "harness_version": "claude-agent-acp 0.113.0 on device-mac (remote)",
+  "environment_ref": "experiments/native-binding/environments/claude-agent-acp-0.113.0-mac-ssh.json",
+  "capability": "通常のネイティブ操作から外部実行先へ接続 + 切断後のセッション再開",
+  "result": "verified",
+  "observations": [
+    "run-4 と同一の SSH-over-ACP 経路で session/new → prompt1（codeword ZEBRA-42 を記憶する指示）→ stopReason=end_turn",
+    "SSH transport を kill しプロセスを完全終了後、新規 SSH で initialize → session/load（同一 sessionId f9a62033-827e-4f62-ad78-8cfc0695f3d6）→ prompt2",
+    "session/load が loadSession capability どおり sessionId を受理し、prompt2 の応答が codeword 'ZEBRA-42' を正しく想起 — transport 切断・agent プロセス再起動を跨いだセッション文脈の永続化を確認",
+    "A-06（外部入力でのセッション継続）および A-12（切断耐性）の remote 経路としても成立"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-02/claude-code/run-5/transcript.txt"
+  ],
+  "reproduction": [
+    "run-4 と同じ /tmp/acp-remote.sh を ssh 経由で spawn",
+    "initialize → session/new → prompt1 → ssh プロセス kill",
+    "再度 ssh spawn → initialize → session/load {sessionId, cwd:/Users/rebui} → prompt2"
+  ],
+  "limitations": [
+    "切断検知はクライアント側タイムアウト依存。agent 側の自発的な切断通知は未確認",
+    "セッション永続化はリモートホストの claude-agent-acp ストアに依存"
+  ]
+}
