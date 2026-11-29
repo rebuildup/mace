@@ -1,0 +1,28 @@
+{
+  "probe_id": "A-02",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "通常のネイティブ操作から外部実行先へ接続（§5禁止例を除外）",
+  "result": "conditional",
+  "observations": [
+    "opencode serve を 127.0.0.1:49152 で起動（起動時に server password を発行）。クライアント側 `opencode run --server http://127.0.0.1:49152`（agent router 経由 opencode.openrouter-free）が HTTP+password 認証で接続し、session ses_dda484154ffebW9RxkwJ3R1xsr をサーバープロセス上で実行",
+    "step_start/text/step_finish イベントがクライアントへストリームされ、sessionID/messageID/partID が構造化取得できた（transcript.jsonl）",
+    "サーバー側 `opencode api get /api/session` で当該 session が outcome=succeeded として登録されていることを確認（server-session.json）。クライアント実行ではなくサーバー側セッションストアに記録される"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-3/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-3/server-session.json",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-3/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-3/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode serve --hostname 127.0.0.1 --port 49152",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --server http://127.0.0.1:49152 --format json \"<prompt>\"  (OPENCODE_PASSWORD=<serve 起動時表示の password>)"
+  ],
+  "limitations": [
+    "検証した実行先は同一マシン上の localhost サーバー。真のリモートホスト（別マシン/クラウド）への接続は未検証",
+    "serve はパスワード認証あり。認証なし・TLS なしの公開エンドポイントとしては未検証"
+  ]
+}

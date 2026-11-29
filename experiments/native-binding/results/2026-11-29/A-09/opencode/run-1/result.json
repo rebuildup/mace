@@ -1,0 +1,28 @@
+{
+  "probe_id": "A-09",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "管理対象の取消要求と結果確認",
+  "result": "verified",
+  "observations": [
+    "turn 実行中に POST /api/session/<id>/interrupt を送信 → {\"interrupted\":true} が構造化返却",
+    "クライアントのイベントストリームに error type=aborted \"Session interrupted: user\" が記録され、クライアントは exit=1 で終了",
+    "サーバー側 session ses_dda2834feffe15unEGeIgcCUqy の outcome=interrupted・idle 時刻が確定 — 取消結果を API で確認可能"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-09/opencode/run-1/stdout.log",
+    "experiments/native-binding/results/2026-11-29/A-09/opencode/run-1/extra/events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-09/opencode/run-1/extra/server-session.json",
+    "experiments/native-binding/results/2026-11-29/A-09/opencode/run-1/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "opencode serve --hostname 127.0.0.1 --port 49152",
+    "OPENCODE_PASSWORD=<pw> bash experiments/native-binding/scripts/a08-interrupt.sh <label> <outdir>"
+  ],
+  "limitations": [
+    "interrupt はサーバー API 経由。run --format json のイベントストリーム自体に cancel コマンドはない",
+    "interrupted セッションの turn は aborted で終端。部分生成物の扱いはモデル依存"
+  ]
+}

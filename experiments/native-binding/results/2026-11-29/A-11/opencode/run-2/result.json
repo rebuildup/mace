@@ -1,0 +1,28 @@
+{
+  "probe_id": "A-11",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "ネイティブ入力から構造化助言を取得・検証",
+  "result": "conditional",
+  "observations": [
+    "prompt 制約のみで AdvisoryDecision 相当の JSON を取得。request_id/marker_id/generation/term_id を要求値どおりエコー",
+    "出力をクライアント側で advisory-decision.schema.json の必須項目・enum・型に照合し全項目適合を確認（advisory-validation.json）",
+    "opencode run には --json-schema 相当のネイティブ構造化出力強制がない — schema 適合は prompt 依存で保証されない"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-11/opencode/run-2/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-11/opencode/run-2/advisory-validation.json",
+    "experiments/native-binding/results/2026-11-29/A-11/opencode/run-2/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-11/opencode/run-2/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --format json \"<advisory prompt>\"",
+    "schema: experiments/native-binding/advisory/advisory-decision.schema.json (client-side validation)"
+  ],
+  "limitations": [
+    "ネイティブの schema 強制なし。出力が JSON でない・項目欠落の場合のリトライ/拒否は呼び出し側責務",
+    "prompt にダブルクォート/%を含めると agent.ts の Windows batch shim 制限で起動拒否される（本probeでは回避済み）"
+  ]
+}

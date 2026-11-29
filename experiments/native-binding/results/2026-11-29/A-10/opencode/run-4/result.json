@@ -1,0 +1,28 @@
+{
+  "probe_id": "A-10",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "委譲後の権限制約の実効性",
+  "result": "conditional",
+  "observations": [
+    "隔離 USERPROFILE + deny-all のみの opencode.json で実行すると、モデルは <write> マークアップを text として出力し tool_use イベントが発生しない — write tool が実効的に利用不可",
+    "deny ポリシーが有効な場合、対象 tool は呼び出されずファイルも作成されない（denytest2.txt 不存在を確認）",
+    "本runは agent router 経由（Infisical session が profile 依存だが隔離HOMEでも認証成功）。直接 opencode + OPENROUTER_API_KEY env + -m openrouter/... でも同等の model 応答を別途確認"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-4/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-4/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-4/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-4/exit-code.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "env HOME=<isolated> USERPROFILE=<isolated> + .config/opencode/opencode.json permissions=[{action:*,resource:*,effect:deny}]",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --format json \"<prompt>\""
+  ],
+  "limitations": [
+    "パーミッション拒否時の構造化イベント（permission request/deny 通知）は観測されず、tool が toolset から除外される挙動。ask 型の対話的承認フローは run モードでは未観測",
+    "ユーザー環境のグローバル allow * ポリシーでは全操作が許可される（run-1/2/3）。Mace が権限制約を要求する場合は harness 設定の制御が前提"
+  ]
+}

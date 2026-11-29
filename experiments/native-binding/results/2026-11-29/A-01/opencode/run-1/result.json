@@ -1,0 +1,26 @@
+{
+  "probe_id": "A-01",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "セッションと実行IDの構造化取得",
+  "result": "verified",
+  "observations": [
+    "opencode run --format json が step_start / text / step_finish の構造化イベントを stdout に出力",
+    "各イベントに sessionID (ses_*)・part.id (prt_*)・messageID (msg_*) が含まれ、セッションと実行のIDを機械的に取得可能",
+    "step_finish.part.reason=\"stop\"、tokens/cost/snapshot も構造化フィールドとして取得"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-01/opencode/run-1/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-01/opencode/run-1/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-01/opencode/run-1/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-01/opencode/run-1/exit-code.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --format json \"<prompt>\""
+  ],
+  "limitations": [
+    "session/message/part ID は opencode 独自形式。Mace 側の正規化は未実装"
+  ]
+}

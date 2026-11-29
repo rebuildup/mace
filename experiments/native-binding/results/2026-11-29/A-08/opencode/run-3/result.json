@@ -1,0 +1,29 @@
+{
+  "probe_id": "A-08",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "安全な移譲のための停止境界",
+  "result": "verified",
+  "observations": [
+    "turn 実行中に POST /api/session/<id>/interrupt → {\"interrupted\":true}、phase1 クライアントは aborted error で exit=1 終了",
+    "同一 sessionID に --session で後続プロンプトを送信 → phase2 が exit=0 で \"RESUMED\" を返答",
+    "最終的に server session outcome=succeeded — interrupt はクリーンな停止境界を残し、セッションは再開可能"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-08/opencode/run-3/stdout.log",
+    "experiments/native-binding/results/2026-11-29/A-08/opencode/run-3/extra/phase1-events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-08/opencode/run-3/extra/phase2-events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-08/opencode/run-3/extra/server-session.json",
+    "experiments/native-binding/results/2026-11-29/A-08/opencode/run-3/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "opencode serve --hostname 127.0.0.1 --port 49152",
+    "OPENCODE_PASSWORD=<pw> bash experiments/native-binding/scripts/a08-handoff.sh <label> <outdir>"
+  ],
+  "limitations": [
+    "interrupt はサーバー API のみ。ローカル run（--server なし）では外部からの停止経路がない（プロセス kill のみ）",
+    "停止境界は turn 単位。turn 内の tool 実行途中状態の巻き戻し保証は未検証"
+  ]
+}

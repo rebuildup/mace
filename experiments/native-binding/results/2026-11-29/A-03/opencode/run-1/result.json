@@ -1,0 +1,28 @@
+{
+  "probe_id": "A-03",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "委譲と結果の双方向・対応付き交換",
+  "result": "verified",
+  "observations": [
+    "subagent tool が agent=general のバックグラウンド subagent を起動し、子 sessionID (ses_*) を返却",
+    "親は sessionID を指定して subagent tool を再呼出し子へフォローアップ送信可能（双方向）",
+    "子の結果は <background-result kind=\"subagent\" sessionID=\"ses_dda3bae9bffeqCdjFeIB0j98C4\"> で sessionID 相関付きで親へ配送され、最終回答 391 を取得",
+    "子セッションは opencode の session 一覧で parentID 付きの独立セッションとして管理される"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-03/opencode/run-1/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-03/opencode/run-1/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-03/opencode/run-1/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-03/opencode/run-1/exit-code.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --format json \"Use the task tool to delegate to a subagent...\""
+  ],
+  "limitations": [
+    "委譲はモデル判断（subagent tool の自発的使用）。Mace からの強制委譲 API ではない",
+    "子→親の結果配送は background-result テキスト注入であり、構造化コールバック API ではない"
+  ]
+}
