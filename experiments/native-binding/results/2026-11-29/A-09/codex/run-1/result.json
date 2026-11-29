@@ -1,0 +1,23 @@
+{
+  "probe_id": "A-09",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "安全な自然境界の取得",
+  "result": "verified",
+  "observations": [
+    "turn/interrupt 後に turn/completed status=interrupted が終端通知として返り、後続状態が idle に遷移することを確認",
+    "interrupt は強制中断であり自然完了ではないが、終端状態の構造化通知により境界を機械判定可能"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-09/codex/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "interrupted turn の部分成果物の回収境界は未検証"
+  ]
+}

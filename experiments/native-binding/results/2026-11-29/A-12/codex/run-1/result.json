@@ -1,0 +1,21 @@
+{
+  "probe_id": "A-12",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "切断耐性",
+  "result": "unverified",
+  "observations": [
+    "codex app-server は probe プロセス内の子プロセスとして stdio で動作し、クライアント切断=サーバー終了となる",
+    "thread/turn 状態は CODEX_HOME の sqlite に永続化されるため、切断後の thread resume（A-06）は可能だが、切断中の turn 継続・完了通知の再取得は構造上不可能"
+  ],
+  "evidence_refs": [],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "成立条件: app-server daemon/remote-control 経由でサーバーがクライアント切断後も turn を継続する構成を検証すること"
+  ]
+}
