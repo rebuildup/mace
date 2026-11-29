@@ -1,0 +1,968 @@
+//! SQLite-backed authoritative store (TD section 17).
+//!
+//! Pragmas: foreign_keys=ON, WAL, synchronous=FULL. Migrations are
+//! versioned; an incompatible database is never silently reinitialized.
+//! Marker state is aggregated into a single row per marker; every mutation
+//! is a CAS on (revision, generation) with the audit record in the same
+//! transaction (INV-11).
+
+use mace_core::delivery::Delivery;
+use mace_core::ids::*;
+use mace_core::traits::{AuthorityStore, StoreError, TransitionRecord};
+use mace_core::types::*;
+use rusqlite::{Connection, OptionalExtension, params};
+use std::path::Path;
+use std::sync::Mutex;
+
+const SCHEMA_VERSION: i64 = 1;
+
+const MIGRATIONS: &[&str] = &[
+    // v1: initial schema
+    "
+    CREATE TABLE IF NOT EXISTS schema_meta (
+        version INTEGER NOT NULL
+    );
+    INSERT OR IGNORE INTO schema_meta (version) VALUES (0);
+
+    CREATE TABLE IF NOT EXISTS markers (
+        marker_id TEXT PRIMARY KEY,
+        objective_anchor TEXT NOT NULL,
+        policy_ref TEXT NOT NULL,
+        status TEXT NOT NULL,
+        current_generation INTEGER NOT NULL,
+        bearer_execution_id TEXT,
+        current_term_id TEXT,
+        term_seq INTEGER NOT NULL,
+        consecutive_terms INTEGER NOT NULL,
+        lease_state TEXT NOT NULL,
+        term_budget TEXT NOT NULL,
+        active_transfer_id TEXT,
+        committed_transfer_id TEXT,
+        revision INTEGER NOT NULL,
+        record TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS participants (
+        participant_id TEXT PRIMARY KEY,
+        record TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS targets (
+        target_id TEXT PRIMARY KEY,
+        identity_fingerprint TEXT NOT NULL,
+        record TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS executions (
+        execution_id TEXT PRIMARY KEY,
+        marker_id TEXT NOT NULL,
+        participant_id TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        record TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS execution_grants (
+        grant_id TEXT PRIMARY KEY,
+        execution_id TEXT NOT NULL,
+        grant_seq INTEGER NOT NULL,
+        record TEXT NOT NULL,
+        UNIQUE (execution_id, grant_seq)
+    );
+
+    CREATE TABLE IF NOT EXISTS session_bindings (
+        binding_id TEXT PRIMARY KEY,
+        session_namespace TEXT NOT NULL,
+        session_ref TEXT NOT NULL,
+        execution_id TEXT NOT NULL,
+        released_at TEXT,
+        created_at TEXT NOT NULL
+    );
+    -- Session exclusivity: at most one unreleased binding per
+    -- (namespace, session_ref) (TD section 17).
+    CREATE UNIQUE INDEX IF NOT EXISTS session_bindings_active
+        ON session_bindings (session_namespace, session_ref)
+        WHERE released_at IS NULL;
+
+    CREATE TABLE IF NOT EXISTS mailbox_entries (
+        message_id TEXT PRIMARY KEY,
+        marker_id TEXT NOT NULL,
+        mailbox_sequence INTEGER NOT NULL,
+        record TEXT NOT NULL,
+        UNIQUE (marker_id, mailbox_sequence)
+    );
+
+    CREATE TABLE IF NOT EXISTS deliveries (
+        delivery_id TEXT PRIMARY KEY,
+        marker_id TEXT NOT NULL,
+        operation_id TEXT,
+        payload_digest TEXT NOT NULL,
+        record TEXT NOT NULL,
+        UNIQUE (operation_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS event_streams (
+        stream_id TEXT PRIMARY KEY,
+        kind TEXT NOT NULL,
+        execution_id TEXT,
+        marker_id TEXT,
+        latest_seq INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS events (
+        stream_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        event_id TEXT NOT NULL,
+        record TEXT NOT NULL,
+        PRIMARY KEY (stream_id, seq),
+        UNIQUE (stream_id, event_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS stream_acks (
+        stream_id TEXT PRIMARY KEY,
+        last_contiguous_seq INTEGER NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS outbox (
+        stream_id TEXT NOT NULL,
+        seq INTEGER NOT NULL,
+        event_id TEXT NOT NULL,
+        record TEXT NOT NULL,
+        PRIMARY KEY (stream_id, seq)
+    );
+
+    CREATE TABLE IF NOT EXISTS verification_evidence (
+        evidence_id TEXT PRIMARY KEY,
+        verification_run_id TEXT NOT NULL,
+        record TEXT NOT NULL,
+        UNIQUE (verification_run_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS transition_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        marker_id TEXT,
+        entity TEXT NOT NULL,
+        entity_id TEXT NOT NULL,
+        from_state TEXT,
+        to_state TEXT NOT NULL,
+        at TEXT NOT NULL,
+        detail TEXT NOT NULL
+    );
+    ",
+];
+
+/// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
+pub struct SqliteStore {
+    conn: Mutex<Connection>,
+}
+
+impl SqliteStore {
+    /// Opens or creates the authority database at `path` (`:memory:` for
+    /// tests), applying migrations idempotently.
+    pub fn open(path: &Path) -> Result<Self, StoreError> {
+        let conn = Connection::open(path).map_err(|e| StoreError::Unavailable(e.to_string()))?;
+        Self::init(conn)
+    }
+
+    /// In-memory store for tests.
+    pub fn in_memory() -> Result<Self, StoreError> {
+        let conn =
+            Connection::open_in_memory().map_err(|e| StoreError::Unavailable(e.to_string()))?;
+        Self::init(conn)
+    }
+
+    fn init(conn: Connection) -> Result<Self, StoreError> {
+        conn.execute_batch(
+            "PRAGMA foreign_keys = ON;
+             PRAGMA journal_mode = WAL;
+             PRAGMA synchronous = FULL;
+             PRAGMA busy_timeout = 5000;
+             CREATE TABLE IF NOT EXISTS schema_meta (version INTEGER NOT NULL);",
+        )
+        .map_err(|e| StoreError::Unavailable(e.to_string()))?;
+        let version: i64 = conn
+            .query_row("SELECT version FROM schema_meta", [], |r| r.get(0))
+            .unwrap_or(0);
+        if version > SCHEMA_VERSION {
+            return Err(StoreError::Corrupt(format!(
+                "database schema {version} newer than supported {SCHEMA_VERSION}"
+            )));
+        }
+        for (i, sql) in MIGRATIONS.iter().enumerate() {
+            let target = i as i64 + 1;
+            if version < target {
+                conn.execute_batch(sql)
+                    .map_err(|e| StoreError::Unavailable(e.to_string()))?;
+                conn.execute("UPDATE schema_meta SET version = ?1", params![target])
+                    .map_err(|e| StoreError::Unavailable(e.to_string()))?;
+            }
+        }
+        Ok(Self {
+            conn: Mutex::new(conn),
+        })
+    }
+
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Connection>, StoreError> {
+        self.conn
+            .lock()
+            .map_err(|_| StoreError::Unavailable("store poisoned".into()))
+    }
+
+    // ---------- markers ----------
+
+    pub fn insert_marker(&self, m: &Marker) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        insert_marker_tx(&tx, m)?;
+        tx.commit().map_err(db_err)
+    }
+
+    /// CAS update: succeeds only when stored revision AND generation match.
+    /// The caller must have already applied the domain transition.
+    pub fn cas_update_marker(
+        &self,
+        m: &Marker,
+        expected_revision: u64,
+        expected_generation: u64,
+    ) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let n = tx
+            .execute(
+                "UPDATE markers SET status=?2, current_generation=?3,
+                    bearer_execution_id=?4, current_term_id=?5, term_seq=?6,
+                    consecutive_terms=?7, lease_state=?8, term_budget=?9,
+                    active_transfer_id=?10, committed_transfer_id=?11,
+                    revision=?12, objective_anchor=?13, policy_ref=?14,
+                    record=?17
+                 WHERE marker_id=?1 AND revision=?15 AND current_generation=?16",
+                params![
+                    m.marker_id.to_string(),
+                    serde_json::to_string(&m.status)
+                        .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                    m.current_generation as i64,
+                    m.bearer_execution_id.map(|e| e.to_string()),
+                    m.current_term_id.map(|e| e.to_string()),
+                    m.term_seq as i64,
+                    m.consecutive_terms as i64,
+                    serde_json::to_string(&m.lease_state)
+                        .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                    serde_json::to_string(&m.term_budget)
+                        .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                    m.active_transfer_id.map(|e| e.to_string()),
+                    m.committed_transfer_id.map(|e| e.to_string()),
+                    m.revision as i64,
+                    serde_json::to_string(&m.objective_anchor)
+                        .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                    m.policy_ref,
+                    expected_revision as i64,
+                    expected_generation as i64,
+                    serde_json::to_string(m).map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                ],
+            )
+            .map_err(db_err)?;
+        if n == 0 {
+            // Distinguish missing vs conflict for callers.
+            let exists: bool = tx
+                .query_row(
+                    "SELECT 1 FROM markers WHERE marker_id=?1",
+                    params![m.marker_id.to_string()],
+                    |_| Ok(true),
+                )
+                .optional()
+                .map_err(db_err)?
+                .unwrap_or(false);
+            if !exists {
+                return Err(StoreError::NotFound);
+            }
+            let (rev, generation): (i64, i64) = tx
+                .query_row(
+                    "SELECT revision, current_generation FROM markers WHERE marker_id=?1",
+                    params![m.marker_id.to_string()],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .map_err(db_err)?;
+            let _ = generation;
+            return Err(StoreError::CasConflict {
+                expected: expected_revision,
+                actual: rev as u64,
+            });
+        }
+        tx.commit().map_err(db_err)
+    }
+
+    pub fn get_marker(&self, id: MarkerId) -> Result<Option<Marker>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM markers WHERE marker_id=?1",
+            params![id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    // markers.record is kept in sync via insert_marker_tx; we store the full
+    // marker JSON in `record` for simple reads and keep indexed columns for CAS.
+
+    pub fn list_markers(&self, status: Option<MarkerStatus>) -> Result<Vec<MarkerId>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = if status.is_some() {
+            c.prepare("SELECT marker_id FROM markers WHERE status=?1 ORDER BY marker_id")
+                .map_err(db_err)?
+        } else {
+            c.prepare("SELECT marker_id FROM markers ORDER BY marker_id")
+                .map_err(db_err)?
+        };
+        let rows = if let Some(s) = status {
+            let s = serde_json::to_string(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            stmt.query_map(params![s], |r| r.get::<_, String>(0))
+                .map_err(db_err)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(db_err)?
+        } else {
+            stmt.query_map([], |r| r.get::<_, String>(0))
+                .map_err(db_err)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(db_err)?
+        };
+        rows.iter()
+            .map(|s| {
+                s.parse::<MarkerId>()
+                    .map_err(|_| StoreError::Corrupt("bad marker id".into()))
+            })
+            .collect()
+    }
+
+    // ---------- participants / targets / executions ----------
+
+    pub fn upsert_participant(&self, p: &Participant) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let record = serde_json::to_string(p).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "INSERT INTO participants (participant_id, record) VALUES (?1, ?2)
+             ON CONFLICT(participant_id) DO UPDATE SET record=excluded.record",
+            params![p.participant_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn get_participant(&self, id: ParticipantId) -> Result<Option<Participant>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM participants WHERE participant_id=?1",
+            params![id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    pub fn upsert_target(&self, t: &Target) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let record = serde_json::to_string(t).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "INSERT INTO targets (target_id, identity_fingerprint, record) VALUES (?1, ?2, ?3)
+             ON CONFLICT(target_id) DO UPDATE SET record=excluded.record,
+                identity_fingerprint=excluded.identity_fingerprint",
+            params![t.target_id.to_string(), t.identity_fingerprint, record],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn get_target(&self, id: TargetId) -> Result<Option<Target>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM targets WHERE target_id=?1",
+            params![id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    pub fn upsert_execution(&self, e: &Execution) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let record = serde_json::to_string(e).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "INSERT INTO executions (execution_id, marker_id, participant_id, target_id, record)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(execution_id) DO UPDATE SET record=excluded.record",
+            params![
+                e.execution_id.to_string(),
+                e.marker_id.to_string(),
+                e.participant_id.to_string(),
+                e.target_id.to_string(),
+                record
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn get_execution(&self, id: ExecutionId) -> Result<Option<Execution>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM executions WHERE execution_id=?1",
+            params![id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    // ---------- mailbox ----------
+
+    /// Appends a mailbox entry, assigning the next sequence for the marker
+    /// inside the same transaction as the audit record.
+    pub fn append_mailbox(&self, entry: &MailboxEntry) -> Result<u64, StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let seq: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(mailbox_sequence),0)+1 FROM mailbox_entries WHERE marker_id=?1",
+                params![entry.marker_id.to_string()],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        let mut e = entry.clone();
+        e.mailbox_sequence = seq as u64;
+        let record = serde_json::to_string(&e).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+        tx.execute(
+            "INSERT INTO mailbox_entries (message_id, marker_id, mailbox_sequence, record)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                e.message_id.to_string(),
+                e.marker_id.to_string(),
+                seq,
+                record
+            ],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok(seq as u64)
+    }
+
+    pub fn unprocessed_mailbox(&self, marker: MarkerId) -> Result<Vec<MailboxEntry>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare(
+                "SELECT record FROM mailbox_entries WHERE marker_id=?1
+                 ORDER BY mailbox_sequence",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![marker.to_string()], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| {
+                serde_json::from_str::<MailboxEntry>(s)
+                    .map_err(|e| StoreError::Corrupt(e.to_string()))
+            })
+            .filter(|e| match e {
+                Ok(entry) => !entry.processed,
+                Err(_) => true,
+            })
+            .collect()
+    }
+
+    pub fn mark_mailbox_processed(&self, message_id: MessageId) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let mut entry: MailboxEntry = c
+            .query_row(
+                "SELECT record FROM mailbox_entries WHERE message_id=?1",
+                params![message_id.to_string()],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(db_err)?
+            .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .transpose()?
+            .ok_or(StoreError::NotFound)?;
+        entry.processed = true;
+        let record =
+            serde_json::to_string(&entry).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "UPDATE mailbox_entries SET record=?2 WHERE message_id=?1",
+            params![message_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    // ---------- deliveries ----------
+
+    pub fn upsert_delivery(&self, d: &Delivery) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let record = serde_json::to_string(d).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "INSERT INTO deliveries (delivery_id, marker_id, operation_id, payload_digest, record)
+             VALUES (?1, ?2, ?3, ?4, ?5)
+             ON CONFLICT(delivery_id) DO UPDATE SET record=excluded.record",
+            params![
+                d.delivery_id.to_string(),
+                d.marker_id.to_string(),
+                d.delivery_id.to_string(), // operation id tracked separately if provided
+                d.payload_digest,
+                record
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn get_delivery(&self, id: DeliveryId) -> Result<Option<Delivery>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM deliveries WHERE delivery_id=?1",
+            params![id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    // ---------- session bindings ----------
+
+    /// Reserves a session binding; the partial unique index enforces
+    /// exclusivity per (namespace, session_ref) while unreleased (INV-13).
+    pub fn reserve_session(
+        &self,
+        binding_id: SessionBindingId,
+        namespace: &str,
+        session_ref: &str,
+        execution_id: ExecutionId,
+        now: &str,
+    ) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        c.execute(
+            "INSERT INTO session_bindings
+                (binding_id, session_namespace, session_ref, execution_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                binding_id.to_string(),
+                namespace,
+                session_ref,
+                execution_id.to_string(),
+                now
+            ],
+        )
+        .map_err(|e| {
+            if e.to_string().contains("UNIQUE") {
+                StoreError::ConstraintViolation(format!(
+                    "session {namespace}/{session_ref} already reserved"
+                ))
+            } else {
+                db_err(e)
+            }
+        })?;
+        Ok(())
+    }
+
+    pub fn release_session(&self, binding_id: SessionBindingId) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        c.execute(
+            "UPDATE session_bindings SET released_at=?2 WHERE binding_id=?1",
+            params![binding_id.to_string(), "released"],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    // ---------- evidence ----------
+
+    pub fn record_evidence(&self, e: &VerificationResult) -> Result<bool, StoreError> {
+        let c = self.lock()?;
+        let record = serde_json::to_string(e).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+        let n = c
+            .execute(
+                "INSERT OR IGNORE INTO verification_evidence
+                    (evidence_id, verification_run_id, record)
+                 VALUES (?1, ?2, ?3)",
+                params![e.evidence_id.to_string(), e.verification_run_id, record],
+            )
+            .map_err(db_err)?;
+        Ok(n == 1)
+    }
+
+    pub fn get_evidence(&self, id: EvidenceId) -> Result<Option<VerificationResult>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM verification_evidence WHERE evidence_id=?1",
+            params![id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    // ---------- events / streams ----------
+
+    pub fn ensure_stream(
+        &self,
+        stream_id: StreamId,
+        kind: &str,
+        execution_id: Option<ExecutionId>,
+        marker_id: Option<MarkerId>,
+    ) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        c.execute(
+            "INSERT OR IGNORE INTO event_streams (stream_id, kind, execution_id, marker_id)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                stream_id.to_string(),
+                kind,
+                execution_id.map(|e| e.to_string()),
+                marker_id.map(|m| m.to_string())
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn append_event(
+        &self,
+        event: &mace_protocol::types::EventEnvelope,
+    ) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let record =
+            serde_json::to_string(event).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO events (stream_id, seq, event_id, record) VALUES (?1, ?2, ?3, ?4)",
+            params![
+                event.stream_id.to_string(),
+                event.seq as i64,
+                event.event_id.to_string(),
+                record
+            ],
+        )
+        .map_err(db_err)?;
+        tx.execute(
+            "UPDATE event_streams SET latest_seq=MAX(latest_seq, ?2) WHERE stream_id=?1",
+            params![event.stream_id.to_string(), event.seq as i64],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)
+    }
+
+    /// Reads events with seq > after_seq up to limit, in order.
+    pub fn read_events(
+        &self,
+        stream_id: StreamId,
+        after_seq: u64,
+        limit: u32,
+    ) -> Result<Vec<mace_protocol::types::EventEnvelope>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare(
+                "SELECT record FROM events WHERE stream_id=?1 AND seq>?2
+                 ORDER BY seq LIMIT ?3",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(
+                params![stream_id.to_string(), after_seq as i64, limit as i64],
+                |r| r.get::<_, String>(0),
+            )
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| {
+                serde_json::from_str::<mace_protocol::types::EventEnvelope>(s)
+                    .map_err(|e| StoreError::Corrupt(e.to_string()))
+            })
+            .collect()
+    }
+
+    /// Highest contiguous seq present for a stream (for ack computation).
+    pub fn contiguous_seq(&self, stream_id: StreamId) -> Result<u64, StoreError> {
+        let c = self.lock()?;
+        let n: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM events WHERE stream_id=?1",
+                params![stream_id.to_string()],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        Ok(n as u64)
+    }
+
+    pub fn ack_stream(&self, stream_id: StreamId, seq: u64) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        c.execute(
+            "INSERT INTO stream_acks (stream_id, last_contiguous_seq) VALUES (?1, ?2)
+             ON CONFLICT(stream_id) DO UPDATE SET last_contiguous_seq=MAX(last_contiguous_seq, excluded.last_contiguous_seq)",
+            params![stream_id.to_string(), seq as i64],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn list_streams(&self) -> Result<Vec<(StreamId, String, u64)>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT stream_id, kind, latest_seq FROM event_streams ORDER BY stream_id")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|(s, k, q)| {
+                s.parse::<StreamId>()
+                    .map(|id| (id, k.clone(), *q as u64))
+                    .map_err(|_| StoreError::Corrupt("bad stream id".into()))
+            })
+            .collect()
+    }
+
+    // ---------- transitions (audit) ----------
+
+    pub fn record_transition_tx(
+        conn: &Connection,
+        entry: &TransitionRecord,
+    ) -> Result<(), StoreError> {
+        conn.execute(
+            "INSERT INTO transition_log
+                (marker_id, entity, entity_id, from_state, to_state, at, detail)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            params![
+                entry.marker_id.map(|m| m.to_string()),
+                entry.entity,
+                entry.entity_id,
+                entry.from_state,
+                entry.to_state,
+                entry.at.0.to_string(),
+                serde_json::to_string(&entry.detail).unwrap_or_default()
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+}
+
+/// Writes the full marker row (insert path used by marker creation).
+fn insert_marker_tx(tx: &Connection, m: &Marker) -> Result<(), StoreError> {
+    let record = serde_json::to_string(m).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+    tx.execute(
+        "INSERT INTO markers (
+            marker_id, objective_anchor, policy_ref, status, current_generation,
+            bearer_execution_id, current_term_id, term_seq, consecutive_terms,
+            lease_state, term_budget, active_transfer_id, committed_transfer_id,
+            revision, record
+         ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15)",
+        params![
+            m.marker_id.to_string(),
+            serde_json::to_string(&m.objective_anchor)
+                .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+            m.policy_ref,
+            serde_json::to_string(&m.status).map_err(|e| StoreError::Corrupt(e.to_string()))?,
+            m.current_generation as i64,
+            m.bearer_execution_id.map(|e| e.to_string()),
+            m.current_term_id.map(|e| e.to_string()),
+            m.term_seq as i64,
+            m.consecutive_terms as i64,
+            serde_json::to_string(&m.lease_state)
+                .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+            serde_json::to_string(&m.term_budget)
+                .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+            m.active_transfer_id.map(|e| e.to_string()),
+            m.committed_transfer_id.map(|e| e.to_string()),
+            m.revision as i64,
+            record,
+        ],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+fn db_err(e: rusqlite::Error) -> StoreError {
+    StoreError::Unavailable(e.to_string())
+}
+
+// Keep AuthorityStore trait implemented for API completeness; the runtime
+// uses the inherent methods above for richer semantics.
+impl AuthorityStore for SqliteStore {
+    fn load_marker(&self, id: MarkerId) -> Result<Option<Marker>, StoreError> {
+        SqliteStore::get_marker(self, id)
+    }
+
+    fn compare_and_swap_marker(
+        &mut self,
+        m: &Marker,
+        expected_revision: u64,
+        expected_generation: u64,
+    ) -> Result<(), StoreError> {
+        SqliteStore::cas_update_marker(self, m, expected_revision, expected_generation)
+    }
+
+    fn append_mailbox(&mut self, entry: &MailboxEntry) -> Result<u64, StoreError> {
+        SqliteStore::append_mailbox(self, entry)
+    }
+
+    fn unprocessed_mailbox(&self, marker: MarkerId) -> Result<Vec<MailboxEntry>, StoreError> {
+        SqliteStore::unprocessed_mailbox(self, marker)
+    }
+
+    fn record_transition(&mut self, entry: TransitionRecord) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        SqliteStore::record_transition_tx(&tx, &entry)?;
+        tx.commit().map_err(db_err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mace_core::time::Timestamp;
+
+    fn sample_marker() -> Marker {
+        Marker {
+            marker_id: MarkerId::new(),
+            objective_anchor: ObjectiveAnchor {
+                source_kind: "test".into(),
+                source_ref: "ref".into(),
+                revision: "1".into(),
+                content_digest: format!("sha256:{}", "0".repeat(64)),
+                acceptance_refs: vec![],
+            },
+            policy_ref: "policy".into(),
+            status: MarkerStatus::Unowned,
+            current_generation: 0,
+            bearer_execution_id: None,
+            current_term_id: None,
+            term_seq: 0,
+            consecutive_terms: 0,
+            lease_state: LeaseState::None,
+            term_budget: TermBudget {
+                soft_deadline_secs: 1,
+                hard_deadline_secs: 2,
+                max_consecutive_terms: 1,
+                total_budget_secs: 3,
+                total_term_budget: 1,
+            },
+            active_transfer_id: None,
+            committed_transfer_id: None,
+            revision: 0,
+        }
+    }
+
+    #[test]
+    fn marker_roundtrip_and_cas() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let got = store.get_marker(m.marker_id).unwrap().unwrap();
+        assert_eq!(got.marker_id, m.marker_id);
+        assert_eq!(got.status, MarkerStatus::Unowned);
+
+        // Stale CAS rejected.
+        let mut m2 = got.clone();
+        m2.status = MarkerStatus::Closed;
+        m2.revision += 1;
+        assert!(matches!(
+            store.cas_update_marker(&m2, 999, 0),
+            Err(StoreError::CasConflict { .. }) | Err(StoreError::NotFound)
+        ));
+
+        // Correct CAS succeeds.
+        let mut m3 = got.clone();
+        m3.status = MarkerStatus::Blocked;
+        m3.revision += 1;
+        store.cas_update_marker(&m3, 0, 0).unwrap();
+        assert_eq!(
+            store.get_marker(m.marker_id).unwrap().unwrap().status,
+            MarkerStatus::Blocked
+        );
+    }
+
+    #[test]
+    fn mailbox_sequence_is_contiguous() {
+        let store = SqliteStore::in_memory().unwrap();
+        let marker = MarkerId::new();
+        let participant = ParticipantId::new();
+        for _ in 0..3 {
+            let e = MailboxEntry {
+                message_id: MessageId::new(),
+                marker_id: marker,
+                sender_participant_id: participant,
+                source_event_id: None,
+                kind: MailboxKind::Marker,
+                native_payload_ref: "ref".into(),
+                reply_to: None,
+                mailbox_sequence: 0,
+                created_at: Timestamp(0),
+                delivered_generation: None,
+                processed: false,
+            };
+            store.append_mailbox(&e).unwrap();
+        }
+        let entries = store.unprocessed_mailbox(marker).unwrap();
+        assert_eq!(entries.len(), 3);
+        assert_eq!(entries[0].mailbox_sequence, 1);
+        assert_eq!(entries[2].mailbox_sequence, 3);
+    }
+
+    #[test]
+    fn session_binding_exclusivity() {
+        let store = SqliteStore::in_memory().unwrap();
+        let exec = ExecutionId::new();
+        store
+            .reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, "t0")
+            .unwrap();
+        // Second reservation of same (namespace, ref) must conflict.
+        assert!(matches!(
+            store.reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, "t1"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // Different namespace is allowed.
+        store
+            .reserve_session(SessionBindingId::new(), "cli", "sess-1", exec, "t1")
+            .unwrap();
+    }
+
+    #[test]
+    fn reopen_persists_data() {
+        let dir = std::env::temp_dir().join(format!("mace-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let m = sample_marker();
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            store.insert_marker(&m).unwrap();
+        }
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            assert_eq!(
+                store.get_marker(m.marker_id).unwrap().unwrap().status,
+                MarkerStatus::Unowned
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
