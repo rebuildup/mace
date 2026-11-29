@@ -1,0 +1,35 @@
+{
+  "probe_id": "A-02",
+  "harness": "opencode",
+  "harness_version": "2.4.2 (client) / 2.3.2 (server)",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json + experiments/native-binding/environments/opencode-2.3.2-mac.json",
+  "capability": "通常のネイティブ操作から外部実行先へ接続（§5禁止例を除外）",
+  "result": "verified",
+  "observations": [
+    "Windows 上の opencode 2.4.2 クライアントから Tailscale 経由で別マシン device-mac (100.83.203.34, macOS 27.2.0 arm64) 上の `opencode serve --hostname 100.83.203.34 --port 54931` へ HTTP+basic auth (OPENCODE_PASSWORD) で接続",
+    "サーバー側で session ses_dd9de4a52ffe3IZJNwoy2FqgV3 を作成し、POST /api/session/{id}/model で opencode/deepseek-v4.1-flash-free を選択、POST /api/session/{id}/prompt でプロンプト投入",
+    "プロンプトの推論は Mac 側ホストのプロバイダ資格情報で実行され、assistant message が finish=stop, content text=\"OK\" を返却。GET /api/session/{id} で outcome=succeeded を確認",
+    "モデル呼び出し・ツール実行・セッションストアは全てリモートホスト側で発生。クライアントは HTTP API のみを使用（localhost ではない真のリモート実行）",
+    "クライアント/サーバーのバージョン差 (2.4.2 vs 2.3.2) は警告付きで継続動作"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-4/server-session.json",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-4/messages.json",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-4/prompt.json",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-4/model-set.json",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-4/session-id.txt",
+    "experiments/native-binding/results/2026-11-29/A-02/opencode/run-4/command.txt"
+  ],
+  "reproduction": [
+    "device-mac: OPENCODE_PASSWORD=<pw> opencode serve --hostname 100.83.203.34 --port 54931",
+    "client (Windows): curl -u opencode:<pw> -X POST http://100.83.203.34:54931/api/session -d '{\"title\":\"...\",\"directory\":\"/tmp\"}'",
+    "curl -u opencode:<pw> -X POST http://100.83.203.34:54931/api/session/<sid>/model -d '{\"model\":{\"id\":\"deepseek-v4.1-flash-free\",\"providerID\":\"opencode\"}}'",
+    "curl -u opencode:<pw> -X POST http://100.83.203.34:54931/api/session/<sid>/prompt -d '{\"text\":\"Reply with exactly: OK\"}'",
+    "poll GET /api/session/<sid> until outcome=succeeded; GET /api/session/<sid>/message for assistant content"
+  ],
+  "limitations": [
+    "TLS なし（Tailscale WireGuard 上の平文 HTTP + basic auth）。認証は password のみでユーザー名固定",
+    "実行先はユーザー管理の個人 Mac。第三者ホスト/クラウンド実行は未検証",
+    "session location はサーバー側 cwd (/Users/rebui) に解決される。クライアント cwd は Windows パスのため chdir に失敗する制約あり（API 経由では回避可能）"
+  ]
+}

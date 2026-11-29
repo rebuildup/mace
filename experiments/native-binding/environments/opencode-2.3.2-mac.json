@@ -1,0 +1,18 @@
+{
+  "environment_id": "env-opencode-mac-2026-11-29",
+  "recorded_at": "2026-11-29T16:10:00+09:00",
+  "os": "macOS",
+  "os_version": "27.2.0",
+  "arch": "arm64",
+  "harness": "opencode",
+  "harness_version": "2.3.2",
+  "model": "deepseek-v4.1-flash-free (provider opencode, built-in auth on host)",
+  "permission_mode": "opencode serve default; prompt executed under server-side agent (build) permission context",
+  "feature_flags": {
+    "serve": "opencode serve --hostname 100.83.203.34 --port 54931 (Tailscale interface, OPENCODE_PASSWORD env auth)",
+    "remote_access": "Windows client -> http://100.83.203.34:54931 over Tailscale; basic auth opencode:<password>",
+    "api_surface": "POST /api/session, POST /api/session/{id}/model (Model.Ref {id,providerID}), POST /api/session/{id}/prompt {text}, GET /api/session/{id}, GET /api/session/{id}/message"
+  },
+  "auth_method": "server password via OPENCODE_PASSWORD; model provider auth is host-local (opencode provider built-in credential on device-mac)",
+  "notes": "Remote execution host reached from Windows client over Tailscale (device-mac = 100.83.203.34). Client harness version differs from server (2.4.2 client vs 2.3.2 server); server warned but continued. Session location resolved to server-side directory /Users/rebui."
+}
