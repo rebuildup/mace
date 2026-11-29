@@ -11,11 +11,11 @@
 //!       [--resume <session-id>] [--permission allow|deny|bypass] \
 //!       [--timeout-ms N] [--interrupt-after-ms N]
 
-use serde_json::{Value, json};
+use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::sync::mpsc::{channel, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -36,12 +36,7 @@ fn agent_cmd() -> Command {
 }
 
 impl Claude {
-    fn spawn(
-        log_path: &PathBuf,
-        cwd: &PathBuf,
-        route: &str,
-        extra: &[String],
-    ) -> std::io::Result<Self> {
+    fn spawn(log_path: &PathBuf, cwd: &PathBuf, route: &str, extra: &[String]) -> std::io::Result<Self> {
         let file = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -300,10 +295,10 @@ fn main() {
         std::process::exit(1);
     }
 
-    let interrupt_deadline =
-        interrupt_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
+    let interrupt_deadline = interrupt_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let kill_deadline = kill_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut interrupted = false;
+    let mut killed = false;
     let mut session_id = String::new();
     let mut saw_result = false;
     loop {
@@ -313,9 +308,10 @@ fn main() {
             break;
         }
         if let Some(d) = kill_deadline {
-            if Instant::now() > d {
+            if !killed && Instant::now() > d {
                 eprintln!("killing claude process (simulated disconnect)");
                 let _ = claude.child.kill();
+                killed = true;
                 break;
             }
         }
@@ -356,9 +352,7 @@ fn main() {
                 eprintln!(
                     "result: subtype={} is_error={} session={}",
                     msg.get("subtype").and_then(Value::as_str).unwrap_or("?"),
-                    msg.get("is_error")
-                        .and_then(Value::as_bool)
-                        .unwrap_or(false),
+                    msg.get("is_error").and_then(Value::as_bool).unwrap_or(false),
                     msg.get("session_id").and_then(Value::as_str).unwrap_or("?")
                 );
                 saw_result = true;
@@ -369,8 +363,5 @@ fn main() {
     }
 
     let _ = claude.child.kill();
-    eprintln!(
-        "done (result={saw_result} session={session_id}). transcript: {}",
-        log.display()
-    );
+    eprintln!("done (result={saw_result} session={session_id}). transcript: {}", log.display());
 }
