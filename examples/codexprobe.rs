@@ -39,12 +39,33 @@ struct AppServer {
 }
 
 impl AppServer {
-    fn spawn(log_path: &PathBuf) -> std::io::Result<Self> {
-        let mut child = Command::new("codex")
-            .args(["app-server"])
+    fn spawn(
+        log_path: &PathBuf,
+        ssh_host: &Option<String>,
+        ssh_bin: &str,
+        remote_codex_home: &Option<String>,
+        remote_prefix: &str,
+    ) -> std::io::Result<Self> {
+        let mut command = if let Some(host) = ssh_host {
+            // Remote app-server over SSH stdio: the JSON-RPC protocol is
+            // identical; only the transport host differs.
+            let mut c = Command::new(ssh_bin);
+            c.args(["-T", host.as_str()]);
+            let remote_cmd = match remote_codex_home {
+                Some(home) => format!("{remote_prefix}env CODEX_HOME={home} codex app-server"),
+                None => format!("{remote_prefix}codex app-server"),
+            };
+            c.arg(remote_cmd);
+            c
+        } else {
+            let mut c = Command::new("codex");
+            c.args(["app-server"]);
+            c
+        };
+        let mut child = command
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            .stderr(Stdio::inherit())
             .spawn()?;
         let stdin = child.stdin.take().expect("stdin");
         let stdout = child.stdout.take().expect("stdout");
@@ -178,6 +199,10 @@ fn main() {
     let mut thread_id: Option<String> = None;
     let mut timeout_ms: u64 = 300_000;
     let mut interrupt_after_ms: Option<u64> = None;
+    let mut ssh_host: Option<String> = None;
+    let mut ssh_bin = "ssh".to_string();
+    let mut remote_codex_home: Option<String> = None;
+    let mut remote_prefix = String::new();
 
     let mut i = 0;
     while i < args.len() {
@@ -210,6 +235,22 @@ fn main() {
                 i += 1;
                 interrupt_after_ms = Some(args[i].parse().unwrap());
             }
+            "--ssh-host" => {
+                i += 1;
+                ssh_host = Some(args[i].clone());
+            }
+            "--ssh-bin" => {
+                i += 1;
+                ssh_bin = args[i].clone();
+            }
+            "--remote-codex-home" => {
+                i += 1;
+                remote_codex_home = Some(args[i].clone());
+            }
+            "--remote-prefix" => {
+                i += 1;
+                remote_prefix = format!("{} ", args[i].clone());
+            }
             "run" => {}
             other => {
                 eprintln!("unknown arg: {other}");
@@ -223,7 +264,13 @@ fn main() {
         std::process::exit(2);
     }
 
-    let mut server = match AppServer::spawn(&log) {
+    let mut server = match AppServer::spawn(
+        &log,
+        &ssh_host,
+        &ssh_bin,
+        &remote_codex_home,
+        &remote_prefix,
+    ) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("failed to spawn codex app-server: {e}");

@@ -29,7 +29,7 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 | A-13 | セッション入力排他 | conditional | verified（active writer -32600 拒否） | verified（同一 session へ2 prompt in-flight → 逐次処理・インターリーブなし、run-2/3） | verified（busy 中の第2入力はキューイング逐次処理、二重通知、3 runs） |
 | A-14 | Mace解除後の独立利用 | verified | verified | verified | verified |
 
-codex は OpenRouter provider（CODEX_HOME=/tmp/codex-or-home, wire_api=responses）経由で turn を完走させ、A-04〜A-10/A-13/A-14 を verified に更新。ChatGPT quota 非依存。残: A-02（experimental remote 面の end-to-end 未検証）・A-03（委譲拡張点なし）・A-11（#7 委譲）・A-12（stdio in-process）。
+codex は OpenRouter provider（CODEX_HOME=/tmp/codex-or-home, wire_api=responses）経由で turn を完走させ、A-04〜A-10/A-13/A-14 を verified に更新。ChatGPT quota 非依存。A-02 は SSH-over-app-server で verified（run-2）。残: A-03（委譲拡張点なし）・A-11（#7 委譲）・A-12（stdio in-process。daemon/remote-control 切断耐性は #105）。
 
 ### A-11 実測サマリ（EG-04 / F-19 / F-20 関連、M0-06 #7）
 

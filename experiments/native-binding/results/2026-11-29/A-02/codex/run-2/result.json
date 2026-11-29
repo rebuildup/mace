@@ -1,0 +1,29 @@
+{
+  "probe_id": "A-02",
+  "harness": "codex",
+  "harness_version": "0.172.0 client / 0.171.0 remote",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json + device-mac codex-cli 0.171.0 (macOS 27.2.1 arm64)",
+  "capability": "外部実行先への接続",
+  "result": "verified",
+  "observations": [
+    "Windows クライアントの codexprobe が `ssh -T device-mac '... codex app-server'` 経由でリモート app-server に JSON-RPC 接続",
+    "initialize 応答の platformOs=macos / codexHome=/Users/rebui/.codex-or / userAgent codex-cli 0.171.0 arm64 でリモート実行を確認",
+    "thread/start → turn/start → turn/completed status=completed、agentMessage 'OK' をリモート側で完走",
+    "リモート側 credential はリモートの with-secrets（Infisical）→ CODEX_HOME=/Users/rebui/.codex-or の openrouter provider で注入。クライアント側秘密情報の転送なし",
+    "`codex remote-control`（pairing/enrollment）・`codex exec-server`（WS）は未検証のまま別経路として残る"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-02/codex/run-2/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-02/codex/run-2/stderr.log"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01（リモート cwd は /tmp）",
+    "codexprobe --ssh-host device-mac --remote-codex-home /Users/rebui/.codex-or --remote-prefix /Users/rebui/.dotfiles/script/with-secrets",
+    "前提: Windows→device-mac の SSH 疎通、リモートに codex-cli 0.171.0 + Infisical dev login、MSYS2_ARG_CONV_EXCL='*'（Git Bash の引数パス変換回避）"
+  ],
+  "limitations": [
+    "transport は SSH stdio であり TLS なし（SSH 暗号化に依存）",
+    "remote-control pairing（ws:// + bearer token）と exec-server WS は未検証。SSH-over-app-server は正式なプロセス分離境界だが daemon 常駐型の remote-control とは別機構",
+    "リモート codex 版 0.171.0 とクライアント 0.172.0 の版差あり（プロトコル互換は実測で確認）"
+  ]
+}
