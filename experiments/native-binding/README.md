@@ -11,7 +11,7 @@ Technical Design v1.0 Final §5–6, §20, §23 に基づく、Native Binding �
 | `schema/environment-record.schema.json` | 実行環境記録の JSON Schema |
 | `fixture/` | ハーネスが操作する独立した小規模 fixture（本リポジトリの commit SHA で版を固定） |
 | `scripts/collect-probe.sh` | probe 実行ログの収集・秘密除去・結果スケルトン生成 |
-| `scripts/probecheck` 相当 | `cargo run --bin probecheck -- <file>` で ProbeResult / 環境記録を機械検証 |
+| `scripts/probecheck` 相当 | `cargo run -p mace-dev --bin probecheck -- <file>` で ProbeResult / 環境記録を機械検証 |
 | `environments/` | 環境記録の実ファイル置き場（`*.example.json` は雛形） |
 | `examples/` | schema 検証用の valid / invalid 例 |
 | `results/` | probe 実行ごとの証跡（`results/<date>/<probe_id>/<harness>/run-<n>/`） |
@@ -33,7 +33,7 @@ Technical Design v1.0 Final §5–6, §20, §23 に基づく、Native Binding �
 1. `environments/` に環境記録を1つ作成する（`examples/environment.example.json` を複写し、OS・arch・harness 版・モデル・権限モード・機能フラグ・認証方式を記入。秘密値は書かない）。
 2. `scripts/collect-probe.sh` で probe コマンドを実行する。正常系は各 probe 3 回以上、異常系（権限拒否・競合・切断等）は別 run として同じ形式で記録する。
 3. 生成された `result.json` を編集し、`result`・`observations`・`evidence_refs`・`limitations` を実測に基づき記入する。
-4. `cargo run --bin probecheck -- <result.json>` で schema 適合を確認する。
+4. `cargo run -p mace-dev --bin probecheck -- <result.json>` で schema 適合を確認する。
 5. 証跡を commit する前に `scripts/redact-file.sh` で秘密パターンを除去・確認する（collect-probe.sh は収集時に自動適用する）。
 
 ## 秘密除去ルール

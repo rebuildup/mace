@@ -1,9 +1,16 @@
-[package]
-name = "mace"
-version = "0.1.0"
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.85"
-description = "Mace"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/rebuildup/mace"
 
-[dependencies]
-serde_json = "1.0.154"
+[workspace.dependencies]
+serde_json = "1"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"

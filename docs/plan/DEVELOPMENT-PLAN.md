@@ -1,6 +1,6 @@
-# Mace v0.1.0 開発計画
+# Mace 開発計画
 
-Concept v1.0 / Technical Design v1.0 Finalを参照する。M0-01完了（d3bf32e、Windows setup/test/lint/buildは初期化報告）。M0-02は正本とIssue/traceabilityの整備。RC1のM0-02 fixtureはM0-02aとして分離し、それ以外のIDを変更しない。全M0〜M3をrelease-0-1-0に統合する。
+Concept v1.0 / Technical Design v1.0 Finalを参照する。v0.0.1 基盤リリース（`release-0-0-1`、ADR-0007）を v0.1.0 に先行させ、M0 の未確定事項に依存しない Core・wire 契約・SQLite・管理 CLI・provisional ACP binding を crates.io 公開可能な状態で提供する。v0.1.0 の製品成立条件（M0〜M3、AC-01〜15）は変更しない。M0-01完了（d3bf32e、Windows setup/test/lint/buildは初期化報告）。M0-02は正本とIssue/traceabilityの整備。RC1のM0-02 fixtureはM0-02aとして分離し、それ以外のIDを変更しない。全M0〜M3をrelease-0-1-0に統合する。
 
 | Gate | Scope | Exit |
 |---|---|---|
@@ -23,6 +23,7 @@ Concept v1.0 / Technical Design v1.0 Finalを参照する。M0-01完了（d3bf32
 | M2 | [#23–#34](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M2-) | #22 → SSH/Host/Outbox/Grant/Git/Transfer → #34実証 |
 | M3 | [#35–#42](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M3-) | #34 → 評価・検証・配布・文書 → #42 RC freeze |
 | Operations | [#43](https://github.com/rebuildup/mace/issues/43) | main保護・merge method・native dependency metadata・Linearのreconcile |
+| v0.0.1 | [#68–#75](https://github.com/rebuildup/mace/issues?q=is%3Aissue+v0.0.1-) | `release-0-0-1`（ADR-0007）。#68 workspace/配布基盤 → #69/#70 Core・wire 契約 → #71 runtime → #72 binding/#73 CLI → #74 協調ループ実証 → #75 RC/release PR。M0 sign-off に非依存 |
 
 M0-02b (#44) は最終レビューの機械検証要件を早期に実装するための追加単位。M3-01 (#35) は初期validatorの資格確認モードと証跡収束を扱う。OPS-01 (#43) は製品機能ではなく運用基盤の残件。#8は両Issueに依存する。ネイティブIssue dependency metadataは接続制約で未設定。Issue本文のblocked-byチェックリストとtraceabilityを暫定的に整合させ、#43で正規化する。
 
