@@ -1,0 +1,25 @@
+{
+  "probe_id": "A-04",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "親・外部実行のネイティブ待機/通知関係維持",
+  "result": "conditional",
+  "observations": [
+    "claude agents --json が background セッションの status(busy→idle)/state(working→done) 遷移を構造化返却",
+    "claude logs <id> で実行中セッションの出力を取得可能",
+    "SendMessage の完了通知と stream-json result イベントで完了を識別"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-04/claude-code/run-1/agents-list.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "agent.cmd claude openrouter-free -- --bg \"Reply with exactly: BGOK\"; claude agents --json; claude logs a44491f1  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": [
+    "status はポーリング観測。push 型の完了通知 API は agents --json には見当たらず",
+    "外部（remote/cloud）実行先での待機/通知は未検証"
+  ]
+}

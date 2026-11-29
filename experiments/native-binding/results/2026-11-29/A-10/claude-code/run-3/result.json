@@ -1,0 +1,25 @@
+{
+  "probe_id": "A-10",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "委譲後の権限制約の実効性",
+  "result": "verified",
+  "observations": [
+    "--permission-mode default で Write tool が system/permission_denied event + tool_result 拒否として構造化通知され実行されず",
+    "--permission-mode acceptEdits では同一 tool_use が実行されファイルが作成された",
+    "bypassPermissions (user settings default) では制御要求なしに自動実行",
+    "stream-json -p モードでは can_use_tool control_request は発行されず permission_denied event で拒否が通知される"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-10/claude-code/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "claudeprobe --permission allow --claude-arg --permission-mode --claude-arg acceptEdits Write-tool prompt  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": [
+    "対話モードでの can_use_tool 承認フローは本 probe 経路では未観測"
+  ]
+}
