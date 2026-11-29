@@ -24,12 +24,22 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 | A-08 | 停止境界 | verified | unverified | conditional（session/cancel 1 run、stopReason=cancelled） |
 | A-09 | 取消要求と結果確認 | verified | unverified | conditional（同上） |
 | A-10 | 委譲後の権限制約 | verified | unverified | verified（session/set_mode + request_permission allow-once/reject） |
-| A-11 | 構造化助言 | unverified（M0-06 #7） | unverified | unverified（M0-06 #7 へ委譲） |
+| A-11 | 構造化助言 | verified（run-1〜7） | unverified | conditional（run-1〜2） |
 | A-12 | 切断後の実行照合 | verified | unverified | conditional（session/load 再開確認、turn中切断は未実施） |
 | A-13 | セッション入力排他 | conditional | unverified | unverified（promptQueueing=true の示唆のみ） |
 | A-14 | Mace解除後の独立利用 | verified | unverified | verified |
 
 codex の verified/conditional は branch `5`（PR #49）の `results/2026-11-29/` を参照。Codex turn は usage limit で失敗中のため残 probe は quota 回復後に継続。
+
+### A-11 実測サマリ（EG-04 / F-19 / F-20 関連、M0-06 #7）
+
+- **構造化出力（A-11）**: `--json-schema`（inline JSON、draft 2020-12 `$schema` ref は拒否）で `result.structured_output` が AdvisoryDecision schema に適合。request_id/marker_id/generation/term_id をエコーし request 対応可能。
+- **隔離（EG-04）**: `--tools "Read,Grep,Glob"` で Write を toolset から除去（`No such tool available: Write`、副作用ゼロ）。`--restricted`+permission deny でも `system/permission_denied` で拒否されるが tool 広告は残る。prompt 制約のみに依存しない強制隔離が可能。
+- **正式 fork**: `--resume <sid> --fork-session` で新 session_id を発行し文脈継承を確認。
+- **F-19（Advisory不正）**: schema 違反を要求する prompt に対し harness が schema 適合出力を強制。ただし request_id を捏造し得るため、schema 検証＋correlation field の request 照合の両方が必須。
+- **F-20（Advisory無応答）**: client-side deadline（`--timeout-ms`）で result 未到達を検知しプロセス kill 可能。claude 本体に応答 timeout はなく、有限時間 fallback は呼出側（Mace）責務。
+- **ACP（acp-claude-agent 0.113.0）**: schema 強制機構なし → prompt 制約 JSON + client-side validation で conditional（run-1: 有効 JSON・correlation 一致）。`session/set_mode=plan` で write を permission 層が拒否（副作用ゼロ）するが、拒否後 turn が cancelled となり同一 session での advisory 回収は未達（run-2: conditional）。
+- **未検証**: Codex での同等構造化出力経路（quota 回復待ち、#5 ブロック中）。
 
 ## BLOCKED / 未確認事項（2026-11-29 時点）
 
