@@ -1,0 +1,18 @@
+{
+  "environment_id": "env-claude-code-win-2026-11-29",
+  "recorded_at": "2026-11-29T12:45:00+09:00",
+  "os": "Windows",
+  "os_version": "10.0.29712",
+  "arch": "x86_64",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "permission_mode": "per-run: stream-json default (user settings defaultMode=bypassPermissions overridden via --permission-mode default|acceptEdits|--dangerously-skip-permissions); see each run's command.txt",
+  "feature_flags": {
+    "agent_router": "dotfiles agent launcher (bun script/agent.ts), route claude.openrouter-free",
+    "credential_injection": "Infisical dev project via with-secrets (OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "user_settings_defaultMode": "bypassPermissions (~/.claude/settings.json)"
+  },
+  "auth_method": "openrouter-api-key via Infisical (route claude.openrouter-free); claude.ai OAuth not used/expired",
+  "notes": "claude -p --input-format stream-json --output-format stream-json --verbose --replay-user-messages driven by examples/claudeprobe.rs. Model emits [claude-code:unrecognized_model] warning; context window assumed 1m."
+}

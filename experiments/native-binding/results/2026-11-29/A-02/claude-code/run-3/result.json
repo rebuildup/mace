@@ -1,0 +1,25 @@
+{
+  "probe_id": "A-02",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "通常のネイティブ操作から外部実行先へ接続",
+  "result": "conditional",
+  "observations": [
+    "claude --bg でバックグラウンドセッションを分離起動し short id (a44491f1) を取得、agents/logs/attach/stop で管理可能（ただし実行はローカルプロセス）",
+    "--remote-control は非対話実行でも RCOK を返したが remote control チャネルの確立は未確認",
+    "--cloud は \"requires an interactive terminal\" で非対話起動を拒否"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-02/claude-code/run-3/cloud.out.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "agent.cmd claude openrouter-free -- --cloud \"Reply with exactly: CLOUD\"  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": [
+    "真の外部実行先（cloud/remote-control）への接続は claude.ai OAuth が必要で本経路（provider route）では未検証",
+    "--bg はローカル分離実行であり外部実行先ではない"
+  ]
+}

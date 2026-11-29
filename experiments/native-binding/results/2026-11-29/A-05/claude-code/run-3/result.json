@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-05",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "応答完了・実行中・待機・終了を識別",
+  "result": "verified",
+  "observations": [
+    "system/init, assistant, system/thinking_tokens, user(tool_result), result(subtype=success|error_during_execution, is_error) を識別",
+    "permission_denied system event で権限拒否を識別",
+    "claude agents --json の status(busy/idle)/state(working/done) で実行状態を識別"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-05/claude-code/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "cargo run -q --example claudeprobe -- --log experiments/native-binding/results/2026-11-29/A-05/claude-code/run-3/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --route openrouter-free --timeout-ms 240000  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": []
+}
