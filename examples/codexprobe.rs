@@ -39,7 +39,13 @@ struct AppServer {
 }
 
 impl AppServer {
-    fn spawn(log_path: &PathBuf, ssh_host: &Option<String>, ssh_bin: &str, remote_codex_home: &Option<String>, remote_prefix: &str) -> std::io::Result<Self> {
+    fn spawn(
+        log_path: &PathBuf,
+        ssh_host: &Option<String>,
+        ssh_bin: &str,
+        remote_codex_home: &Option<String>,
+        remote_prefix: &str,
+    ) -> std::io::Result<Self> {
         let mut command = if let Some(host) = ssh_host {
             // Remote app-server over SSH stdio: the JSON-RPC protocol is
             // identical; only the transport host differs.
@@ -258,7 +264,13 @@ fn main() {
         std::process::exit(2);
     }
 
-    let mut server = match AppServer::spawn(&log, &ssh_host, &ssh_bin, &remote_codex_home, &remote_prefix) {
+    let mut server = match AppServer::spawn(
+        &log,
+        &ssh_host,
+        &ssh_bin,
+        &remote_codex_home,
+        &remote_prefix,
+    ) {
         Ok(s) => s,
         Err(e) => {
             eprintln!("failed to spawn codex app-server: {e}");
