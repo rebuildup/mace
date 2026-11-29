@@ -1,0 +1,20 @@
+{
+  "probe_id": "A-09",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "管理対象の取消要求と結果確認",
+  "result": "verified",
+  "observations": [
+    "run-2: session/cancel 要求に対し stopReason=\"cancelled\" が構造化結果として確定返却（A-08 run-2 と同一証跡イベント）",
+    "正常系 3 run で一貫"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-09/acp-claude-agent/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent); cargo run -q --example acpprobe --prompt \"Write a very long detailed essay...\" --cancel-after-ms 20000 --timeout-ms 120000"
+  ],
+  "limitations": []
+}
