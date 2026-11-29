@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-03",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "委譲と結果の双方向交換",
+  "result": "verified",
+  "observations": [
+    "multi_agent_v2 有効化後、spawn_agent による sub-agent thread 起動を subAgentActivity 通知で観測",
+    "子 thread が 17*23=391 を agentMessage で返却",
+    "注: 当時の codexprobe は最初の turn/completed (子 thread のもの) で終了したため親の最終回答は未捕捉。probe 修正後 run-3 で完走を確認"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-03/codex/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "command.txt 参照"
+  ],
+  "limitations": [
+    "親 turn の完走は run-3 で確認"
+  ]
+}

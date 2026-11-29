@@ -1,0 +1,31 @@
+{
+  "probe_id": "A-03",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "委譲と結果の双方向交換",
+  "result": "verified",
+  "observations": [
+    "codex features enable multi_agent_v2 (stable feature, default off) で spawn_agent 系 collab tool が有効化される",
+    "親 thread が spawn_agent を呼び subAgentActivity(item type) で agentThreadId=/root/compute_math の子 thread 起動を構造化通知",
+    "子 thread が独立 turn を実行し agentMessage で結果を返す (17*23=391)",
+    "親は collabAgentToolCall tool=wait で子の完了を待機し、親 thread の turn/completed で最終回答を返す (19*31=589)",
+    "multi_agent_v2 は turn/completed を子 thread に対しても発行するため、probe client は params.threadId で root thread の完了のみを待つ必要がある (codexprobe 修正済み)"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-03/codex/run-2/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-03/codex/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: /tmp/a03 (空 dir)",
+    "CODEX_HOME=<codex-or-home> codex features enable multi_agent_v2",
+    "OPENROUTER_API_KEY=<Infisical dev> CODEX_HOME=<codex-or-home> codexprobe run --log transcript.jsonl --cwd /tmp/a03 --prompt \"Use the spawn_agent tool to delegate...\" --timeout-ms 300000",
+    "前提: codex-cli 0.172.0, openrouter provider (wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "feature flag multi_agent_v2 の有効化が前提 (config.toml [features] multi_agent_v2=true)。default では無効",
+    "委譲は codex 内部の sub-agent thread であり、異種ハーネスへの委譲ではない (Mace Binding 経由の異種委譲は #98/#110 の対象)",
+    "検証モデルは openrouter free tier (nvidia/nemotron-3-ultra-550b-a55b:free)。ChatGPT quota 非依存",
+    "子 agent の exec_command は sandbox policy で block されたが、reasoning による計算回答は完走"
+  ]
+}

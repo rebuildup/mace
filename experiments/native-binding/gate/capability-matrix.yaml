@@ -115,10 +115,10 @@ entries:
     harness_version: "2.1.332"
   - capability: A-03
     harness: codex
-    status: unverified
-    native_mechanism: "app-server プロトコルに委譲/subagent の観測面なし"
-    preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    status: verified
+    native_mechanism: "multi_agent_v2 feature (config で有効化) が spawn_agent/collab tool を公開。subAgentActivity 通知で子 thread 起動を観測し、collabAgentToolCall wait で結果を回収。親子とも app-server turn/item 通知で構造化観測"
+    preconditions: ["codex app-server", "features.multi_agent_v2=true", "tool calling 可能な model"]
+    limitations: ["multi_agent_v2 は default off の stable feature。有効化は config.toml [features] で行う", "委譲先は codex 内部 sub-agent thread であり異種ハーネスではない", "turn は openrouter provider (wire_api=responses) 経由。ChatGPT quota 非依存", "codexprobe は turn/completed を params.threadId で root thread に限定する必要あり (子 thread の turn/completed も発行される)"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/codex/"
     harness_version: "0.172.0"
   - capability: A-03
