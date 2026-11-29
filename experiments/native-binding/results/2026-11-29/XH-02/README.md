@@ -18,17 +18,21 @@ custom tool を追加し、**ネイティブ tool 呼び出しによる delivery
 2. `opencode-await2.log`（run-2）: `.mace/authority.json` 設置後も await の
    結果が agent に「display」されず、agent が複数回 retry。
 3. `opencode-await3.log`（run-3）: string 返却に変更したところ framework が
-   `"output" in s` を要求するエラーを返却（**ToolResult は `{output:string}`
-   オブジェクト必須**と判明）。agent は CLI `mace delivery list` に fallback し、
-   `task:compute-fib7` を発見 → fib(7)=13 → `reply:fib7=13` を native_reply
-   delivery `6335e695-…` として submit（`7df1edef-…` は重複 submit）。
+   `"output" in s` を要求するエラーを返却。agent は CLI `mace delivery list` に
+   fallback し、`task:compute-fib7` を発見 → fib(7)=13 → `reply:fib7=13` を
+   native_reply delivery `6335e695-…` として submit（`7df1edef-…` は重複 submit）。
+4. `opencode-await4-contract-fix.md`（run-4）: V2 plugin API の一次仕様で契約を
+   確定 — executor は `{ content: string }` を返す（`{output}` は tool 定義の
+   `output` JSON Schema 宣言が必須）。`{content}` 返却に修正後、tool エラー
+   なしで poll→timeout→`null` 返却を実測確認。
 
 ## 判定: conditional
 
 - plugin tool の native 呼び出し → authority RPC → block/poll は機械的に動作
-- ただし (a) ToolResult が `{output}` オブジェクト必須、(b) outer execute
-  経由の結果表示が agent に伝わりにくい、の2点で「native 呼び出しだけで
-  wait→notify→result が一貫成立」は未達。agent の CLI fallback で協調自体は完結
+- ToolResult 契約は run-4 で確定・修正済み（`{content}` 必須）。残る論点は
+  (a) await 中の delivery 到着を agent の turn にどう届けるか（tool が
+  長時間 block する間の UX/タイムアウト）、(b) outer execute 経由の結果表示、
+  の2点。協調自体は CLI fallback で完結済み
 - 製品化では `delivery.await` wire method（long-poll）+ plugin tool の直接
   結果返却が必要 → #110 に集約
 
