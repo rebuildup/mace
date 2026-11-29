@@ -1,0 +1,23 @@
+{
+  "probe_id": "A-12",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "切断後の既存実行照合",
+  "result": "verified",
+  "observations": [
+    "turn 実行中にプロセスを強制終了(kill)後、--resume <session-id> で同一セッションが result=success で継続（2 サイクル）",
+    "claude agents --json に kill 済みセッションが status=busy のまま残留する stale 登録を観測"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-12/claude-code/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "cargo run -q --example claudeprobe -- --log experiments/native-binding/results/2026-11-29/A-12/claude-code/run-3/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Write a very long detailed essay...\" --kill-after-ms 25000 --timeout-ms 90000 (session 3c6a0d18)  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": [
+    "stale な busy 登録の回収タイミングは未確認"
+  ]
+}

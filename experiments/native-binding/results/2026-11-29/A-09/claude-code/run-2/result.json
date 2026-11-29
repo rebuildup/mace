@@ -1,0 +1,21 @@
+{
+  "probe_id": "A-09",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "管理対象の取消要求と結果確認",
+  "result": "verified",
+  "observations": [
+    "interrupt control_request に対し control_response(success) が構造化返却",
+    "取消後の終端 result (error_during_execution) で結果を確認可能（3 run）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-09/claude-code/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "cargo run -q --example claudeprobe -- --log experiments/native-binding/results/2026-11-29/A-09/claude-code/run-2/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Write a very long detailed essay (at least 3000 words)...\" --interrupt-after-ms 20000 --timeout-ms 120000  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": []
+}

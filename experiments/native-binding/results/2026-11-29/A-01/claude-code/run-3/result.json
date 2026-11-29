@@ -1,0 +1,23 @@
+{
+  "probe_id": "A-01",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "セッションと実行IDの構造化取得",
+  "result": "verified",
+  "observations": [
+    "stream-json init メッセージが session_id (UUID) と model を構造化返却",
+    "全メッセージに uuid/session_id フィールド、assistant message.id (msg_*)、tool_use.id (call-*) が構造化",
+    "claude agents --json が pid/id(short)/sessionId/kind/status/state を構造化返却",
+    "result メッセージが subtype/is_error/session_id/usage/cost を構造化返却"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-01/claude-code/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "cargo run -q --example claudeprobe -- --log experiments/native-binding/results/2026-11-29/A-01/claude-code/run-3/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --route openrouter-free --timeout-ms 240000  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": []
+}

@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-03",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "委譲と結果の双方向・対応付き交換",
+  "result": "verified",
+  "observations": [
+    "Agent tool が subagent_type=general-purpose の非同期 subagent を起動し agentId を返却",
+    "SendMessage tool で親→子メッセージ送信（\"queued for delivery... resumed with the message and notifies again\"）",
+    "子の完了が親へ通知され最終結果が親の result に反映"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-03/claude-code/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "cargo run -q --example claudeprobe -- ... --prompt \"Use the Agent tool to delegate...\" --permission allow --claude-arg --permission-mode --claude-arg acceptEdits  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": []
+}

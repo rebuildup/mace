@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-14",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "Mace解除後も元のハーネスを独立利用",
+  "result": "verified",
+  "observations": [
+    "全 probe は claude CLI を直接起動（credential 注入のみ agent router 経由）。mace 製品コードへの依存なし",
+    "claude agents/logs/attach/stop は mace 非依存の native コマンドで完結"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-01/claude-code/run-1/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-06/claude-code/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "all claude-code runs in this directory (claude invoked directly; router injects creds only)  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": []
+}

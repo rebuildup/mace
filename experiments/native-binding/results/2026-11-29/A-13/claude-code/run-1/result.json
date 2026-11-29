@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-13",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "セッション入力の排他",
+  "result": "conditional",
+  "observations": [
+    "--bg --resume のヘルプ記述: \"continues that session in the background under the same ID, or starts a copy ... when the session is already running\"",
+    "interrupt control_response の still_queued が入力キューを示唆",
+    "kill 後も agents 一覧に busy が残り、同一 session への同時入力の排他挙動は未確定"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-13/claude-code/run-1/agents-list.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "agent.cmd claude openrouter-free -- --bg \"Reply with exactly: BGOK\"; claude agents --json; claude logs a44491f1 (agents --json stale busy + --bg copy semantics)  # 前提: Infisical dev login + agent router"
+  ],
+  "limitations": [
+    "同一 session_id への真の同時書き込み競合は未検証"
+  ]
+}
