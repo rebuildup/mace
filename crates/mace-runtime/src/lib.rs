@@ -9,6 +9,7 @@ pub mod authority;
 pub mod clock;
 pub mod host;
 pub mod ipc;
+pub mod net;
 pub mod store;
 
 pub use clock::{SystemClock, SystemIds};
