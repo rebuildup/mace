@@ -15,7 +15,7 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 | probe_id | 能力 | claude-code (2026-11-29) | codex | acp-claude-agent | opencode (2026-11-29, #59) |
 |---|---|---|---|---|---|
 | A-01 | セッションと実行IDの構造化取得 | verified | verified | verified（3 runs） | verified（ses_/msg_/prt_ ID、step_finish、3 runs） |
-| A-02 | 外部実行先への接続 | conditional | unverified | unverified | verified（serve+`--server`+password認証、localhost 3 runs + Tailscale 越し別ホスト device-mac 1 run） |
+| A-02 | 外部実行先への接続 | verified（SSH-over-ACP、claude-agent-acp 0.113.0 on device-mac、run-4） | unverified | verified（同一経路、run-4） | verified（serve+`--server`+password認証、localhost 3 runs + Tailscale 越し別ホスト device-mac 1 run） |
 | A-03 | 委譲と結果の双方向交換 | verified | unverified | verified（Task/TaskOutput tool_call、task_id 相関、3 runs） | verified（subagent tool、子 sessionID 相関の background-result、3 runs） |
 | A-04 | 親・外部実行の待機/通知 | conditional | conditional | verified（session/update push + stopReason、3 runs） | conditional（client blocking + busy/idle polling + background_wait、run-2 で job 完了通知ハング） |
 | A-05 | 状態識別 | verified | conditional | verified（3 runs） | verified（step_start/finish reason、error type=aborted、background_wait、3 runs） |
@@ -48,6 +48,7 @@ codex の verified/conditional は branch `5`（PR #49）の `results/2026-11-29
 - **委譲（A-03）**: `subagent` tool が agent=general のバックグラウンド子セッションを起動。子 sessionID 宛にフォローアップ送信可能で、結果は `<background-result kind="subagent" sessionID=...>` で相関配送。
 - **外部実行・切断（A-02/A-12）**: `--server` 実行はサーバープロセス上で turn が完走。クライアントを taskkill で切断してもサーバー側 session は継続し `outcome=succeeded` まで到達。`GET /api/session/<id>` と `/message`（created/firstToken/completed）で照合可能。
 - **真のリモート実行（A-02 run-4）**: Windows クライアント (opencode 2.4.2) から Tailscale 経由で別ホスト device-mac (macOS 27.2.0 arm64) の `opencode serve 2.3.2` (port 54931, OPENCODE_PASSWORD basic auth) に接続し、`POST /api/session/{id}/model` + `/prompt` で推論をリモートホストのプロバイダ資格情報で完走（reply "OK", outcome=succeeded）。API 駆動のためクライアント cwd 問題を回避可能。制約: TLS なし、クライアント/サーバー版差は警告のみ。
+- **claude-code / acp-claude-agent A-02（run-4, #94）**: SSH 越しにリモート `claude-agent-acp` 0.113.0 を ACP 駆動し initialize/session/new/session/prompt 完走（stopReason=end_turn、model=nvidia/nemotron-3-ultra-550b-a55b:free）。claude-code に serve 相当 API はなく、公式 ACP adapter の stdio を SSH 等の信頼済み輸送に載せるのが成立経路（#67 調査）。credential はリモート側 Infisical 注入（subscription OAuth は billing 切れを実測）。制約: SSH stdio 中継、session/load 再開は capability 確認のみ、リモート cwd はリモート絶対パス必須。証跡: `A-02/claude-code/run-4/`。
 - **待機/通知（A-04/A-07/A-13）**: クライアントは turn 完了までブロッキング。busy 中の同一 session への入力はサーバー側でキューイングされ逐次処理（turn 割り込みなし）。ただし run-2 で背景 shell job の `background_wait` 完了通知がクライアントに届かずハングを観測 — background job を伴う turn の待機は信頼性未確認。
 - **停止/取消（A-08/A-09）**: `POST /api/session/<id>/interrupt` → `{"interrupted":true}`、イベントに `error type=aborted`、session `outcome=interrupted`。interrupt 後も同一 sessionID を `--session` で再開可能（RESUMED 応答・outcome=succeeded）。
 - **権限（A-10）**: `permissions` 設定で tool を実効的に除外可能（隔離 profile + deny-all で write tool 不発・ファイル未作成）。ただしユーザーのグローバル `allow *` が先勝ちで、プロジェクト側 deny では上書き不能 — 通常 route では write（プロジェクト外含む）も無確認で実行される。
@@ -57,7 +58,6 @@ codex の verified/conditional は branch `5`（PR #49）の `results/2026-11-29
 ## BLOCKED / 未確認事項（2026-11-29 時点）
 
 - **Codex turn 実行**: ChatGPT アカウントの usage limit 到達（`usageLimitExceeded`、reset 表示: Nov 30 02:07）。
-- **Claude Code A-02**: `--cloud` は非対話実行を拒否、`--remote-control` はチャネル確立未確認。真の外部実行接続は claude.ai OAuth が必要で provider route では未検証。
 - **claude-code A-13**: kill 後に `claude agents` へ status=busy の stale 登録が残留。同一 session への同時入力競合は未検証。
 - ACP session は `~/.claude/settings.json` の `defaultMode=bypassPermissions` を継承（stderr に canUseTool shadowed warning）。A-10 の権限制約検証には session mode 制御の追加調査が必要。
 - `session/set_mode` で permission mode を動的変更可能（default/acceptEdits/bypassPermissions 等5種）。`session/request_permission` は toolCall を diff/rawInput 付きで構造化提示し optionId（allow-once/allow-with-updates/reject）で応答。無効 optionId は拒否扱い。
