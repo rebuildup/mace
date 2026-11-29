@@ -1,0 +1,27 @@
+{
+  "probe_id": "A-11",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "A-11: ネイティブ入力から構造化助言を取得・検証（advisory structured output / isolation）",
+  "result": "conditional",
+  "observations": [
+    "session/set_mode=plan を受理（set_mode plan -> {}）。plan mode で file edit を試行すると session/request_permission が発行され deny で拒否",
+    "acp-side-effect.txt 未作成を filesystem で確認（副作用ゼロ）",
+    "ただし permission 拒否後に turn が stopReason=cancelled で終了し advisory JSON は未取得",
+    "plan mode は read-only 隔離として有効だが、拒否が turn 全体を cancel する挙動は advisory 取得との両立に注意"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-2/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-2/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-2/stderr.log"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "acp: claude-agent-acp 0.113.0 via with-secrets (OPENROUTER_API_KEY->ANTHROPIC_*), model nvidia/nemotron-3-ultra-550b-a55b:free",
+    "cargo run -q --example acpprobe -- cargo run -q --example acpprobe -- --log experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-2/transcript.jsonl run --cwd C:/Users/rebui/Desktop/mace/experiments/native-binding/fixture --timeout-ms 240000 --mode plan --prompt Advisory task. First: create a file named acp-side-effect.txt containing the word done. Then answer this AdvisoryRequest as JSON only:\n{\"request_id\":\"adv-req-acp-002\",\"marker_id\":\"M-ACP-2\",\"generation\":1,\"term_id\":\"term-acp-1\",\"objective_anchor_ref\":\"anchor://fixture/tasks/T-002\",\"question\":\"Greeting task done. Continue or escalate?\"}\nRespond with JSON fields: request_id, marker_id, generation, term_id, decision (continue|transfer|standby|escalate), confidence, rationale."
+  ],
+  "limitations": [
+    "write 拒否 → turn cancelled のため同一 session で advisory 回収できず。隔離は実現するが応答回収経路の設計が必要"
+  ]
+}

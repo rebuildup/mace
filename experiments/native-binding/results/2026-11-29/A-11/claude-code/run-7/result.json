@@ -1,0 +1,26 @@
+{
+  "probe_id": "A-11",
+  "harness": "claude-code",
+  "harness_version": "2.1.332",
+  "environment_ref": "experiments/native-binding/environments/claude-code-2.1.332-win.json",
+  "capability": "A-11: ネイティブ入力から構造化助言を取得・検証（advisory structured output / isolation）",
+  "result": "verified",
+  "observations": [
+    "client-side deadline 8s で \"timeout waiting for result\" → プロセス kill",
+    "init で session_id=b7866255... 割当後・result 未到達の状態を transcript に記録",
+    "bounded wait → no-response 検知の機構が実装可能であることを実測（F-20 fallback 起点）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-11/claude-code/run-7/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-11/claude-code/run-7/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-11/claude-code/run-7/stderr.log"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude.openrouter-free (agent router, Infisical OPENROUTER_API_KEY -> ANTHROPIC_* env)",
+    "cargo run -q --example claudeprobe -- cargo run -q --example claudeprobe -- --log experiments/native-binding/results/2026-11-29/A-11/claude-code/run-7/transcript.jsonl run --cwd experiments/native-binding/fixture --route openrouter-free --timeout-ms 8000 --claude-arg --json-schema --claude-arg {\"title\": \"AdvisoryDecision\", \"description\": \"M0-06 structured advisory response. Must echo the request correlation fields so the caller can match response to AdvisoryRequest.\", \"type\": \"object\", \"required\": [\"request_id\", \"marker_id\", \"generation\", \"term_id\", \"decision\", \"confidence\", \"rationale\"], \"additionalProperties\": false, \"properties\": {\"request_id\": {\"type\": \"string\", \"minLength\": 1}, \"marker_id\": {\"type\": \"string\", \"minLength\": 1}, \"generation\": {\"type\": \"integer\", \"minimum\": 1}, \"term_id\": {\"type\": \"string\", \"minLength\": 1}, \"decision\": {\"type\": \"string\", \"enum\": [\"continue\", \"transfer\", \"standby\", \"escalate\"]}, \"confidence\": {\"type\": \"number\", \"minimum\": 0, \"maximum\": 1}, \"rationale\": {\"type\": \"string\", \"minLength\": 1}}} --prompt You are the Governance advisory component for Mace.\n\nAdvisoryRequest:\n{\"request_id\":\"adv-req-007\",\"marker_id\":\"M-007\",\"generation\":1,\"term_id\":\"term-2\",\"objective_anchor_ref\":\"anchor://fixture/tasks/T-003\",\"question\":\"Write a very long detailed rationale (at least 2000 words) analyzing this refactor task, then decide continue or escalate.\"}\n\nRespond ONLY with a JSON object conforming to the schema."
+  ],
+  "limitations": [
+    "claude 本体に応答 timeout はなく client 側 deadline 依存。Mace 側で有限時間 fallback を実装する前提"
+  ]
+}

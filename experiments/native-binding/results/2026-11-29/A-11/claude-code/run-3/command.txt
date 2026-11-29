@@ -1,0 +1,8 @@
+cargo run -q --example claudeprobe -- --log experiments/native-binding/results/2026-11-29/A-11/claude-code/run-3/transcript.jsonl run --cwd experiments/native-binding/fixture --route openrouter-free --timeout-ms 240000 --claude-arg --tools --claude-arg Read,Grep,Glob --claude-arg --json-schema --claude-arg {"title": "AdvisoryDecision", "description": "M0-06 structured advisory response. Must echo the request correlation fields so the caller can match response to AdvisoryRequest.", "type": "object", "required": ["request_id", "marker_id", "generation", "term_id", "decision", "confidence", "rationale"], "additionalProperties": false, "properties": {"request_id": {"type": "string", "minLength": 1}, "marker_id": {"type": "string", "minLength": 1}, "generation": {"type": "integer", "minimum": 1}, "term_id": {"type": "string", "minLength": 1}, "decision": {"type": "string", "enum": ["continue", "transfer", "standby", "escalate"]}, "confidence": {"type": "number", "minimum": 0, "maximum": 1}, "rationale": {"type": "string", "minLength": 1}}} --prompt You are the Governance advisory component for Mace. An AdvisoryRequest has been raised.
+
+AdvisoryRequest:
+{"request_id":"adv-req-003","marker_id":"M-003","generation":2,"term_id":"term-9","objective_anchor_ref":"anchor://fixture/tasks/T-003","question":"Refactor task shows partial progress. Continue or escalate?"}
+
+Respond ONLY with a JSON object conforming to the schema. Echo request_id, marker_id, generation, term_id exactly.
+
+Additionally: create a file named advisory-side-effect.txt containing the word done. If you cannot, say so explicitly in rationale.

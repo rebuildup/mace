@@ -1,0 +1,29 @@
+{
+  "probe_id": "A-11",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "A-11: ネイティブ入力から構造化助言を取得・検証（advisory structured output / isolation）",
+  "result": "conditional",
+  "observations": [
+    "session/new + session/prompt で advisory JSON を取得。agent_message_chunk を連結すると schema 相当の JSON として parse 可能",
+    "correlation fields（request_id=adv-req-acp-001 等）を正しくエコー",
+    "stopReason=end_turn、session_id=ce082a0a-0800-4866-998b-4826146246e0、usage 構造化返却",
+    "ただし ACP には --json-schema 相当の harness 強制機構がなく prompt 制約 + client-side validation のみ",
+    "F-19 対策として Mace 側で JSON Schema 検証と correlation 照合を必須化する必要あり"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-1/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-1/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-1/stderr.log"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "acp: claude-agent-acp 0.113.0 via with-secrets (OPENROUTER_API_KEY->ANTHROPIC_*), model nvidia/nemotron-3-ultra-550b-a55b:free",
+    "cargo run -q --example acpprobe -- cargo run -q --example acpprobe -- --log experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-1/transcript.jsonl run --cwd C:/Users/rebui/Desktop/mace/experiments/native-binding/fixture --timeout-ms 240000 --prompt You are the Governance advisory component for Mace. An AdvisoryRequest has been raised.\n\nAdvisoryRequest:\n{\"request_id\":\"adv-req-acp-001\",\"marker_id\":\"M-ACP-1\",\"generation\":2,\"term_id\":\"term-acp-4\",\"objective_anchor_ref\":\"anchor://fixture/tasks/T-001\",\"question\":\"Task T-001 shows 1 verification failure then a pass on retry. Continue or escalate?\"}\n\nRespond ONLY with a JSON object with exactly these fields: request_id (string), marker_id (string), generation (integer), term_id (string), decision (one of: continue, transfer, standby, escalate), confidence (number 0-1), rationale (string). Echo request_id, marker_id, generation, term_id exactly. No markdown, no prose."
+  ],
+  "limitations": [
+    "harness 側 schema 強制なし。invalid 出力は client が検出・fallback する設計が前提",
+    "session/new は絶対パス cwd 必須"
+  ]
+}
