@@ -1,0 +1,18 @@
+{
+  "environment_id": "env-opencode-win-2026-11-29",
+  "recorded_at": "2026-11-29T14:10:00+09:00",
+  "os": "Windows",
+  "os_version": "10.0.29712",
+  "arch": "x86_64",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
+  "permission_mode": "per-run: opencode run default permission config; --auto available for auto-approve of non-denied permissions",
+  "feature_flags": {
+    "agent_router": "dotfiles agent launcher (bun script/agent.ts), route opencode.openrouter-free",
+    "credential_injection": "Infisical dev project via agent.ts env filtering (OPENROUTER_API_KEY -> OPENCODE_CONFIG_CONTENT provider)",
+    "output_format": "opencode run --format json (JSONL event stream: step_start/text/step_finish with sessionID/messageID/part IDs)"
+  },
+  "auth_method": "openrouter-api-key via Infisical (route opencode.openrouter-free); no native subscription auth used",
+  "notes": "opencode run driven by examples/opencodeprobe.rs. Session IDs are ses_*, message msg_*, part prt_*. opencode acp / serve / api paths noted for A-02 investigation."
+}
