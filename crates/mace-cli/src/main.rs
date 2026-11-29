@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+mod hook;
+mod plugin;
+
 #[derive(Parser)]
 #[command(name = "mace", version, about = "Mace coordination tool")]
 struct Cli {
@@ -70,6 +73,26 @@ enum Command {
     },
     /// Environment diagnostics.
     Doctor,
+    /// Harness lifecycle hook handlers (invoked by plugin hooks).
+    Hook {
+        #[command(subcommand)]
+        cmd: HookCmd,
+    },
+    /// Harness-native plugin packaging and lifecycle (ADR-0008).
+    Plugin {
+        #[command(subcommand)]
+        cmd: plugin::PluginCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum HookCmd {
+    /// SessionStart hook.
+    SessionStart,
+    /// UserPromptSubmit hook.
+    PromptSubmit,
+    /// Stop hook.
+    Stop,
 }
 
 #[derive(Subcommand)]
@@ -432,6 +455,15 @@ fn main() -> ExitCode {
             }
         }
         Command::Doctor => doctor(&ep, json_out),
+        Command::Hook { cmd } => {
+            match cmd {
+                HookCmd::SessionStart => hook::session_start(),
+                HookCmd::PromptSubmit => hook::prompt_submit(),
+                HookCmd::Stop => hook::stop(),
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Plugin { cmd } => plugin::run(cmd, json_out),
     }
 }
 
