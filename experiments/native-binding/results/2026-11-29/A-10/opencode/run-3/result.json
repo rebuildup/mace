@@ -1,0 +1,27 @@
+{
+  "probe_id": "A-10",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "委譲後の権限制約の実効性",
+  "result": "conditional",
+  "observations": [
+    "fixture/opencode.json に permissions deny-all を置いても write は実行された — グローバル設定の allow * が先に評価されプロジェクト側 deny は無効",
+    "設定マージ順: グローバル document → ~/.config/opencode directory → プロジェクト document。先勝ちのため下位の deny は上書き不能"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-3/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-3/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-3/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-3/exit-code.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --format json \"<prompt>\"",
+    "run-4 only: env HOME=<isolated> USERPROFILE=<isolated> with .config/opencode/opencode.json permissions=[{action:*,resource:*,effect:deny}]"
+  ],
+  "limitations": [
+    "パーミッション拒否時の構造化イベント（permission request/deny 通知）は観測されず、tool が toolset から除外される挙動。ask 型の対話的承認フローは run モードでは未観測",
+    "ユーザー環境のグローバル allow * ポリシーでは全操作が許可される。Mace が権限制約を要求する場合は harness 設定の制御が前提"
+  ]
+}

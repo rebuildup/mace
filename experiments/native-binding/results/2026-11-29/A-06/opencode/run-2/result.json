@@ -1,0 +1,26 @@
+{
+  "probe_id": "A-06",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "外部入力で同一セッションを安全に継続",
+  "result": "verified",
+  "observations": [
+    "opencode run --session <ses_id> で既存セッションへ外部入力を継続送信",
+    "新規プロセス・新規セッションを作らず同一 sessionID (ses_dda4afc1affe4GVwOtXwe2PRGP) 上で応答",
+    "前メッセージの内容（\"OK\"）を文脈から正しく想起して回答 — セッション状態がサーバー/ローカルストアに永続化されている"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-06/opencode/run-2/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-06/opencode/run-2/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-06/opencode/run-2/command.txt",
+    "experiments/native-binding/results/2026-11-29/A-06/opencode/run-2/exit-code.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --format json \"<prompt>\""
+  ],
+  "limitations": [
+    "--session はセッションIDを知っている必要がある。--continue は「最後のセッション」のみ対象"
+  ]
+}

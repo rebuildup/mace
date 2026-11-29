@@ -1,0 +1,29 @@
+{
+  "probe_id": "A-04",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "親・外部実行のネイティブ待機/通知関係維持",
+  "result": "conditional",
+  "observations": [
+    "turn 自体はサーバー側で succeeded まで完了（server-session.json: outcome=succeeded, idle 設定済み）",
+    "モデルが shell tool で背景 job を起動し background_wait イベントが発行された — 非同期 job へのネイティブ待機関係が存在",
+    "ただしクライアントは background_wait の job 完了通知を受け取れずハング。外部から poll script を kill して終了（exit-code は kill により 0 記録されたが実際は未完了）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-04/opencode/run-2/stdout.log",
+    "experiments/native-binding/results/2026-11-29/A-04/opencode/run-2/extra/events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-04/opencode/run-2/extra/server-session.json",
+    "experiments/native-binding/results/2026-11-29/A-04/opencode/run-2/extra/client.stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-04/opencode/run-2/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "opencode serve --hostname 127.0.0.1 --port 49152 (agent router opencode.openrouter-free)",
+    "OPENCODE_PASSWORD=<serve password> bash experiments/native-binding/scripts/a04-server-poll.sh <label> <outdir>"
+  ],
+  "limitations": [
+    "待機はクライアントのブロッキング + server API ポーリング。push 型の完了通知購読（websocket等）は未検証",
+    "run-2 で background shell job の完了通知がクライアントに届かずハングを観測。background_wait を伴う turn の待機は信頼性未確認"
+  ]
+}

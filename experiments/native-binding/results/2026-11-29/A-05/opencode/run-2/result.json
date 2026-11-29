@@ -1,0 +1,26 @@
+{
+  "probe_id": "A-05",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "応答完了・実行中・待機・終了を必要範囲で識別",
+  "result": "verified",
+  "observations": [
+    "step_start=実行中、text=応答生成、step_finish(part.reason=stop)=正常完了 をイベント種別で識別可能",
+    "step_finish.part には reason/tokens/cost/snapshot が構造化付随",
+    "非正常系も識別可能: error type=aborted（A-09 interrupt）, error type=provider.free-limit 等の error イベント, background_wait=外部 job 待機（A-04 run-2）— いずれも同一 --format json ストリーム上の別 type",
+    "サーバーモードでは session outcome(succeeded/failed/interrupted) + time.busy/idle でも状態識別可能"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-05/opencode/run-2/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-05/opencode/run-2/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-05/opencode/run-2/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "agent router: bun ~/.dotfiles/script/agent.ts opencode openrouter-free -- opencode run --format json \"Reply with exactly: OK\""
+  ],
+  "limitations": [
+    "実行中/待機の識別はイベント到着順の観測。途中状態を問い合わせる pull API は run モードにはない（serve + /api/session のみ）"
+  ]
+}

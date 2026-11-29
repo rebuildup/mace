@@ -12,22 +12,22 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 
 ## 現在の状態
 
-| probe_id | 能力 | claude-code (2026-11-29) | codex | acp-claude-agent |
-|---|---|---|---|---|
-| A-01 | セッションと実行IDの構造化取得 | verified | verified | verified（3 runs） |
-| A-02 | 外部実行先への接続 | conditional | unverified | unverified |
-| A-03 | 委譲と結果の双方向交換 | verified | unverified | conditional（Agent tool async subagent、1 run） |
-| A-04 | 親・外部実行の待機/通知 | conditional | conditional | verified（session/update push + stopReason、3 runs） |
-| A-05 | 状態識別 | verified | conditional | verified（3 runs） |
-| A-06 | 外部入力でのセッション継続 | verified | unverified | conditional（session/load 1 run） |
-| A-07 | 入力受付と処理境界 | conditional | unverified | conditional（3 runs、境界未確定） |
-| A-08 | 停止境界 | verified | unverified | conditional（session/cancel 1 run、stopReason=cancelled） |
-| A-09 | 取消要求と結果確認 | verified | unverified | conditional（同上） |
-| A-10 | 委譲後の権限制約 | verified | unverified | verified（session/set_mode + request_permission allow-once/reject） |
-| A-11 | 構造化助言 | verified（run-1〜7） | unverified | conditional（run-1〜2） |
-| A-12 | 切断後の実行照合 | verified | unverified | conditional（session/load 再開確認、turn中切断は未実施） |
-| A-13 | セッション入力排他 | conditional | unverified | unverified（promptQueueing=true の示唆のみ） |
-| A-14 | Mace解除後の独立利用 | verified | unverified | verified |
+| probe_id | 能力 | claude-code (2026-11-29) | codex | acp-claude-agent | opencode (2026-11-29, #59) |
+|---|---|---|---|---|---|
+| A-01 | セッションと実行IDの構造化取得 | verified | verified | verified（3 runs） | verified（ses_/msg_/prt_ ID、step_finish、3 runs） |
+| A-02 | 外部実行先への接続 | conditional | unverified | unverified | conditional（serve+`--server`+password認証、localhost のみ、3 runs） |
+| A-03 | 委譲と結果の双方向交換 | verified | unverified | conditional（Agent tool async subagent、1 run） | verified（subagent tool、子 sessionID 相関の background-result、3 runs） |
+| A-04 | 親・外部実行の待機/通知 | conditional | conditional | verified（session/update push + stopReason、3 runs） | conditional（client blocking + busy/idle polling + background_wait、run-2 で job 完了通知ハング） |
+| A-05 | 状態識別 | verified | conditional | verified（3 runs） | verified（step_start/finish reason、error type=aborted、background_wait、3 runs） |
+| A-06 | 外部入力でのセッション継続 | verified | unverified | conditional（session/load 1 run） | verified（`--session` で文脈想起、3 runs） |
+| A-07 | 入力受付と処理境界 | conditional | unverified | conditional（3 runs、境界未確定） | verified（message API の created/firstToken/completed、3 runs） |
+| A-08 | 停止境界 | verified | unverified | conditional（session/cancel 1 run、stopReason=cancelled） | verified（interrupt→同一 session `--session` 再開で RESUMED、3 runs） |
+| A-09 | 取消要求と結果確認 | verified | unverified | conditional（同上） | verified（interrupt API→error type=aborted→outcome=interrupted、3 runs） |
+| A-10 | 委譲後の権限制約 | verified | unverified | verified（session/set_mode + request_permission allow-once/reject） | conditional（deny-all で tool 除外を確認するが、グローバル allow * が優先し通常 route では全許可、4 runs） |
+| A-11 | 構造化助言 | verified（run-1〜7） | unverified | conditional（run-1〜2） | conditional（prompt 制約 JSON + client-side validation、schema 強制なし、3 runs） |
+| A-12 | 切断後の実行照合 | verified | unverified | conditional（session/load 再開確認、turn中切断は未実施） | verified（client kill 後も server 側で turn 完走→outcome=succeeded、3 runs） |
+| A-13 | セッション入力排他 | conditional | unverified | unverified（promptQueueing=true の示唆のみ） | verified（busy 中の第2入力はキューイング逐次処理、二重通知、3 runs） |
+| A-14 | Mace解除後の独立利用 | verified | unverified | verified | verified |
 
 codex の verified/conditional は branch `5`（PR #49）の `results/2026-11-29/` を参照。Codex turn は usage limit で失敗中のため残 probe は quota 回復後に継続。
 
@@ -40,6 +40,18 @@ codex の verified/conditional は branch `5`（PR #49）の `results/2026-11-29
 - **F-20（Advisory無応答）**: client-side deadline（`--timeout-ms`）で result 未到達を検知しプロセス kill 可能。claude 本体に応答 timeout はなく、有限時間 fallback は呼出側（Mace）責務。
 - **ACP（acp-claude-agent 0.113.0）**: schema 強制機構なし → prompt 制約 JSON + client-side validation で conditional（run-1: 有効 JSON・correlation 一致）。`session/set_mode=plan` で write を permission 層が拒否（副作用ゼロ）するが、拒否後 turn が cancelled となり同一 session での advisory 回収は未達（run-2: conditional）。
 - **未検証**: Codex での同等構造化出力経路（quota 回復待ち、#5 ブロック中）。
+
+### OpenCode（opencode 2.4.2, #59）実測サマリ
+
+- **接続形態**: `opencode run --format json`（ローカル実行）と `opencode serve` + `run --server <url>`（client/server 分離）の2系統を検証。serve は起動時 password を発行し、API は `opencode api get/post /api/...`（OpenAPI operation または method+path）で操作。
+- **構造化 ID**: sessionID(`ses_*`)・messageID(`msg_*`)・partID(`prt_*`) が全イベントに付随。`step_finish.part.reason`（stop/tool-calls 等）・tokens/cost/snapshot も取得可能。
+- **委譲（A-03）**: `subagent` tool が agent=general のバックグラウンド子セッションを起動。子 sessionID 宛にフォローアップ送信可能で、結果は `<background-result kind="subagent" sessionID=...>` で相関配送。
+- **外部実行・切断（A-02/A-12）**: `--server` 実行はサーバープロセス上で turn が完走。クライアントを taskkill で切断してもサーバー側 session は継続し `outcome=succeeded` まで到達。`GET /api/session/<id>` と `/message`（created/firstToken/completed）で照合可能。
+- **待機/通知（A-04/A-07/A-13）**: クライアントは turn 完了までブロッキング。busy 中の同一 session への入力はサーバー側でキューイングされ逐次処理（turn 割り込みなし）。ただし run-2 で背景 shell job の `background_wait` 完了通知がクライアントに届かずハングを観測 — background job を伴う turn の待機は信頼性未確認。
+- **停止/取消（A-08/A-09）**: `POST /api/session/<id>/interrupt` → `{"interrupted":true}`、イベントに `error type=aborted`、session `outcome=interrupted`。interrupt 後も同一 sessionID を `--session` で再開可能（RESUMED 応答・outcome=succeeded）。
+- **権限（A-10）**: `permissions` 設定で tool を実効的に除外可能（隔離 profile + deny-all で write tool 不発・ファイル未作成）。ただしユーザーのグローバル `allow *` が先勝ちで、プロジェクト側 deny では上書き不能 — 通常 route では write（プロジェクト外含む）も無確認で実行される。
+- **構造化助言（A-11）**: `--json-schema` 相当のネイティブ強制なし。prompt 制約 JSON + client-side validation で conditional（claude-code の verified、ACP と同格）。
+- **既知の運用制約**: agent.ts 経由の prompt に `"` または `%` を含めると Windows batch shim 制限で起動拒否。直接 `opencode -m openrouter/...` は `provider.no-route` になる場合があり route 経由のモデル解決が必要。
 
 ## BLOCKED / 未確認事項（2026-11-29 時点）
 

@@ -1,0 +1,30 @@
+{
+  "probe_id": "A-07",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "入力受付と対応する処理境界の識別",
+  "result": "verified",
+  "observations": [
+    "GET /api/session/<id>/message が message 単位で time.created / firstToken / completed を返す — 受付(created)と処理境界(firstToken→completed)が構造的に識別可能",
+    "user message は created のみ（firstToken/completed なし）、assistant message は created→firstToken→completed のライフサイクルを持つ、idle marker message も存在",
+    "busy 中に投入した第2入力は turn1 完了直後に user message として記録され処理開始 — キュー投入と処理開始の境界が時刻で確認できる",
+    "イベントストリーム側でも step_start(処理開始) と messageID の対応で境界を追跡可能"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-07/opencode/run-1/stdout.log",
+    "experiments/native-binding/results/2026-11-29/A-07/opencode/run-1/extra/messages.json",
+    "experiments/native-binding/results/2026-11-29/A-07/opencode/run-1/extra/turn1-events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-07/opencode/run-1/extra/turn2-events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-07/opencode/run-1/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "opencode serve --hostname 127.0.0.1 --port 49152",
+    "OPENCODE_PASSWORD=<pw> bash experiments/native-binding/scripts/a07-boundary.sh <label> <outdir>"
+  ],
+  "limitations": [
+    "キュー滞留中の入力がサーバー側で message レコード化される正確な時点（投入時 vs デキュー時）は未確定 — observed では turn1 完了直後に記録",
+    "run モード（非 serve）では message API がなく、境界識別は step イベントの到着順のみに依存"
+  ]
+}

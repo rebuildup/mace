@@ -38,6 +38,7 @@ impl Oc {
         log_path: &PathBuf,
         cwd: &PathBuf,
         route: &str,
+        pre_args: &[String],
         oc_args: &[String],
     ) -> std::io::Result<Self> {
         let file = std::fs::OpenOptions::new()
@@ -46,7 +47,9 @@ impl Oc {
             .open(log_path)?;
         let transcript = Arc::new(Mutex::new(file));
         let mut cmd = oc_cmd();
-        cmd.args(["opencode", route, "--", "run", "--format", "json"])
+        cmd.args(["opencode", route, "--"])
+            .args(pre_args)
+            .args(["run", "--format", "json"])
             .args(oc_args)
             .current_dir(cwd)
             .stdin(Stdio::null())
@@ -120,6 +123,7 @@ fn main() {
     let mut route = "openrouter-free".to_string();
     let mut timeout_ms: u64 = 300_000;
     let mut oc_args: Vec<String> = Vec::new();
+    let mut pre_args: Vec<String> = Vec::new();
 
     while i < args.len() {
         match args[i].as_str() {
@@ -156,6 +160,12 @@ fn main() {
                 oc_args.push("--title".to_string());
                 oc_args.push(args[i].clone());
             }
+            "--server" => {
+                // opencode global flag: must precede the `run` subcommand.
+                i += 1;
+                pre_args.push("--server".to_string());
+                pre_args.push(args[i].clone());
+            }
             "run" => {}
             other => {
                 eprintln!("unknown argument: {other}");
@@ -171,7 +181,7 @@ fn main() {
     }
     oc_args.push(prompt);
 
-    let mut oc = match Oc::spawn(&log, &cwd, &route, &oc_args) {
+    let mut oc = match Oc::spawn(&log, &cwd, &route, &pre_args, &oc_args) {
         Ok(c) => c,
         Err(e) => {
             eprintln!("failed to spawn opencode via agent router: {e}");

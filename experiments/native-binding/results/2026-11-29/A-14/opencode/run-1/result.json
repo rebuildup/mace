@@ -1,0 +1,25 @@
+{
+  "probe_id": "A-14",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "Mace解除後も元のハーネスを独立利用",
+  "result": "verified",
+  "observations": [
+    "全 opencode probe は opencode CLI（run/serve/api）を直接起動。mace 製品コードへの依存なし",
+    "credential 注入は agent router（dotfiles）または環境変数のみ。mace はオーケストレーションしない",
+    "serve/api/interrupt/message 等のサーバー機能も opencode 公式 CLI のみで完結"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-14/opencode/run-1/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-14/opencode/run-1/stderr.log",
+    "experiments/native-binding/results/2026-11-29/A-14/opencode/run-1/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "all opencode runs in this directory (opencode invoked directly; router/env inject creds only)"
+  ],
+  "limitations": [
+    "直接 opencode + -m openrouter/... は provider.no-route で失敗する場合があり、agent router 経由の route 解決が必要（harness 側のモデル catalog 依存）"
+  ]
+}

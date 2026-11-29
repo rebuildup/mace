@@ -1,0 +1,30 @@
+{
+  "probe_id": "A-13",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "セッション入力の排他",
+  "result": "verified",
+  "observations": [
+    "turn1 実行中（busy）に同一 sessionID へ第2プロンプトを投入 → 拒否されず受理",
+    "第2入力はキューイングされ、turn1 の essay step_finish(reason=stop) 完了後に新規 step_start として逐次処理 — turn 内への割り込み・並行実行は発生しない",
+    "第2クライアントのイベントストリームにも SECOND 応答の step_start/text(\"SECOND\")/step_finish が配送され、turn1 側ストリームにも同一 step が現れる — 二重通知",
+    "両クライアントとも exit=0 で正常終了"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-13/opencode/run-1/stdout.log",
+    "experiments/native-binding/results/2026-11-29/A-13/opencode/run-1/extra/turn1-events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-13/opencode/run-1/extra/turn2-events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-13/opencode/run-1/extra/server-session.json",
+    "experiments/native-binding/results/2026-11-29/A-13/opencode/run-1/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "opencode serve --hostname 127.0.0.1 --port 49152",
+    "OPENCODE_PASSWORD=<pw> bash experiments/native-binding/scripts/a13-exclusivity.sh <label> <outdir>"
+  ],
+  "limitations": [
+    "キューイングはサーバー側で暗黙に行われる。キュー位置・優先度・取り消しの制御 API は未検証",
+    "同一メッセージが複数クライアントへ配送されるため、Mace 側で重複処理の排除が必要"
+  ]
+}
