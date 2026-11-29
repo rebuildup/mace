@@ -8,9 +8,9 @@ Evidence Gate EG-01〜EG-05（TD §27）に対する証跡の対応表。EG-06�
 |---|---|---|---|---|
 | EG-01 | 2ハーネス正式境界 | A-01, A-14 | claude-code/opencode/acp/codex の4系統で session・実行 ID・独立利用を実測 | 証跡あり（#8 判定待ち） |
 | EG-02 | native→外部実行 | A-02 | opencode run-4: Windows→Tailscale→device-mac `opencode serve` でリモート推論完走（outcome=succeeded）。claude-code は conditional（OAuth 未取得） | opencode verified、claude-code conditional |
-| EG-03 | 入力/待機/再開/停止 | A-04, A-06, A-07, A-08, A-09 | claude-code: resume/interrupt verified。opencode: session 継続・interrupt・境界 verified、待機は conditional（background_wait ハング）。acp: session/load・cancel conditional | 主要面は verified、待機の background job 面が conditional |
+| EG-03 | 入力/待機/再開/停止 | A-04, A-06, A-07, A-08, A-09 | claude-code: resume/interrupt verified。opencode: session 継続・interrupt・境界 verified、待機は conditional（background job 完了は server API polling 前提）。acp: session/load・cancel・排他 verified（#65 補完） | 主要面は verified、待機の background job 面が conditional |
 | EG-04 | Advisory 取得と隔離 | A-11 | claude-code: --json-schema で schema 適合 + --tools/--restricted で toolset 隔離（verified）。acp/opencode: prompt 制約 + client validation（conditional） | claude-code verified、他 conditional |
-| EG-05 | 権限制約 | A-10 | claude-code verified、acp verified（set_mode/request_permission）、opencode conditional（隔離 profile 前提） | 2 harness verified、opencode conditional |
+| EG-05 | 権限制約 | A-10 | claude-code verified、acp verified（set_mode/request_permission）、opencode verified（OPENCODE_CONFIG_CONTENT 包括 deny が global allow * に優先。部分 deny は shell 迂回のため包括 deny 前提） | 3 harness verified |
 
 ## 一次証跡の所在
 

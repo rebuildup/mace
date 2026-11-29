@@ -42,11 +42,11 @@ targets:
       delivery: verified
       wake: verified
       quiescence: verified
-      authority: conditional
+      authority: verified
       recovery: verified
     open_conditions:
-      - "A-04: background job 含有 turn の完了通知ハング（foreground 限定なら conditional 適格）"
-      - "A-10: グローバル allow * 共存環境では権限制約が無効化。隔離 profile 前提"
+      - "A-04: background job 含有 turn の完了通知ハング。foreground turn または server API polling での完了判定が前提"
+      - "A-10: 権限制約は OPENCODE_CONFIG_CONTENT の包括 deny（action *）注入が前提。部分的 tool deny は shell tool で回避される"
       - "A-11: schema 強制なし（client-side validation 前提）"
     notes: "唯一 A-02 真の外部実行（Tailscale 越し別ホスト）を verified で実証。委譲・切断耐性・排他も verified。権限面が conditional。"
 
@@ -60,17 +60,17 @@ targets:
       invocation: verified
       identity: verified
       observation: verified
-      delivery: conditional
-      wake: conditional
-      quiescence: conditional
+      delivery: verified
+      wake: verified
+      quiescence: verified
       authority: verified
-      recovery: conditional
+      recovery: verified
     open_conditions:
-      - "正常系 run 数不足（多くが 1 run）で反復確認が必要"
-      - "A-03: 親子構造化相関は ACP update 経路で未確認"
-      - "A-12: turn 実行中切断の照合未実施"
       - "session が bypassPermissions を継承する既定挙動（set_mode 明示が前提）"
-    notes: "標準化境界として session/load・cancel・set_mode・request_permission を提供。深い接続の補助候補。"
+      - "A-03: 委譲は Task/TaskOutput の非同期型。親→子の自由形式途中介入は未確認"
+      - "A-13: 同一 client 接続内の逐次性のみ検証（別 process 同時入力は未検証）"
+      - "A-02: 外部実行先への接続は未検証（stdio ローカル）"
+    notes: "session/load・cancel・set_mode・request_permission・promptQueueing を実測で確認し全契約面 verified。深い接続の第3候補として claude-code/opencode と組み合わせ可能。"
 
   - harness: codex
     status: candidate

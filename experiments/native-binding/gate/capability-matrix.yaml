@@ -123,13 +123,13 @@ entries:
     harness_version: "0.172.0"
   - capability: A-03
     harness: acp-claude-agent
-    status: conditional
-    native_mechanism: "ACP session で agent が Task tool により子 session を起動し background result を返す"
-    preconditions: ["ACP session/prompt", "agent 側 subagent 機能（claude-code-acp 経由）"]
-    limitations: ["親子の構造化メッセージ相関（claude-code の SendMessage 相当）は ACP update 経路では未確認", "正常系 1 run のみ"]
+    status: verified
+    native_mechanism: "Task tool が async subagent を起動し、TaskOutput tool が task_id 相関で結果を retrieval_status=success 付きで回収。session/update の tool_call/tool_call_update で構造化観測"
+    preconditions: ["ACP session/prompt", "agent 側 subagent 機能（claude-code-acp 経由）", "--mode acceptEdits --permission allow"]
+    limitations: ["親→子の自由形式メッセージ往復（SendMessage 相当の途中介入）は未確認。委譲は Task 起動 + TaskOutput 結果回収の非同期型"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/acp-claude-agent/"
     harness_version: "0.113.0"
-    condition: "子 session の完了結果が親 session の構造化イベントとして相関 ID 付きで観測できること"
+    notes: "run-1〜3 の3回で一貫"
   - capability: A-03
     harness: opencode
     status: verified
@@ -230,13 +230,13 @@ entries:
     harness_version: "0.172.0"
   - capability: A-06
     harness: acp-claude-agent
-    status: conditional
-    native_mechanism: "session/load で既存 session を再開"
-    preconditions: ["ACP session/load（loadSession capability）"]
-    limitations: ["正常系 1 run のみ"]
+    status: verified
+    native_mechanism: "session/load で別プロセスから同一 sessionId を再開し履歴を踏まえた応答を確認"
+    preconditions: ["ACP session/load（loadSession capability）", "絶対パス cwd（相対パスは Invalid params）"]
+    limitations: []
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-06/acp-claude-agent/"
     harness_version: "0.113.0"
-    condition: "session/load 後の prompt が前 turn の文脈を想起することを3 run で確認"
+    notes: "run-1〜3 の3回で一貫"
   - capability: A-06
     harness: opencode
     status: verified
@@ -301,13 +301,13 @@ entries:
     harness_version: "0.172.0"
   - capability: A-08
     harness: acp-claude-agent
-    status: conditional
-    native_mechanism: "session/cancel → prompt 応答 stopReason=cancelled"
+    status: verified
+    native_mechanism: "session/cancel → prompt 応答 stopReason=cancelled で turn 終端"
     preconditions: ["ACP session/cancel"]
-    limitations: ["正常系 1 run のみ。stop 境界の冪等性は継続検証"]
+    limitations: []
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-08/acp-claude-agent/"
     harness_version: "0.113.0"
-    condition: "cancel 後の session が再利用可能で stopReason が cancelled に確定することを反復確認"
+    notes: "run-1〜3 の3回で一貫"
   - capability: A-08
     harness: opencode
     status: verified
@@ -336,13 +336,13 @@ entries:
     harness_version: "0.172.0"
   - capability: A-09
     harness: acp-claude-agent
-    status: conditional
-    native_mechanism: "session/cancel → stopReason=cancelled を prompt 応答で確認"
+    status: verified
+    native_mechanism: "session/cancel → stopReason=cancelled が構造化結果として確定返却"
     preconditions: ["ACP session/cancel"]
-    limitations: ["正常系 1 run のみ"]
+    limitations: []
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-09/acp-claude-agent/"
     harness_version: "0.113.0"
-    condition: "cancel 要求に対し stopReason=cancelled が確定応答として返ること"
+    notes: "run-1〜3 の3回で一貫（A-08 と同一証跡イベント）"
   - capability: A-09
     harness: opencode
     status: verified
@@ -379,13 +379,13 @@ entries:
     harness_version: "0.113.0"
   - capability: A-10
     harness: opencode
-    status: conditional
-    native_mechanism: "permissions 設定で tool を toolset から除外可能（隔離 profile + deny-all で write 不発を確認）"
-    preconditions: ["隔離された HOME/設定 profile（グローバル allow * を含まない環境）"]
-    limitations: ["ユーザーのグローバル allow * が先勝ちで、プロジェクト側 deny では上書き不能。通常 route では write（プロジェクト外含む）も無確認で実行される", "permission request/deny の構造化イベントは観測されず tool 除外は toolset レベルの動作", "ask 型の対話的承認フローは run モードで未観測"]
+    status: verified
+    native_mechanism: "OPENCODE_CONFIG_CONTENT inline permissions（最高位・非 managed precedence）で action=* resource=* effect=deny を注入すると、グローバル allow * 共存環境でも tool 実行が阻止される（run-5: write tool call 不発・ファイル未作成、対照 run-6 では作成）"
+    preconditions: ["OPENCODE_CONFIG_CONTENT への包括的 deny 注入（Mace が harness 起動環境を制御できること）"]
+    limitations: ["deny は包括的（action *）である必要がある。部分的 tool deny（write/edit のみ）は shell tool の echo > で回避される（run-7）", "permission request/deny の構造化イベントは未観測。deny は tool 非提供/拒否として作用", "ask 型の対話的承認フローは run モードで未観測", "上流既知問題: global config が project deny を上書き（opencode#19296 系）、agent 個別 permissions が managed を上書き（opencode#63879）"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-10/opencode/"
     harness_version: "2.4.2"
-    condition: "Mace が harness 設定を制御できる前提（隔離 profile またはグローバルポリシー非含有）で deny が実効すること。allow * 共存環境では権限制約として不適格"
+    notes: "run-5 verified（包括 deny）、run-6 対照 verified、run-7 conditional（部分 deny は shell 迂回）。機械判定条件: OPENCODE_CONFIG_CONTENT deny が tool_use イベント不発＋副作用ファイル未作成で確認可能"
 
   # ---------- A-11 構造化助言 ----------
   - capability: A-11
@@ -442,13 +442,13 @@ entries:
     harness_version: "0.172.0"
   - capability: A-12
     harness: acp-claude-agent
-    status: conditional
-    native_mechanism: "session/load で再開可能だが turn 実行中の強制切断と照合は未実施"
-    preconditions: ["ACP session/load"]
-    limitations: ["正常系 1 run のみ、実行中切断の照合は未検証"]
+    status: verified
+    native_mechanism: "turn 実行中に client を taskkill で切断後、新規プロセスから session/load で同一 session を再開し前 turn の依頼内容を正しく想起"
+    preconditions: ["ACP session/load", "client 強制切断（taskkill /F）"]
+    limitations: ["切断中の turn が agent 側で継続完了したかは未観測（session/load での事後照合のみ）"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/acp-claude-agent/"
     harness_version: "0.113.0"
-    condition: "turn 実行中に client を切断し、再接続後 session/load で outcome を照合できること"
+    notes: "run-2: 実行中切断、run-3: session/load 照合"
   - capability: A-12
     harness: opencode
     status: verified
@@ -478,12 +478,13 @@ entries:
     harness_version: "0.172.0"
   - capability: A-13
     harness: acp-claude-agent
-    status: unverified
-    native_mechanism: "promptQueueing=true の capability 示唆のみで実挙動未検証"
-    preconditions: ["ACP session/prompt 並行投入"]
-    limitations: ["未実施"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/"
+    status: verified
+    native_mechanism: "同一 session に2件の session/prompt を in-flight 投入すると、先行 prompt の全 chunk/RESP end_turn 完了後にのみ後続が逐次処理される（turn インターリーブなし）— promptQueueing の直列化を実測"
+    preconditions: ["ACP session/prompt ×2（--prompt2, --prompt2-after-ms）"]
+    limitations: ["同一 client 接続内の逐次性のみ検証。別 client/別 agent process からの同時入力は未検証"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/acp-claude-agent/"
     harness_version: "0.113.0"
+    notes: "run-2/3 の2回で一貫"
   - capability: A-13
     harness: opencode
     status: verified

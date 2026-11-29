@@ -212,6 +212,8 @@ fn main() {
     let mut mode: Option<String> = None;
     let mut timeout_ms: u64 = 300_000;
     let mut cancel_after_ms: Option<u64> = None;
+    let mut prompt2 = String::new();
+    let mut prompt2_after_ms: u64 = 0;
 
     let mut i = 0;
     while i < args.len() {
@@ -247,6 +249,14 @@ fn main() {
             "--cancel-after-ms" => {
                 i += 1;
                 cancel_after_ms = Some(args[i].parse().unwrap());
+            }
+            "--prompt2" => {
+                i += 1;
+                prompt2 = args[i].clone();
+            }
+            "--prompt2-after-ms" => {
+                i += 1;
+                prompt2_after_ms = args[i].parse().unwrap();
             }
             "run" => {}
             other => {
@@ -337,10 +347,30 @@ fn main() {
         )
         .expect("send session/prompt");
 
+    // Optional second in-flight prompt on the same session (A-13 queueing probe).
+    let mut p2_id: Option<u64> = None;
+    if !prompt2.is_empty() {
+        if prompt2_after_ms > 0 {
+            std::thread::sleep(Duration::from_millis(prompt2_after_ms));
+        }
+        p2_id = Some(
+            acp.request(
+                "session/prompt",
+                json!({
+                    "sessionId": sid,
+                    "prompt": [{"type": "text", "text": prompt2}]
+                }),
+            )
+            .expect("send session/prompt #2"),
+        );
+        eprintln!("second prompt sent id={:?} while first in-flight", p2_id);
+    }
+
     let cancel_deadline = cancel_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut cancelled = false;
     let mut updates = 0u64;
-    let mut final_result: Option<Value> = None;
+    let mut results: std::collections::HashMap<u64, Value> = std::collections::HashMap::new();
+    let want: std::collections::HashSet<u64> = std::iter::once(p_id).chain(p2_id).collect();
     loop {
         let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
@@ -389,24 +419,30 @@ fn main() {
             }
             continue;
         }
-        if msg.get("id").and_then(Value::as_u64) == Some(p_id) {
-            if let Some(err) = msg.get("error") {
-                eprintln!("session/prompt error: {err}");
-            } else {
-                final_result = msg.get("result").cloned();
-                eprintln!(
-                    "prompt result: {}",
-                    msg.get("result").map(|r| r.to_string()).unwrap_or_default()
-                );
+        if let Some(rid) = msg.get("id").and_then(Value::as_u64) {
+            if want.contains(&rid) {
+                if let Some(err) = msg.get("error") {
+                    eprintln!("session/prompt error id={rid}: {err}");
+                    results.insert(rid, json!({"error": err}));
+                } else {
+                    results.insert(rid, msg.get("result").cloned().unwrap_or(Value::Null));
+                    eprintln!(
+                        "prompt result id={rid}: {}",
+                        msg.get("result").map(|r| r.to_string()).unwrap_or_default()
+                    );
+                }
+                if results.len() == want.len() {
+                    break;
+                }
             }
-            break;
         }
     }
 
     let _ = acp.child.kill();
     eprintln!(
-        "done. session={sid} updates={updates} result={}",
-        final_result.is_some()
+        "done. session={sid} updates={updates} resolved={}/{}",
+        results.len(),
+        want.len()
     );
     let _ = session_id;
 }

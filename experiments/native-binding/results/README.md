@@ -16,17 +16,17 @@ A-01〜A-14 の実機検証結果をここに記録する。M0-03 (#4)・M0-04 (
 |---|---|---|---|---|---|
 | A-01 | セッションと実行IDの構造化取得 | verified | verified | verified（3 runs） | verified（ses_/msg_/prt_ ID、step_finish、3 runs） |
 | A-02 | 外部実行先への接続 | conditional | unverified | unverified | verified（serve+`--server`+password認証、localhost 3 runs + Tailscale 越し別ホスト device-mac 1 run） |
-| A-03 | 委譲と結果の双方向交換 | verified | unverified | conditional（Agent tool async subagent、1 run） | verified（subagent tool、子 sessionID 相関の background-result、3 runs） |
+| A-03 | 委譲と結果の双方向交換 | verified | unverified | verified（Task/TaskOutput tool_call、task_id 相関、3 runs） | verified（subagent tool、子 sessionID 相関の background-result、3 runs） |
 | A-04 | 親・外部実行の待機/通知 | conditional | conditional | verified（session/update push + stopReason、3 runs） | conditional（client blocking + busy/idle polling + background_wait、run-2 で job 完了通知ハング） |
 | A-05 | 状態識別 | verified | conditional | verified（3 runs） | verified（step_start/finish reason、error type=aborted、background_wait、3 runs） |
-| A-06 | 外部入力でのセッション継続 | verified | unverified | conditional（session/load 1 run） | verified（`--session` で文脈想起、3 runs） |
+| A-06 | 外部入力でのセッション継続 | verified | unverified | verified（session/load、3 runs） | verified（`--session` で文脈想起、3 runs） |
 | A-07 | 入力受付と処理境界 | conditional | unverified | conditional（3 runs、境界未確定） | verified（message API の created/firstToken/completed、3 runs） |
-| A-08 | 停止境界 | verified | unverified | conditional（session/cancel 1 run、stopReason=cancelled） | verified（interrupt→同一 session `--session` 再開で RESUMED、3 runs） |
-| A-09 | 取消要求と結果確認 | verified | unverified | conditional（同上） | verified（interrupt API→error type=aborted→outcome=interrupted、3 runs） |
-| A-10 | 委譲後の権限制約 | verified | unverified | verified（session/set_mode + request_permission allow-once/reject） | conditional（deny-all で tool 除外を確認するが、グローバル allow * が優先し通常 route では全許可、4 runs） |
+| A-08 | 停止境界 | verified | unverified | verified（session/cancel→stopReason=cancelled、3 runs） | verified（interrupt→同一 session `--session` 再開で RESUMED、3 runs） |
+| A-09 | 取消要求と結果確認 | verified | unverified | verified（session/cancel→stopReason=cancelled、3 runs） | verified（interrupt API→error type=aborted→outcome=interrupted、3 runs） |
+| A-10 | 委譲後の権限制約 | verified | unverified | verified（session/set_mode + request_permission allow-once/reject） | verified（OPENCODE_CONFIG_CONTENT 包括 deny が global allow * に優先、run-5/6。部分 deny は shell 迂回、run-7） |
 | A-11 | 構造化助言 | verified（run-1〜7） | unverified | conditional（run-1〜2） | conditional（prompt 制約 JSON + client-side validation、schema 強制なし、3 runs） |
-| A-12 | 切断後の実行照合 | verified | unverified | conditional（session/load 再開確認、turn中切断は未実施） | verified（client kill 後も server 側で turn 完走→outcome=succeeded、3 runs） |
-| A-13 | セッション入力排他 | conditional | unverified | unverified（promptQueueing=true の示唆のみ） | verified（busy 中の第2入力はキューイング逐次処理、二重通知、3 runs） |
+| A-12 | 切断後の実行照合 | verified | unverified | verified（turn 中 client kill → session/load で文脈想起照合、run-2/3） | verified（client kill 後も server 側で turn 完走→outcome=succeeded、3 runs） |
+| A-13 | セッション入力排他 | conditional | unverified | verified（同一 session へ2 prompt in-flight → 逐次処理・インターリーブなし、run-2/3） | verified（busy 中の第2入力はキューイング逐次処理、二重通知、3 runs） |
 | A-14 | Mace解除後の独立利用 | verified | unverified | verified | verified |
 
 codex の verified/conditional は branch `5`（PR #49）の `results/2026-11-29/` を参照。Codex turn は usage limit で失敗中のため残 probe は quota 回復後に継続。
