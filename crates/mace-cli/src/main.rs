@@ -476,7 +476,8 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                         "marker {}: status={} generation={} revision={}",
                         m["marker_id"].as_str().unwrap_or("?"),
                         m["status"].as_str().unwrap_or("?"),
-                        m["current_generation"], m["revision"]
+                        m["current_generation"],
+                        m["revision"]
                     )
                 }),
                 Err(c) => c,
