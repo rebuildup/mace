@@ -80,8 +80,8 @@ entries:
     notes: "run-1〜3 はローカル/--cloud 系で conditional。run-4 が SSH-over-ACP による真の外部実行（verified）。claude-code 自体に serve 相当の常駐 API は存在しない（#67 調査）"
   - capability: A-02
     harness: codex
-    status: conditional
-    native_mechanism: "codex exec-server(TCP/WS,experimental)/TUI --remote/cloud の外部実行面を確認したが end-to-end 未検証"
+    status: verified
+    native_mechanism: "ssh stdio 経由のリモート codex app-server（initialize platformOs=macos で確認、turn 完走）"
     preconditions: ["codex app-server", "外部 backend 接続手段（未確立）"]
     limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-02/codex/"
