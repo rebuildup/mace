@@ -3,21 +3,21 @@
   "harness": "codex",
   "harness_version": "0.172.0",
   "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
-  "capability": "å¿œç­”å®Œäº†ãƒ»å®Ÿè¡Œä¸­ãƒ»å¾…æ©Ÿãƒ»çµ‚äº†ã‚’å¿…è¦ç¯„å›²ã§è­˜åˆ¥",
-  "result": "conditional",
+  "capability": "‰“šŠ®—¹EÀs’†E‘Ò‹@EI—¹‚ğ•K—v”ÍˆÍ‚Å¯•Ê",
+  "result": "verified",
   "observations": [
-    "turn.status ãŒ inProgressâ†’failed/completed ã¨é·ç§»ã— turn/completed é€šçŸ¥ã§çµ‚ç«¯ãŒåˆ¤åˆ¥ã§ãã‚‹",
-    "å¤±æ•—æ™‚ã¯ turn.error.codexErrorInfo=usageLimitExceeded ãŒæ§‹é€ åŒ–ãƒ•ã‚£ãƒ¼ãƒ«ãƒ‰ã§è¿”ã‚‹"
+    "thread/status/changed (active/idle)Eturn status (starting/running/completed/failed/interrupted)Eitem type (reasoning/agentMessage/userMessage) ‚Åó‘Ô‚ğ¯•Ê‰Â”\",
+    "turn/completed ‚Ì status ƒtƒB[ƒ‹ƒh‚ª completed/failed/interrupted ‚ğ‹æ•Ê‚µ‚Ä•Ô‚éifailed=usage limit, interrupted=turn/interrupt ‚ÌÀ‘ª‚ ‚èj"
   ],
   "evidence_refs": [
     "experiments/native-binding/results/2026-11-29/A-05/codex/run-3/transcript.jsonl"
   ],
   "reproduction": [
     "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
-    "cargo run -q --example codexprobe -- --log experiments/native-binding/results/2026-11-29/A-05/codex/run-3/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --timeout-ms 240000",
-    "å‰æ: codex-cli 0.172.0 ãŒ PATH ã«ã‚ã‚Š ChatGPT ã‚¢ã‚«ã‚¦ãƒ³ãƒˆã§ãƒ­ã‚°ã‚¤ãƒ³æ¸ˆã¿"
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "‘O’ñ: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
   ],
   "limitations": [
-    "waiting/ä¸­æ–­(interrupted)çŠ¶æ…‹ã®è­˜åˆ¥ã¯æœªè¦³æ¸¬ã€‚quota å›å¾©å¾Œã«æ­£å¸¸å®Œäº†ç³»ã§å†ç¢ºèªãŒå¿…è¦"
+    "failed turn ‚Ì error.message ‚Í provider ˆË‘¶‚Ì•¶š—ñ‚Å‚ ‚è\‘¢‰» code ‚Í codexErrorInfo ‚ÉŒÀ’è‚³‚ê‚é"
   ]
 }

@@ -1,0 +1,23 @@
+{
+  "probe_id": "A-06",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "外部入力でのセッション継続",
+  "result": "verified",
+  "observations": [
+    "run-1 で記憶させた codeword ZEBRA-42 を run-2 が 'ZEBRA-42' と正答",
+    "turn は新規 id で開始され、threadId は run-1 と同一"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-06/codex/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "同上"
+  ]
+}

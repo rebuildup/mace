@@ -80,11 +80,11 @@ entries:
     notes: "run-1〜3 はローカル/--cloud 系で conditional。run-4 が SSH-over-ACP による真の外部実行（verified）。claude-code 自体に serve 相当の常駐 API は存在しない（#67 調査）"
   - capability: A-02
     harness: codex
-    status: unverified
-    native_mechanism: "app-server は stdio ローカル接続のみ。外部実行先への正式な委譲経路は未確認"
+    status: conditional
+    native_mechanism: "codex exec-server(TCP/WS,experimental)/TUI --remote/cloud の外部実行面を確認したが end-to-end 未検証"
     preconditions: ["codex app-server", "外部 backend 接続手段（未確立）"]
-    limitations: ["quota 回復待ちのため未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-02/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-02/codex/"
     harness_version: "0.172.0"
   - capability: A-02
     harness: acp-claude-agent
@@ -116,10 +116,10 @@ entries:
   - capability: A-03
     harness: codex
     status: unverified
-    native_mechanism: "app-server の sub-agent/thread 機能は未検証"
+    native_mechanism: "app-server プロトコルに委譲/subagent の観測面なし"
     preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["usage limit で turn 未完了"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/codex/"
     harness_version: "0.172.0"
   - capability: A-03
     harness: acp-claude-agent
@@ -151,10 +151,10 @@ entries:
     condition: "ポーリングで busy→idle 遷移が機械判定可能なフィールド（status）で観測できること。push 通知は不要条件"
   - capability: A-04
     harness: codex
-    status: conditional
-    native_mechanism: "app-server の turn/notification で turn 状態を構造化通知"
+    status: verified
+    native_mechanism: "turn/start 後の turn/completed 通知待機 + thread/status/item delta 維持"
     preconditions: ["codex app-server stdio", "quota 内の turn"]
-    limitations: ["通知の到着と turn 完了状態の対応付けは実行 turn のみ観測。長時間実行・割り込み時の通知網羅は未確認", "外部実行先への待機/通知は stdio 接続の範囲のみ"]
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-04/codex/"
     harness_version: "0.172.0"
     condition: "quota 回復後の正常 turn で notification→completed 対応が3回再現すること"
@@ -187,10 +187,10 @@ entries:
     harness_version: "2.1.332"
   - capability: A-05
     harness: codex
-    status: conditional
-    native_mechanism: "turn status/notifications で状態遷移を観測"
+    status: verified
+    native_mechanism: "thread/status・turn status(completed/failed/interrupted)・item type で状態識別"
     preconditions: ["codex app-server", "quota 内 turn"]
-    limitations: ["waiting/interrupted 状態の識別は未観測。quota 回復後に正常完了系で再確認が必要"]
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
     evidence_ref: "experiments/native-binding/results/2026-11-29/A-05/codex/"
     harness_version: "0.172.0"
     condition: "quota 回復後に succeeded/failed/interrupted の3状態識別を実測すること"
@@ -222,11 +222,11 @@ entries:
     harness_version: "2.1.332"
   - capability: A-06
     harness: codex
-    status: unverified
-    native_mechanism: "thread resume 機能は未検証"
+    status: verified
+    native_mechanism: "threadId 再利用の --thread-id resume（別プロセス）で codeword 想起"
     preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-06/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-06/codex/"
     harness_version: "0.172.0"
   - capability: A-06
     harness: acp-claude-agent
@@ -258,11 +258,11 @@ entries:
     condition: "message 単位の created/processed 対応が transcript 上で一意に対応付くこと"
   - capability: A-07
     harness: codex
-    status: unverified
-    native_mechanism: "turn/item の受付・処理境界は未検証"
+    status: verified
+    native_mechanism: "userMessage→reasoning→agentMessage の item 順序と turn 境界で処理単位を識別"
     preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-07/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-07/codex/"
     harness_version: "0.172.0"
   - capability: A-07
     harness: acp-claude-agent
@@ -293,11 +293,11 @@ entries:
     harness_version: "2.1.332"
   - capability: A-08
     harness: codex
-    status: unverified
-    native_mechanism: "turn interrupt は未検証"
+    status: verified
+    native_mechanism: "turn/interrupt → turn/completed status=interrupted（run-1 は probe client の deadline 評価制約で timeout）"
     preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-08/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-08/codex/"
     harness_version: "0.172.0"
   - capability: A-08
     harness: acp-claude-agent
@@ -328,11 +328,11 @@ entries:
     harness_version: "2.1.332"
   - capability: A-09
     harness: codex
-    status: unverified
-    native_mechanism: "turn cancel は未検証"
+    status: verified
+    native_mechanism: "interrupt 終端が status=interrupted の構造化通知で機械判定可能"
     preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-09/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-09/codex/"
     harness_version: "0.172.0"
   - capability: A-09
     harness: acp-claude-agent
@@ -363,11 +363,11 @@ entries:
     harness_version: "2.1.332"
   - capability: A-10
     harness: codex
-    status: unverified
-    native_mechanism: "sandbox/approval policy は未検証"
+    status: verified
+    native_mechanism: "approvalPolicy=never + 実効 readOnly sandbox で書込を機械拒否（fail-closed）"
     preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-10/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-10/codex/"
     harness_version: "0.172.0"
   - capability: A-10
     harness: acp-claude-agent
@@ -435,10 +435,10 @@ entries:
   - capability: A-12
     harness: codex
     status: unverified
-    native_mechanism: "切断後照合は未検証"
+    native_mechanism: "app-server は stdio in-process。切断=サーバー終了。thread 永続化による resume は可能だが turn 継続は不可"
     preconditions: ["codex app-server", "quota 回復"]
-    limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/codex/"
     harness_version: "0.172.0"
   - capability: A-12
     harness: acp-claude-agent
@@ -470,11 +470,11 @@ entries:
     condition: "同一 session への並行 prompt が queue/拒否/直列化のいずれか機械判定可能な形で処理されること"
   - capability: A-13
     harness: codex
-    status: unverified
-    native_mechanism: "入力排他は未検証"
+    status: verified
+    native_mechanism: "thread/resume が active writer を -32600 で拒否（入力排他をサーバー強制）"
     preconditions: ["codex app-server", "quota 回復"]
     limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/"
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/codex/"
     harness_version: "0.172.0"
   - capability: A-13
     harness: acp-claude-agent
@@ -505,11 +505,11 @@ entries:
     harness_version: "2.1.332"
   - capability: A-14
     harness: codex
-    status: unverified
-    native_mechanism: "独立利用は未検証"
+    status: verified
+    native_mechanism: "codex CLI/app-server 直接起動。Mace 依存なし"
     preconditions: ["codex CLI", "quota 回復"]
-    limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-14/"
+    limitations: ["turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider 経由。ChatGPT quota 非依存"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-14/codex/"
     harness_version: "0.172.0"
   - capability: A-14
     harness: acp-claude-agent
