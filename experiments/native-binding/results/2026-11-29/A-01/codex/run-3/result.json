@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-01",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "セッションと実行IDの構造化取得",
+  "result": "verified",
+  "observations": [
+    "initialize 応答・thread/start 応答・turn/start 応答・turn/completed 通知のすべてで構造化IDが返る",
+    "thread.id / turn.id / item.id は UUID 形式でスキーマ上の専用フィールドとして取得できる",
+    "turn が usageLimitExceeded で失敗した run でも thread.id/turn.id/turn/completed 通知は正常に返る"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-01/codex/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "cargo run -q --example codexprobe -- --log experiments/native-binding/results/2026-11-29/A-01/codex/run-3/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --timeout-ms 240000",
+    "前提: codex-cli 0.172.0 が PATH にあり ChatGPT アカウントでログイン済み"
+  ],
+  "limitations": [
+    "正常完了 turn での item.id 採取は quota 回復後に再確認が望ましい"
+  ]
+}
