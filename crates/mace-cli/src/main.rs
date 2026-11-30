@@ -73,6 +73,11 @@ enum Command {
         #[command(subcommand)]
         cmd: EvidenceCmd,
     },
+    /// Native session bindings (resume linkage).
+    Session {
+        #[command(subcommand)]
+        cmd: SessionCmd,
+    },
     /// Environment diagnostics.
     Doctor,
     /// Harness lifecycle hook handlers (invoked by plugin hooks).
@@ -183,6 +188,9 @@ enum DeliveryCmd {
         /// Payload digest override (default: sha256 of payload_ref).
         #[arg(long)]
         payload_digest: Option<String>,
+        /// Originator participant UUID (recorded for ownership attribution).
+        #[arg(long)]
+        from: Option<String>,
     },
     /// Inspect a delivery.
     Inspect { delivery_id: String },
@@ -276,6 +284,28 @@ enum StreamsCmd {
 enum EvidenceCmd {
     /// Record verification evidence from a JSON file (WireVerificationResult shape).
     Record { file: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum SessionCmd {
+    /// Reserve a native session binding for an execution (resume linkage).
+    Bind {
+        /// Session namespace (e.g. acp, claude-code, opencode, cli).
+        #[arg(long)]
+        namespace: String,
+        /// Native session reference (harness-specific resume id).
+        #[arg(long)]
+        session_ref: String,
+        /// Execution UUID the session belongs to.
+        #[arg(long)]
+        execution: String,
+    },
+    /// Resolve the active native session for an execution.
+    Get {
+        /// Execution UUID.
+        #[arg(long)]
+        execution: String,
+    },
 }
 
 fn endpoint(cli: &Cli) -> PathBuf {
@@ -475,6 +505,7 @@ fn main() -> ExitCode {
                 execution,
                 generation,
                 payload_digest,
+                from,
             } => {
                 let marker_id: MarkerId = match marker.parse() {
                     Ok(id) => id,
@@ -540,7 +571,20 @@ fn main() -> ExitCode {
                         h.iter().map(|b| format!("{b:02x}")).collect::<String>()
                     )
                 });
-                let delivery = json!({
+                // Default originator attribution to the harness participant
+                // identity injected by `mace hook` (MACE_PARTICIPANT_ID).
+                let from = from.or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok());
+                let originator = match from {
+                    Some(f) => match f.parse::<mace_core::ids::ParticipantId>() {
+                        Ok(pid) => Some(json!(pid)),
+                        Err(e) => {
+                            eprintln!("error: invalid --from/MACE_PARTICIPANT_ID UUID: {e}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    None => None,
+                };
+                let mut delivery = json!({
                     "delivery_id": DeliveryId::new(),
                     "marker_id": marker_id,
                     "execution_id": execution_id,
@@ -550,6 +594,9 @@ fn main() -> ExitCode {
                     "payload_ref": payload_ref,
                     "payload_digest": digest,
                 });
+                if let Some(o) = originator {
+                    delivery["originator"] = o;
+                }
                 match rpc(
                     &ep,
                     methods::method::DELIVERY_SUBMIT,
@@ -811,6 +858,65 @@ fn main() -> ExitCode {
                 Err(c) => c,
             }
         }
+        Command::Session { cmd } => match cmd {
+            SessionCmd::Bind {
+                namespace,
+                session_ref,
+                execution,
+            } => {
+                let execution_id: ExecutionId = match execution.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid --execution UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_SESSION_BIND,
+                    json!({
+                        "session_namespace": namespace,
+                        "session_ref": session_ref,
+                        "execution_id": execution_id,
+                    }),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "session binding {}",
+                            v["binding_id"].as_str().unwrap_or("?")
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+            SessionCmd::Get { execution } => {
+                let execution_id: ExecutionId = match execution.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid --execution UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_SESSION_GET,
+                    json!({"execution_id": execution_id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        match v["binding"]["session_ref"].as_str() {
+                            Some(sref) => format!(
+                                "{} / {} -> {}",
+                                v["binding"]["session_namespace"].as_str().unwrap_or("?"),
+                                sref,
+                                v["binding"]["binding_id"].as_str().unwrap_or("?")
+                            ),
+                            None => "no active session binding".to_string(),
+                        }
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
         Command::Doctor => doctor(&ep, json_out),
         Command::Hook { cmd } => {
             match cmd {

@@ -257,6 +257,38 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             let target = store.get_target(p.target_id).map_err(store_err)?;
             Ok(serde_json::to_value(AdminTargetGetResult { target }).unwrap())
         }
+        methods::method::ADMIN_SESSION_BIND => {
+            let p: AdminSessionBindParams = parse(params)?;
+            let binding_id = SessionBindingId::new();
+            let now = time::OffsetDateTime::now_utc()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_else(|_| "now".into());
+            store
+                .reserve_session(
+                    binding_id,
+                    &p.session_namespace,
+                    &p.session_ref,
+                    p.execution_id,
+                    &now,
+                )
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(AdminSessionBindResult { binding_id }).unwrap())
+        }
+        methods::method::ADMIN_SESSION_GET => {
+            let p: AdminSessionGetParams = parse(params)?;
+            let binding = store
+                .active_session(p.execution_id)
+                .map_err(store_err)?
+                .map(
+                    |(binding_id, session_namespace, session_ref)| SessionBindingInfo {
+                        binding_id,
+                        session_namespace,
+                        session_ref,
+                        execution_id: p.execution_id,
+                    },
+                );
+            Ok(serde_json::to_value(AdminSessionGetResult { binding }).unwrap())
+        }
         other => Err(err(
             ErrorCode::MethodNotFound,
             format!("unknown method: {other}"),
@@ -317,6 +349,21 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
             ),
         ));
     }
+    // Wire-level originator attribution (#110): when supplied, the
+    // originator must be a registered, non-retired participant. Execution-
+    // scoped membership enforcement lands with the execution model (M1+).
+    if let Some(originator) = w.originator {
+        let p = store
+            .get_participant(originator)
+            .map_err(store_err)?
+            .ok_or_else(|| err(ErrorCode::InvalidArgument, "originator not found"))?;
+        if p.status != ParticipantStatus::Registered {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                format!("originator participant is {:?}", p.status),
+            ));
+        }
+    }
     let address = match w.address {
         WireDeliveryAddress::Marker => DeliveryAddress::Marker,
         WireDeliveryAddress::Participant { participant_id } => {
@@ -342,6 +389,7 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
         payload_digest: w.payload_digest,
         state: DeliveryState::Pending,
         attempt: 0,
+        originator: w.originator,
         result_ref: None,
         result_digest: None,
     };
@@ -693,5 +741,105 @@ mod tests {
             serde_json::json!({"delivery_id": did}),
         );
         assert!(res.is_err());
+    }
+
+    fn register_participant(store: &SqliteStore, pid: ParticipantId) {
+        call(
+            store,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+            serde_json::json!({"participant": {
+                "participant_id": pid,
+                "binding_kinds": ["test"],
+                "wait_refs": [],
+                "capability_profile_ref": "test",
+                "status": "registered"
+            }}),
+        )
+        .unwrap();
+    }
+
+    fn submit_with_originator(
+        store: &SqliteStore,
+        marker_id: MarkerId,
+        originator: Option<ParticipantId>,
+    ) -> Result<Value, JsonRpcError> {
+        let mut delivery = serde_json::json!({
+            "delivery_id": DeliveryId::new(),
+            "marker_id": marker_id,
+            "execution_id": ExecutionId::new(),
+            "expected_generation": 0,
+            "address": {"kind": "participant", "participant_id": ParticipantId::new()},
+            "mode": "normal",
+            "payload_ref": "test/task",
+            "payload_digest": format!("sha256:{}", "0".repeat(64))
+        });
+        if let Some(o) = originator {
+            delivery["originator"] = serde_json::json!(o);
+        }
+        call(
+            store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": delivery}),
+        )
+    }
+
+    #[test]
+    fn submit_records_registered_originator() {
+        let (store, mid) = store_with_marker();
+        let originator = ParticipantId::new();
+        register_participant(&store, originator);
+        let res = submit_with_originator(&store, mid, Some(originator)).unwrap();
+        let did: DeliveryId = serde_json::from_value(res["delivery_id"].clone()).unwrap();
+        let got = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": did}),
+        )
+        .unwrap();
+        assert_eq!(
+            got["delivery"]["originator"].as_str().unwrap(),
+            originator.to_string()
+        );
+    }
+
+    #[test]
+    fn submit_rejects_unknown_originator() {
+        let (store, mid) = store_with_marker();
+        let res = submit_with_originator(&store, mid, Some(ParticipantId::new()));
+        let err = res.unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    #[test]
+    fn session_bind_and_get_roundtrip() {
+        let (store, _mid) = store_with_marker();
+        let exec = ExecutionId::new();
+        let res = call(
+            &store,
+            methods::method::ADMIN_SESSION_BIND,
+            serde_json::json!({
+                "session_namespace": "opencode",
+                "session_ref": "ses_test_123",
+                "execution_id": exec,
+            }),
+        )
+        .unwrap();
+        assert!(res["binding_id"].is_string());
+        let got = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": exec}),
+        )
+        .unwrap();
+        assert_eq!(got["binding"]["session_ref"], "ses_test_123");
+        assert_eq!(got["binding"]["session_namespace"], "opencode");
+        // Unknown execution resolves to no binding.
+        let none = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": ExecutionId::new()}),
+        )
+        .unwrap();
+        assert!(none["binding"].is_null());
     }
 }
