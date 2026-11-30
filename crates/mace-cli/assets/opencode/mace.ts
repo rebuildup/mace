@@ -151,18 +151,21 @@ export default Plugin.define({
           type: "object",
           properties: {
             participant_id: { type: "string", description: "Receiver participant UUID" },
+            delivery_id: { type: "string", description: "Optional: wait for one specific delivery (e.g. originator result wait with states consumed)" },
+            states: { type: "string", description: "Optional comma-separated states to wait for (default: non-terminal)" },
             timeout_ms: { type: "number", description: "Max wait in milliseconds (default 120000, max 300000)" },
           },
-          required: ["participant_id"],
+          required: [],
         },
         async execute(args: any) {
           const pid = args?.participant_id
           const timeout = Math.min(args?.timeout_ms ?? 120000, 300000)
           try {
-            const res: any = await rpc("delivery.await", {
-              participant_id: pid,
-              timeout_ms: timeout,
-            }, timeout + 15000)
+            const params: any = { timeout_ms: timeout }
+            if (pid) params.participant_id = pid
+            if (args?.delivery_id) params.delivery_id = args.delivery_id
+            if (args?.states) params.states = String(args.states).split(",").map((s: string) => s.trim())
+            const res: any = await rpc("delivery.await", params, timeout + 15000)
             if (res?.timed_out) return { content: "null" }
             const delivery = res?.delivery ?? null
             // Binding-side notify: the delivery reached this harness, so

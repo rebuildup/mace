@@ -395,14 +395,16 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
             .map_err(store_err)?
             .into_iter()
             .find(|d| {
-                p.participant_id.is_none_or(|pid| {
-                    matches!(
-                        &d.address,
-                        mace_core::delivery::DeliveryAddress::Participant {
-                            participant_id
-                        } if *participant_id == pid
-                    )
-                }) && states.contains(&d.state)
+                p.delivery_id.is_none_or(|id| d.delivery_id == id)
+                    && p.participant_id.is_none_or(|pid| {
+                        matches!(
+                            &d.address,
+                            mace_core::delivery::DeliveryAddress::Participant {
+                                participant_id
+                            } if *participant_id == pid
+                        )
+                    })
+                    && states.contains(&d.state)
             });
         if let Some(d) = found {
             return Ok(serde_json::to_value(DeliveryAwaitResult {
