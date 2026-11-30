@@ -40,6 +40,7 @@ pub mod method {
     pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
     pub const ADMIN_SESSION_GET: &str = "admin.session.get";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
+    pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
 }
 
 // ---------- host.* ----------
@@ -481,6 +482,24 @@ pub struct AdminMarkerEventParams {
 pub struct AdminMarkerEventResult {
     pub marker_id: MarkerId,
     pub status: MarkerStatus,
+}
+
+/// `admin.marker.commit` — atomic ownership-transfer commit (TD 15 step 3).
+/// Valid only while Transferring with the matching active_transfer_id;
+/// bumps generation and installs the new bearer. Sequence:
+/// `transfer_selected` event → `admin.marker.commit` → `activation_confirmed` event.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerCommitParams {
+    pub marker_id: MarkerId,
+    pub transfer_id: TransferId,
+    pub new_bearer: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerCommitResult {
+    pub marker_id: MarkerId,
+    pub status: MarkerStatus,
+    pub generation: u64,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.

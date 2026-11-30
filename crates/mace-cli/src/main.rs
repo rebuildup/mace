@@ -5,7 +5,7 @@
 //! 2 usage (clap), 3 authority unreachable/stale endpoint.
 
 use clap::{Parser, Subcommand};
-use mace_core::ids::{DeliveryId, ExecutionId, MarkerId};
+use mace_core::ids::{DeliveryId, ExecutionId, MarkerId, TransferId};
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
@@ -146,6 +146,16 @@ enum MarkerCmd {
         /// MarkerEvent JSON.
         #[arg(long)]
         event: String,
+    },
+    /// Commit an ownership transfer while Transferring (TD 15 step 3).
+    Commit {
+        marker_id: String,
+        /// Transfer UUID from the transfer_selected event.
+        #[arg(long)]
+        transfer: String,
+        /// New bearer execution UUID.
+        #[arg(long)]
+        bearer: String,
     },
 }
 
@@ -1040,6 +1050,45 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                         "marker {}: {}",
                         v["marker_id"].as_str().unwrap_or("?"),
                         v["status"].as_str().unwrap_or("?")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Commit {
+            marker_id,
+            transfer,
+            bearer,
+        } => {
+            let transfer_id: TransferId = match transfer.parse() {
+                Ok(id) => id,
+                Err(e) => {
+                    eprintln!("error: invalid --transfer UUID: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            let bearer_id: ExecutionId = match bearer.parse() {
+                Ok(id) => id,
+                Err(e) => {
+                    eprintln!("error: invalid --bearer UUID: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_COMMIT,
+                json!({
+                    "marker_id": marker_id,
+                    "transfer_id": transfer_id,
+                    "new_bearer": bearer_id,
+                }),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} (generation {})",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["status"].as_str().unwrap_or("?"),
+                        v["generation"].as_u64().unwrap_or(0)
                     )
                 }),
                 Err(c) => c,
