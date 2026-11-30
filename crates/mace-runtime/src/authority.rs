@@ -558,19 +558,46 @@ fn wire_to_verification(w: WireVerificationResult) -> Result<VerificationResult,
 fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Value, JsonRpcError> {
     let w = p.marker;
     let marker_id = mace_core::ids::MarkerId::new();
-    let digest = {
-        use sha2::Digest;
-        sha2::Sha256::digest(w.policy_ref.as_bytes())
+    // Caller-supplied anchors are honored when they name a concrete source
+    // (#110/G1: the Git ObjectiveAnchor must survive marker creation).
+    // `{}`/absent fields keep the provisional admin anchor; a partially
+    // specified anchor is rejected rather than silently replaced.
+    let unspecified = w
+        .objective_anchor
+        .as_object()
+        .is_some_and(|o| o.is_empty());
+    let supplied = if unspecified {
+        None
+    } else {
+        Some(
+            serde_json::from_value::<ObjectiveAnchor>(w.objective_anchor.clone())
+                .map_err(|e| {
+                    err(
+                        ErrorCode::InvalidArgument,
+                        format!("invalid objective_anchor: {e}"),
+                    )
+                })?,
+        )
+    };
+    let objective_anchor = match supplied {
+        Some(a) if !a.source_kind.is_empty() && !a.source_ref.is_empty() => a,
+        _ => {
+            let digest = {
+                use sha2::Digest;
+                sha2::Sha256::digest(w.policy_ref.as_bytes())
+            };
+            ObjectiveAnchor {
+                source_kind: "admin".into(),
+                source_ref: w.policy_ref.clone(),
+                revision: "0".into(),
+                content_digest: format!("sha256:{}", hex_lower(&digest)),
+                acceptance_refs: vec![],
+            }
+        }
     };
     let marker = Marker {
         marker_id,
-        objective_anchor: ObjectiveAnchor {
-            source_kind: "admin".into(),
-            source_ref: w.policy_ref.clone(),
-            revision: "0".into(),
-            content_digest: format!("sha256:{}", hex_lower(&digest)),
-            acceptance_refs: vec![],
-        },
+        objective_anchor,
         policy_ref: w.policy_ref,
         status: MarkerStatus::Unowned,
         current_generation: 0,
@@ -905,6 +932,50 @@ mod tests {
             methods::method::DELIVERY_SUBMIT,
             serde_json::json!({"delivery": delivery}),
         )
+    }
+
+    #[test]
+    fn create_marker_preserves_git_objective_anchor() {
+        let store = SqliteStore::in_memory().unwrap();
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {
+                "objective_anchor": {
+                    "source_kind": "git",
+                    "source_ref": "file:///tmp/repo",
+                    "revision": "abc123",
+                    "content_digest": format!("sha256:{}", "1".repeat(64)),
+                    "acceptance_refs": ["task:x"]
+                },
+                "policy_ref": "test"
+            }}),
+        );
+        let res = dispatch(&store, &req).unwrap();
+        let mid: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let got = call(
+            &store,
+            methods::method::ADMIN_MARKER_GET,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        let anchor = &got["marker"]["objective_anchor"];
+        assert_eq!(anchor["source_kind"], "git");
+        assert_eq!(anchor["revision"], "abc123");
+        assert_eq!(anchor["acceptance_refs"][0], "task:x");
+    }
+
+    #[test]
+    fn create_marker_rejects_partial_anchor() {
+        let store = SqliteStore::in_memory().unwrap();
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {
+                "objective_anchor": {"source_kind": "git"},
+                "policy_ref": "test"
+            }}),
+        );
+        let err = dispatch(&store, &req).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
     }
 
     #[test]
