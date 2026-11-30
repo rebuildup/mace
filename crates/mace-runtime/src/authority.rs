@@ -257,6 +257,38 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             let target = store.get_target(p.target_id).map_err(store_err)?;
             Ok(serde_json::to_value(AdminTargetGetResult { target }).unwrap())
         }
+        methods::method::ADMIN_SESSION_BIND => {
+            let p: AdminSessionBindParams = parse(params)?;
+            let binding_id = SessionBindingId::new();
+            let now = time::OffsetDateTime::now_utc()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_else(|_| "now".into());
+            store
+                .reserve_session(
+                    binding_id,
+                    &p.session_namespace,
+                    &p.session_ref,
+                    p.execution_id,
+                    &now,
+                )
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(AdminSessionBindResult { binding_id }).unwrap())
+        }
+        methods::method::ADMIN_SESSION_GET => {
+            let p: AdminSessionGetParams = parse(params)?;
+            let binding = store
+                .active_session(p.execution_id)
+                .map_err(store_err)?
+                .map(
+                    |(binding_id, session_namespace, session_ref)| SessionBindingInfo {
+                        binding_id,
+                        session_namespace,
+                        session_ref,
+                        execution_id: p.execution_id,
+                    },
+                );
+            Ok(serde_json::to_value(AdminSessionGetResult { binding }).unwrap())
+        }
         other => Err(err(
             ErrorCode::MethodNotFound,
             format!("unknown method: {other}"),
@@ -776,5 +808,38 @@ mod tests {
         let res = submit_with_originator(&store, mid, Some(ParticipantId::new()));
         let err = res.unwrap_err();
         assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    #[test]
+    fn session_bind_and_get_roundtrip() {
+        let (store, _mid) = store_with_marker();
+        let exec = ExecutionId::new();
+        let res = call(
+            &store,
+            methods::method::ADMIN_SESSION_BIND,
+            serde_json::json!({
+                "session_namespace": "opencode",
+                "session_ref": "ses_test_123",
+                "execution_id": exec,
+            }),
+        )
+        .unwrap();
+        assert!(res["binding_id"].is_string());
+        let got = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": exec}),
+        )
+        .unwrap();
+        assert_eq!(got["binding"]["session_ref"], "ses_test_123");
+        assert_eq!(got["binding"]["session_namespace"], "opencode");
+        // Unknown execution resolves to no binding.
+        let none = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": ExecutionId::new()}),
+        )
+        .unwrap();
+        assert!(none["binding"].is_null());
     }
 }

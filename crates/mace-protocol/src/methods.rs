@@ -36,6 +36,8 @@ pub mod method {
     pub const ADMIN_TARGET_REGISTER: &str = "admin.target.register";
     pub const ADMIN_PARTICIPANT_GET: &str = "admin.participant.get";
     pub const ADMIN_TARGET_GET: &str = "admin.target.get";
+    pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
+    pub const ADMIN_SESSION_GET: &str = "admin.session.get";
 }
 
 // ---------- host.* ----------
@@ -427,6 +429,41 @@ pub struct AdminTargetGetParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminTargetGetResult {
     pub target: Option<Target>,
+}
+
+/// `admin.session.bind` — reserve a native session binding for an execution
+/// (resume linkage substrate, #110). One active binding per
+/// (namespace, session_ref); conflict returns an error.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionBindParams {
+    pub session_namespace: String,
+    pub session_ref: String,
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionBindResult {
+    pub binding_id: SessionBindingId,
+}
+
+/// `admin.session.get` — resolve the active native session for an execution,
+/// used by the originator to resume the worker's harness session.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionGetParams {
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionBindingInfo {
+    pub binding_id: SessionBindingId,
+    pub session_namespace: String,
+    pub session_ref: String,
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionGetResult {
+    pub binding: Option<SessionBindingInfo>,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.
