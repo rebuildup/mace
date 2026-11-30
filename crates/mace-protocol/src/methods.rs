@@ -170,6 +170,9 @@ pub struct DeliveryListParams {
     /// Only deliveries replying to this delivery id (native_reply correlation).
     #[serde(default)]
     pub reply_to: Option<DeliveryId>,
+    /// Only deliveries originated by this participant (reply auto-correlation).
+    #[serde(default)]
+    pub originator: Option<ParticipantId>,
     #[serde(default)]
     pub limit: Option<u32>,
 }

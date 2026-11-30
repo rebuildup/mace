@@ -106,6 +106,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                         )
                     }) && p.state.is_none_or(|s| d.state == s)
                         && p.reply_to.is_none_or(|rt| d.reply_to == Some(rt))
+                        && p.originator.is_none_or(|o| d.originator == Some(o))
                 })
                 .take(p.limit.unwrap_or(u32::MAX) as usize)
                 .collect();
@@ -1035,6 +1036,27 @@ mod tests {
             .filter_map(|d| d["delivery_id"].as_str())
             .collect();
         assert_eq!(ids, vec![reply_id.to_string().as_str()]);
+    }
+
+    #[test]
+    fn list_filters_by_originator() {
+        let (store, mid) = store_with_marker();
+        let originator = ParticipantId::new();
+        register_participant(&store, originator);
+        submit_with_originator(&store, mid, Some(originator)).unwrap();
+        submit(&store, mid, &ParticipantId::new().to_string());
+        let res = call(
+            &store,
+            methods::method::DELIVERY_LIST,
+            serde_json::json!({"originator": originator}),
+        )
+        .unwrap();
+        let deliveries = res["deliveries"].as_array().unwrap();
+        assert_eq!(deliveries.len(), 1);
+        assert_eq!(
+            deliveries[0]["originator"].as_str().unwrap(),
+            originator.to_string()
+        );
     }
 
     #[test]

@@ -94,6 +94,15 @@ async function deliveryNotify(): Promise<string | null> {
       (d) => d.state !== "consumed" && d.state !== "failed",
     )
     if (actionable.length === 0) return null
+    // Auto-correlation (#164): deliveries this participant originated let us
+    // label incoming native_reply records with the delivery they answer.
+    const mine = new Set<string>()
+    try {
+      const orig: any = await rpc("delivery.list", { originator: pid })
+      for (const d of orig?.deliveries ?? []) {
+        if (d?.delivery_id) mine.add(d.delivery_id)
+      }
+    } catch { /* correlation is best-effort */ }
     for (const d of actionable) {
       if (d.state === "host_accepted" && d.delivery_id) {
         await rpc("delivery.transition", {
@@ -105,7 +114,12 @@ async function deliveryNotify(): Promise<string | null> {
     }
     const shown = actionable
       .slice(0, 10)
-      .map((d) => `${d.delivery_id}(${d.mode},${d.payload_ref})`)
+      .map((d) => {
+        const label = `${d.delivery_id}(${d.mode},${d.payload_ref})`
+        return d.reply_to && mine.has(d.reply_to)
+          ? `${label} [reply to your ${d.reply_to}]`
+          : label
+      })
       .join(", ")
     const more = actionable.length > 10 ? ` +${actionable.length - 10} more` : ""
     return `Mace deliveries for ${pid}: ${actionable.length} actionable — ${shown}${more}. Reply via mace_complete; wait via mace_await.`
