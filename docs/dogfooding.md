@@ -81,3 +81,28 @@ mace delivery submit ...                                  # mailbox 配送
 - codex hook の context 注入形式は install 時の互換フィールドに依存
   （未対応フィールドはハーネス側で無視される）。
 - authority は loopback TCP のみ。リモートハーネスからの直接接続は v0.0.1 範囲外。
+
+## 7. v0.0.2 dogfooding 記録（2026-11-30, Windows, release-0-0-2 head）
+
+- **導入**: `cargo install --path crates/mace-cli --debug --force` で
+  `mace 0.0.1`（workspace version）を `~/.local/share/mise/cargo/bin` に導入。
+  crates.io 公開は release tag 時の `release.yml` が担当（未公開）。
+- **配布契約 smoke**: `cargo package --list` 全 5 crate OK、
+  `cargo publish -p mace-core --dry-run` 成功（依存 crate は公開順序依存のため
+  dry-run は leaf のみ実施）。`mace plugin pack --harness all` が
+  claude-code/codex marketplace bundle + opencode `mace.ts` を生成、
+  `mace plugin doctor` が 3 harness 全て installed を報告。
+- **実利用**: XH-06/XH-07（`experiments/native-binding/results/2026-11-30/`）で
+  実 git repo を anchor に pin した marker 上、claude-code→opencode の
+  実タスク委譲（fib/multiply 実装・pytest・commit）→ consumed →
+  native_reply `reply_to` 相関 → session bind → resume 想起 → term 境界
+  transfer → generation fencing を完結。手動介入は transfer 判断と
+  payload 送信のみ（agent が全配送・完了・照合を実施）。
+- **失敗と復旧の記録**: `admin.marker.create` が objective_anchor を破棄する
+  バグを XH-06 run-1 で検出 → #134 で修正。reply delivery の complete は
+  receiver 側 `native_accepted` 前提であり、sender 自己遷移が必要になる
+  運用上の罠を XH-06/07 で確認。`plugin doctor` は harness 検出に十数秒
+  要する（timeout ではない）。
+- **未対応能力**: receiver 側の reply_to 自動照合・notify 選択精度、
+  execution-scoped membership（M1+）、bearer execution の実体登録、
+  transfer 判断の自動化。
