@@ -134,6 +134,7 @@ export default Plugin.define({
         name: "mace_status",
         description: "Query the local Mace authority for marker/coordination state.",
         input: { type: "object", properties: {} },
+        output: { type: "string" },
         async execute() {
           const summary = await sessionContext()
           let streams = ""
@@ -162,6 +163,7 @@ export default Plugin.define({
           },
           required: [],
         },
+        output: { type: "string" },
         async execute(args: any) {
           const pid = args?.participant_id
           const timeout = Math.min(args?.timeout_ms ?? 120000, 300000)
@@ -206,6 +208,7 @@ export default Plugin.define({
           },
           required: ["delivery_id"],
         },
+        output: { type: "string" },
         async execute(args: any) {
           try {
             const params: any = { delivery_id: args?.delivery_id }
