@@ -129,11 +129,16 @@ fn delivery_summary(ack: bool) -> Option<String> {
         let rendered: Vec<String> = shown
             .iter()
             .map(|d| {
+                let reply = d["reply_to"]
+                    .as_str()
+                    .map(|rt| format!(",reply_to={}", &rt[..rt.len().min(8)]))
+                    .unwrap_or_default();
                 format!(
-                    "{}({},{})",
+                    "{}({},{}){}",
                     d["delivery_id"].as_str().unwrap_or("?"),
                     d["mode"].as_str().unwrap_or("?"),
-                    d["payload_ref"].as_str().unwrap_or("?")
+                    d["payload_ref"].as_str().unwrap_or("?"),
+                    reply
                 )
             })
             .collect();
@@ -143,7 +148,7 @@ fn delivery_summary(ack: bool) -> Option<String> {
             String::new()
         };
         return Some(format!(
-            "Mace deliveries for {pid}: {} actionable — {}{}. Reply via `mace delivery complete <id> --result-ref <ref>`; wait via `mace delivery await --participant {pid}`.",
+            "Mace deliveries for {pid}: {} actionable — {}{}. Reply via `mace delivery complete <id> --result-ref <ref>`; correlate replies with `--reply-to <task-delivery-id>`; wait via `mace delivery await --participant {pid}`.",
             actionable.len(),
             rendered.join(", "),
             more
