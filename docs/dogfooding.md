@@ -128,3 +128,23 @@ mace delivery submit ...                                  # mailbox 配送
   sqlite/version ok）→ `marker create`/`marker list` 永続化を確認。
   claude/codex CLI は WSL PATH に非存在のため binding FAIL は環境要因
   （opencode は /mnt/c 経由で検出）。macOS 実機 smoke は未実施。
+
+## 9. v0.0.2 追補記録（2026-12-01, release-0-1-0 head）
+
+- **異種ハーネス非誘導協調（XH-11/XH-12）**:
+  `experiments/native-binding/results/2026-12-01/`。codex（`codex exec`）
+  ↔ opencode の非誘導 run で work order → binding ack → 実作業 →
+  native_reply（reply_to 相関）→ consumed → sender 独立検証が完結。
+  XH-12 は codex 側も `mace mcp` の MCP tools のみで実施（CLI ゼロ）。
+- **codex で `mace mcp` を使うための運用条件**（XH-11/12 で判明）:
+  - `codex exec` の default approval policy（never）では MCP tool call が
+    `requires approval` で失敗する。`--approve-for-me` を付けると
+    automatic review 経由で実行される。
+  - codex が spawn する MCP server には呼出側の `MACE_ENDPOINT` /
+    `MACE_STATE_DIR` が伝播しない（`shell_environment_policy` 既定）。
+    endpoint は `<cwd>/.mace/authority.json` fallback で解決されるため、
+    repo root に `.mace/authority.json` を置くか、`~/.codex/config.toml`
+    の `[mcp_servers.mace.env]` で明示する。
+- **`mace mcp` await-ack（#166）**: `mace_await` が `host_accepted` を
+  返した際に `native_accepted` を自動報告（opencode plugin の notify
+  経路と同等）。JSON-RPC smoke + XH-12 で実測済み。
