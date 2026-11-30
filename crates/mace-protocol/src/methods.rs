@@ -182,6 +182,10 @@ pub struct DeliveryGetResult {
 /// are returned immediately so callers can resume after restart.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryAwaitParams {
+    /// Wait for one specific delivery (e.g. originator-side result wait:
+    /// `--delivery <id> --states consumed`).
+    #[serde(default)]
+    pub delivery_id: Option<DeliveryId>,
     #[serde(default)]
     pub marker_id: Option<MarkerId>,
     #[serde(default)]

@@ -205,6 +205,9 @@ enum DeliveryCmd {
     Get { delivery_id: String },
     /// Wait (server-side long-poll) for a matching delivery.
     Await {
+        /// Wait for one specific delivery id (e.g. --delivery <id> --states consumed).
+        #[arg(long)]
+        delivery: Option<String>,
         /// Filter by participant address.
         #[arg(long)]
         participant: Option<String>,
@@ -624,6 +627,7 @@ fn main() -> ExitCode {
                 Err(c) => c,
             },
             DeliveryCmd::Await {
+                delivery,
                 participant,
                 marker,
                 states,
@@ -631,6 +635,9 @@ fn main() -> ExitCode {
             } => {
                 let mut params = serde_json::Map::new();
                 params.insert("timeout_ms".into(), json!(timeout_ms));
+                if let Some(d) = delivery {
+                    params.insert("delivery_id".into(), json!(d));
+                }
                 if let Some(p) = participant {
                     params.insert("participant_id".into(), json!(p));
                 }
