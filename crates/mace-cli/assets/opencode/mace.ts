@@ -128,6 +128,10 @@ async function deliveryNotify(): Promise<string | null> {
   }
 }
 
+// Last delivery returned by mace_await, kept for automatic reply_to
+// correlation on native_reply sends that omit the argument (#110).
+let lastAwaited: { id: string; originator?: string } | null = null
+
 async function sessionContext(): Promise<string> {
   const parts = [await markerSummary()]
   const dn = await deliveryNotify()
@@ -185,6 +189,9 @@ export default Plugin.define({
             const res: any = await rpc("delivery.await", params, timeout + 15000)
             if (res?.timed_out) return { output: "null" }
             const delivery = res?.delivery ?? null
+            if (delivery?.delivery_id) {
+              lastAwaited = { id: delivery.delivery_id, originator: delivery.originator }
+            }
             // Binding-side notify: the delivery reached this harness, so
             // report native_accepted (host_accepted -> delivered). Best
             // effort; already-delivered or terminal records are ignored.
@@ -247,7 +254,7 @@ export default Plugin.define({
             participant_id: { type: "string", description: "Addressed participant UUID" },
             payload_ref: { type: "string", description: "Payload reference (path or URI describing the work order)" },
             mode: { type: "string", description: "Delivery mode: normal|native_reply (default normal)" },
-            reply_to: { type: "string", description: "Delivery UUID this replies to (required for native_reply)" },
+            reply_to: { type: "string", description: "Delivery UUID this replies to (optional; auto-filled from the last mace_await result when omitted)" },
           },
           required: ["marker_id", "participant_id", "payload_ref"],
         },
@@ -273,7 +280,16 @@ export default Plugin.define({
             }
             const from = process.env.MACE_PARTICIPANT_ID
             if (from) delivery.originator = from
-            if (args?.reply_to) delivery.reply_to = String(args.reply_to)
+            if (args?.reply_to) {
+              delivery.reply_to = String(args.reply_to)
+            } else if (mode === "native_reply" && lastAwaited) {
+              // Auto-correlation (#110): attach the most recent awaited
+              // delivery when its originator matches the addressee.
+              if (!lastAwaited.originator || lastAwaited.originator === pid) {
+                delivery.reply_to = lastAwaited.id
+              }
+              lastAwaited = null
+            }
             const res: any = await rpc("delivery.submit", { delivery }, 10000)
             return { output: JSON.stringify(res ?? null) }
           } catch (e: any) {

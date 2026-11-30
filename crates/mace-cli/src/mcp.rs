@@ -20,6 +20,11 @@ const PROTOCOL_VERSION: &str = "2024-11-05";
 const SERVER_NAME: &str = "mace";
 const SERVER_VERSION: &str = env!("CARGO_PKG_VERSION");
 
+/// Last delivery returned by `mace_await` in this MCP session, kept as
+/// `(delivery_id, originator)` for automatic `reply_to` correlation on
+/// `native_reply` sends that omit the argument (#110).
+static LAST_AWAITED: std::sync::Mutex<Option<(String, String)>> = std::sync::Mutex::new(None);
+
 fn endpoint() -> PathBuf {
     std::env::var("MACE_ENDPOINT")
         .map(PathBuf::from)
@@ -75,7 +80,7 @@ fn tools_list() -> Value {
                     "participant_id": { "type": "string", "description": "Addressed participant UUID" },
                     "payload_ref": { "type": "string", "description": "Payload reference (path or URI)" },
                     "mode": { "type": "string", "description": "normal|native_reply (default normal)" },
-                    "reply_to": { "type": "string", "description": "Delivery UUID this replies to" }
+                    "reply_to": { "type": "string", "description": "Delivery UUID this replies to (optional; auto-filled from the last mace_await result when omitted)" }
                 },
                 "required": ["marker_id", "participant_id", "payload_ref"]
             }
@@ -214,6 +219,21 @@ fn call_send(args: &Value) -> Result<Value, String> {
     if let Some(rt) = args.get("reply_to").and_then(Value::as_str) {
         DeliveryId::from_str(rt).map_err(|e| format!("invalid reply_to: {e}"))?;
         delivery["reply_to"] = json!(rt);
+    } else if mode == "native_reply" {
+        // Auto-correlation: a native_reply that omits reply_to is attached
+        // to the most recent awaited delivery when its originator matches
+        // the addressed participant (or is unknown). Best effort (#110).
+        let candidate = LAST_AWAITED
+            .lock()
+            .ok()
+            .and_then(|g| g.clone())
+            .filter(|(_, originator)| originator.is_empty() || originator == participant_id);
+        if let Some((did, _)) = candidate {
+            delivery["reply_to"] = json!(did.clone());
+            if let Ok(mut g) = LAST_AWAITED.lock() {
+                *g = None;
+            }
+        }
     }
     rpc(
         methods::method::DELIVERY_SUBMIT,
@@ -244,6 +264,20 @@ fn call_await(args: &Value) -> Result<Value, String> {
         );
     }
     let res = rpc(methods::method::DELIVERY_AWAIT, params)?;
+    // Remember the awaited delivery for automatic reply_to correlation on
+    // subsequent native_reply sends (#110).
+    if let Some(d) = res.get("delivery") {
+        if let Some(did) = d.get("delivery_id").and_then(Value::as_str) {
+            let originator = d
+                .get("originator")
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            if let Ok(mut g) = LAST_AWAITED.lock() {
+                *g = Some((did.to_string(), originator));
+            }
+        }
+    }
     // Binding-side notify parity with the opencode plugin: a delivery that
     // reached this harness via await is reported native_accepted so the
     // record advances host_accepted -> delivered. Best effort.
