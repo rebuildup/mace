@@ -4,12 +4,11 @@
 //! `admin.*` management surface. Full execution.*/invocation.*/advisory.*
 //! methods are M1 scope and return METHOD_NOT_FOUND here.
 
-use crate::store::SqliteStore;
+use crate::store::{DeliveryCreate, SqliteStore};
 use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::time::Timestamp;
-use mace_core::traits::TransitionRecord;
 use mace_core::types::*;
 use mace_protocol::error::ErrorCode;
 use mace_protocol::jsonrpc::{JsonRpcError, JsonRpcRequest};
@@ -416,33 +415,40 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
         result_ref: None,
         result_digest: None,
     };
-    store.upsert_delivery(&delivery).map_err(store_err)?;
     // v0.0.x colocates the authority and host durable store (`Host::open`
     // shares this `SqliteStore`), so the host-side prefix of the TD 8.5
-    // machine is driven here: persist dispatch, then host durable receipt.
-    // The binding still reports `native_accepted` when the delivery is
-    // surfaced into the harness (ADR-0009).
-    let mut state = delivery.state;
-    for ev in [
-        mace_core::delivery::DeliveryEvent::DispatchPersisted,
-        mace_core::delivery::DeliveryEvent::HostDurableReceipt,
-    ] {
-        state = transition_delivery(
-            store,
-            delivery.delivery_id,
-            ev,
+    // machine is driven atomically with the insert: a crash before commit
+    // leaves no record (a replayed submit redoes the whole sequence), and
+    // a committed record always reports its persisted state. The binding
+    // still reports `native_accepted` when the delivery is surfaced into
+    // the harness (ADR-0009).
+    let steps = [
+        (
+            mace_core::delivery::DeliveryEvent::DispatchPersisted,
             Some("authority.submit"),
-            None,
-            None,
-        )?
-        .1;
+        ),
+        (
+            mace_core::delivery::DeliveryEvent::HostDurableReceipt,
+            Some("authority.submit"),
+        ),
+    ];
+    match store
+        .create_delivery(&delivery, &steps)
+        .map_err(store_err)?
+    {
+        DeliveryCreate::Existing(existing) => Ok(serde_json::to_value(DeliverySubmitResult {
+            delivery_id: existing.delivery_id,
+            state: existing.state,
+            replayed: true,
+        })
+        .unwrap()),
+        DeliveryCreate::Created(d) => Ok(serde_json::to_value(DeliverySubmitResult {
+            delivery_id: d.delivery_id,
+            state: d.state,
+            replayed: false,
+        })
+        .unwrap()),
     }
-    Ok(serde_json::to_value(DeliverySubmitResult {
-        delivery_id: delivery.delivery_id,
-        state,
-        replayed: false,
-    })
-    .unwrap())
 }
 
 /// Server-side long-poll: blocks the connection thread (one thread per
@@ -496,7 +502,9 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
 }
 
 /// Applies a delivery state-machine event, persists the record, and writes
-/// a transition-log entry for marker attribution (ADR-0009).
+/// a transition-log entry for marker attribution (ADR-0009). The read,
+/// transition validation, record write, and audit row commit in one store
+/// transaction so concurrent transitions cannot overwrite each other.
 fn transition_delivery(
     store: &SqliteStore,
     delivery_id: DeliveryId,
@@ -505,33 +513,9 @@ fn transition_delivery(
     result_ref: Option<&str>,
     result_digest: Option<&str>,
 ) -> Result<(DeliveryId, DeliveryState), JsonRpcError> {
-    let mut d = store
-        .get_delivery(delivery_id)
-        .map_err(store_err)?
-        .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
-    let from = d.state;
-    d.state = mace_core::delivery::apply_delivery(from, &event)
-        .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
-    if result_ref.is_some() || result_digest.is_some() {
-        d.result_ref = result_ref.map(str::to_string);
-        d.result_digest = result_digest.map(str::to_string);
-    }
-    store.upsert_delivery(&d).map_err(store_err)?;
     store
-        .record_transition(&TransitionRecord {
-            marker_id: Some(d.marker_id),
-            entity: "delivery".into(),
-            entity_id: d.delivery_id.to_string(),
-            from_state: Some(format!("{from:?}")),
-            to_state: format!("{:?}", d.state),
-            at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
-            detail: serde_json::json!({
-                "event": serde_json::to_value(&event).unwrap_or(Value::Null),
-                "actor": actor,
-            }),
-        })
-        .map_err(store_err)?;
-    Ok((d.delivery_id, d.state))
+        .apply_delivery_event(delivery_id, &event, actor, result_ref, result_digest)
+        .map_err(store_err)
 }
 
 fn wire_to_verification(w: WireVerificationResult) -> Result<VerificationResult, JsonRpcError> {
@@ -560,10 +544,16 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
     let marker_id = mace_core::ids::MarkerId::new();
     // Caller-supplied anchors are honored when they name a concrete source
     // (#110/G1: the Git ObjectiveAnchor must survive marker creation).
-    // `{}`/absent fields keep the provisional admin anchor; a partially
-    // specified anchor is rejected rather than silently replaced.
-    let unspecified = w.objective_anchor.as_object().is_some_and(|o| o.is_empty());
-    let supplied = if unspecified {
+    // `{}` and the CLI's `unspecified` sentinel (sent when --anchor is
+    // omitted) keep the provisional admin anchor; any other explicit
+    // anchor must carry non-empty source_kind and source_ref or it is
+    // rejected rather than silently replaced.
+    let is_default = w.objective_anchor.as_object().is_some_and(|o| o.is_empty())
+        || w.objective_anchor
+            .get("source_kind")
+            .and_then(Value::as_str)
+            .is_some_and(|k| k == "unspecified");
+    let supplied = if is_default {
         None
     } else {
         Some(
@@ -577,7 +567,13 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
     };
     let objective_anchor = match supplied {
         Some(a) if !a.source_kind.is_empty() && !a.source_ref.is_empty() => a,
-        _ => {
+        Some(_) => {
+            return Err(err(
+                ErrorCode::InvalidArgument,
+                "objective_anchor requires non-empty source_kind and source_ref",
+            ));
+        }
+        None => {
             let digest = {
                 use sha2::Digest;
                 sha2::Sha256::digest(w.policy_ref.as_bytes())
@@ -1117,5 +1113,102 @@ mod tests {
             got["marker"]["bearer_execution_id"].as_str().unwrap(),
             bearer_b.to_string()
         );
+    }
+
+    fn submit_raw(store: &SqliteStore, marker_id: MarkerId, delivery_id: DeliveryId) -> Value {
+        call(
+            store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": delivery_id,
+                "marker_id": marker_id,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": 0,
+                "address": {"kind": "participant", "participant_id": ParticipantId::new()},
+                "mode": "normal",
+                "payload_ref": "test/task",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn submit_replay_preserves_progressed_state() {
+        let (store, mid) = store_with_marker();
+        let did = DeliveryId::new();
+        submit_raw(&store, mid, did);
+        call(
+            &store,
+            methods::method::DELIVERY_TRANSITION,
+            serde_json::json!({"delivery_id": did, "event": {"event": "native_accepted"}, "actor": "test"}),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::DELIVERY_COMPLETE,
+            serde_json::json!({"delivery_id": did, "result_ref": "reply:42"}),
+        )
+        .unwrap();
+        // Replaying the same delivery_id must return the recorded
+        // terminal state, never regress it to Pending.
+        let res = submit_raw(&store, mid, did);
+        assert_eq!(res["replayed"], true);
+        assert_eq!(res["state"], "consumed");
+        let got = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": did}),
+        )
+        .unwrap();
+        assert_eq!(got["delivery"]["result_ref"], "reply:42");
+    }
+
+    #[test]
+    fn create_marker_rejects_anchor_with_empty_source_ref() {
+        let store = SqliteStore::in_memory().unwrap();
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {
+                "objective_anchor": {
+                    "source_kind": "git",
+                    "source_ref": "",
+                    "revision": "abc123",
+                    "content_digest": format!("sha256:{}", "1".repeat(64)),
+                    "acceptance_refs": ["task:x"]
+                },
+                "policy_ref": "test"
+            }}),
+        );
+        let err = dispatch(&store, &req).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    #[test]
+    fn create_marker_accepts_unspecified_sentinel() {
+        let store = SqliteStore::in_memory().unwrap();
+        // What the CLI sends when --anchor is omitted.
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {
+                "objective_anchor": {
+                    "source_kind": "unspecified",
+                    "source_ref": "",
+                    "revision": "0",
+                    "content_digest": format!("sha256:{}", "0".repeat(64)),
+                    "acceptance_refs": []
+                },
+                "policy_ref": "test"
+            }}),
+        );
+        let res = dispatch(&store, &req).unwrap();
+        let mid: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let got = call(
+            &store,
+            methods::method::ADMIN_MARKER_GET,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        assert_eq!(got["marker"]["objective_anchor"]["source_kind"], "admin");
     }
 }

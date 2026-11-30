@@ -30,7 +30,7 @@
 - **適用条件**: 複数worktree・複数プロジェクトで同じ依存をビルドする、CIとローカルで同じcrateをビルドする。
 - **保護対象**: キャッシュサーバーが他者と共有されている場合の他者のキャッシュ内容（削除・クリアは共有範囲を確認してから）。
 - **利用ツール**: `sccache`（RUSTC_WRAPPER）、`CARGO_BUILD_JOBS`、CI側のcache設定。
-- **実行方法**: `RUSTC_WRAPPER=sccache` を toolchain 設定（`~/.cargo/config.toml` や project `.cargo/config.toml`）に置く。キャッシュ統計は `sccache --show-stats`。
+- **実行方法**: `RUSTC_WRAPPER=sccache` を環境変数として Cargo 起動前に設定するか、toolchain 設定（`~/.cargo/config.toml` や project `.cargo/config.toml`）には `[build]` の `rustc-wrapper = "sccache"` を記載する（config.toml に `KEY=value` 形式は書けない）。キャッシュ統計は `sccache --show-stats`。
 - **副作用/再生成コスト**: 初回はキャッシュミスで遅くなる。キャッシュDB自体が肥大化することがある（`sccache --stop-server` + cache dir削除でリセット可能だが再ウォームが必要）。
 - **効果確認**: `sccache --show-stats` の hit rate とビルド時間を before/after で比較。
 - **適用禁止条件**: キャッシュが別マシン・別CI間で整合しない構成（feature/target違いで誤hitする既知問題がある環境）で無検証導入。
