@@ -9,6 +9,7 @@ use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::time::Timestamp;
+use mace_core::traits::TransitionRecord;
 use mace_core::types::*;
 use mace_protocol::error::ErrorCode;
 use mace_protocol::jsonrpc::{JsonRpcError, JsonRpcRequest};
@@ -44,6 +45,11 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 capabilities: vec![
                     "delivery.submit".into(),
                     "delivery.inspect".into(),
+                    "delivery.list".into(),
+                    "delivery.get".into(),
+                    "delivery.await".into(),
+                    "delivery.transition".into(),
+                    "delivery.complete".into(),
                     "events.read".into(),
                     "events.ack".into(),
                     "streams.list".into(),
@@ -103,6 +109,50 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .take(p.limit.unwrap_or(u32::MAX) as usize)
                 .collect();
             Ok(serde_json::to_value(DeliveryListResult { deliveries }).unwrap())
+        }
+        methods::method::DELIVERY_GET => {
+            let p: DeliveryGetParams = parse(params)?;
+            let d = store
+                .get_delivery(p.delivery_id)
+                .map_err(store_err)?
+                .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
+            Ok(serde_json::to_value(DeliveryGetResult { delivery: d }).unwrap())
+        }
+        methods::method::DELIVERY_AWAIT => {
+            let p: DeliveryAwaitParams = parse(params)?;
+            await_delivery(store, p)
+        }
+        methods::method::DELIVERY_TRANSITION => {
+            let p: DeliveryTransitionParams = parse(params)?;
+            let (id, state) = transition_delivery(
+                store,
+                p.delivery_id,
+                p.event,
+                p.actor.as_deref(),
+                None,
+                None,
+            )?;
+            Ok(serde_json::to_value(DeliveryTransitionResult {
+                delivery_id: id,
+                state,
+            })
+            .unwrap())
+        }
+        methods::method::DELIVERY_COMPLETE => {
+            let p: DeliveryCompleteParams = parse(params)?;
+            let (id, state) = transition_delivery(
+                store,
+                p.delivery_id,
+                mace_core::delivery::DeliveryEvent::CompletionObserved,
+                p.actor.as_deref(),
+                p.result_ref.as_deref(),
+                p.result_digest.as_deref(),
+            )?;
+            Ok(serde_json::to_value(DeliveryCompleteResult {
+                delivery_id: id,
+                state,
+            })
+            .unwrap())
         }
         methods::method::EVENTS_READ => {
             let p: EventsReadParams = parse(params)?;
@@ -292,6 +342,8 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
         payload_digest: w.payload_digest,
         state: DeliveryState::Pending,
         attempt: 0,
+        result_ref: None,
+        result_digest: None,
     };
     store.upsert_delivery(&delivery).map_err(store_err)?;
     Ok(serde_json::to_value(DeliverySubmitResult {
@@ -300,6 +352,91 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
         replayed: false,
     })
     .unwrap())
+}
+
+/// Server-side long-poll: blocks the connection thread (one thread per
+/// connection in `net::serve`) until a matching delivery appears or the
+/// deadline passes. Each poll takes the store lock briefly, so other
+/// connections are not starved.
+fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, JsonRpcError> {
+    let timeout_ms = p.timeout_ms.unwrap_or(30_000).clamp(1, 300_000);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_millis(timeout_ms);
+    let default_states = [
+        DeliveryState::Pending,
+        DeliveryState::Dispatching,
+        DeliveryState::HostAccepted,
+        DeliveryState::Delivered,
+        DeliveryState::Unknown,
+    ];
+    let states: Vec<DeliveryState> = p.states.unwrap_or_else(|| default_states.to_vec());
+    loop {
+        let found = store
+            .list_deliveries(p.marker_id)
+            .map_err(store_err)?
+            .into_iter()
+            .find(|d| {
+                p.participant_id.is_none_or(|pid| {
+                    matches!(
+                        &d.address,
+                        mace_core::delivery::DeliveryAddress::Participant {
+                            participant_id
+                        } if *participant_id == pid
+                    )
+                }) && states.contains(&d.state)
+            });
+        if let Some(d) = found {
+            return Ok(serde_json::to_value(DeliveryAwaitResult {
+                delivery: Some(d),
+                timed_out: false,
+            })
+            .unwrap());
+        }
+        if std::time::Instant::now() >= deadline {
+            return Ok(serde_json::to_value(DeliveryAwaitResult {
+                delivery: None,
+                timed_out: true,
+            })
+            .unwrap());
+        }
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// Applies a delivery state-machine event, persists the record, and writes
+/// a transition-log entry for marker attribution (ADR-0009).
+fn transition_delivery(
+    store: &SqliteStore,
+    delivery_id: DeliveryId,
+    event: mace_core::delivery::DeliveryEvent,
+    actor: Option<&str>,
+    result_ref: Option<&str>,
+    result_digest: Option<&str>,
+) -> Result<(DeliveryId, DeliveryState), JsonRpcError> {
+    let mut d = store
+        .get_delivery(delivery_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
+    let from = d.state;
+    d.state = mace_core::delivery::apply_delivery(from, &event)
+        .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    if result_ref.is_some() || result_digest.is_some() {
+        d.result_ref = result_ref.map(str::to_string);
+        d.result_digest = result_digest.map(str::to_string);
+    }
+    store.upsert_delivery(&d).map_err(store_err)?;
+    let _ = store.record_transition(&TransitionRecord {
+        marker_id: Some(d.marker_id),
+        entity: "delivery".into(),
+        entity_id: d.delivery_id.to_string(),
+        from_state: Some(format!("{from:?}")),
+        to_state: format!("{:?}", d.state),
+        at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+        detail: serde_json::json!({
+            "event": serde_json::to_value(&event).unwrap_or(Value::Null),
+            "actor": actor,
+        }),
+    });
+    Ok((d.delivery_id, d.state))
 }
 
 fn wire_to_verification(w: WireVerificationResult) -> Result<VerificationResult, JsonRpcError> {
@@ -402,4 +539,116 @@ fn stop_marker(store: &SqliteStore, p: AdminMarkerStopParams) -> Result<Value, J
 
 fn hex_lower(digest: &sha2::digest::Output<sha2::Sha256>) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn store_with_marker() -> (SqliteStore, MarkerId) {
+        let store = SqliteStore::in_memory().unwrap();
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+        );
+        let res = dispatch(&store, &req).unwrap();
+        let marker_id: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        (store, marker_id)
+    }
+
+    fn submit(store: &SqliteStore, marker_id: MarkerId, pid: &str) -> DeliveryId {
+        let req = JsonRpcRequest::new(
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": marker_id,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": 0,
+                "address": {"kind": "participant", "participant_id": pid},
+                "mode": "normal",
+                "payload_ref": "test/task",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        );
+        let res = dispatch(store, &req).unwrap();
+        serde_json::from_value(res["delivery_id"].clone()).unwrap()
+    }
+
+    fn call(store: &SqliteStore, method: &str, params: Value) -> Result<Value, JsonRpcError> {
+        dispatch(store, &JsonRpcRequest::new(method, params))
+    }
+
+    #[test]
+    fn await_returns_pending_delivery() {
+        let (store, mid) = store_with_marker();
+        let did = submit(&store, mid, &ParticipantId::new().to_string());
+        let res = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({"timeout_ms": 1000}),
+        )
+        .unwrap();
+        assert_eq!(res["timed_out"], false);
+        assert_eq!(res["delivery"]["delivery_id"], did.to_string());
+    }
+
+    #[test]
+    fn await_times_out_when_empty() {
+        let (store, _mid) = store_with_marker();
+        let res = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({"timeout_ms": 50}),
+        )
+        .unwrap();
+        assert_eq!(res["timed_out"], true);
+        assert!(res["delivery"].is_null());
+    }
+
+    #[test]
+    fn full_transition_path_to_consumed() {
+        let (store, mid) = store_with_marker();
+        let did = submit(&store, mid, &ParticipantId::new().to_string());
+        for ev in [
+            "dispatch_persisted",
+            "host_durable_receipt",
+            "native_accepted",
+        ] {
+            call(
+                &store,
+                methods::method::DELIVERY_TRANSITION,
+                serde_json::json!({"delivery_id": did, "event": {"event": ev}, "actor": "test"}),
+            )
+            .unwrap();
+        }
+        let res = call(
+            &store,
+            methods::method::DELIVERY_COMPLETE,
+            serde_json::json!({"delivery_id": did, "result_ref": "reply:42", "actor": "responder"}),
+        )
+        .unwrap();
+        assert_eq!(res["state"], "consumed");
+        // Result attribution persisted on the durable record.
+        let got = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": did}),
+        )
+        .unwrap();
+        assert_eq!(got["delivery"]["result_ref"], "reply:42");
+        assert_eq!(got["delivery"]["state"], "consumed");
+    }
+
+    #[test]
+    fn illegal_transition_rejected() {
+        let (store, mid) = store_with_marker();
+        let did = submit(&store, mid, &ParticipantId::new().to_string());
+        // CompletionObserved from Pending is illegal per TD 8.5.
+        let res = call(
+            &store,
+            methods::method::DELIVERY_COMPLETE,
+            serde_json::json!({"delivery_id": did}),
+        );
+        assert!(res.is_err());
+    }
 }

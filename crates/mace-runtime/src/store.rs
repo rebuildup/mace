@@ -773,6 +773,15 @@ impl SqliteStore {
 
     // ---------- transitions (audit) ----------
 
+    /// Records a transition-log entry outside the `AuthorityStore` trait
+    /// (used by dispatch paths holding `&SqliteStore`).
+    pub fn record_transition(&self, entry: &TransitionRecord) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        SqliteStore::record_transition_tx(&tx, entry)?;
+        tx.commit().map_err(db_err)
+    }
+
     pub fn record_transition_tx(
         conn: &Connection,
         entry: &TransitionRecord,
