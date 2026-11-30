@@ -183,6 +183,9 @@ enum DeliveryCmd {
         /// Payload digest override (default: sha256 of payload_ref).
         #[arg(long)]
         payload_digest: Option<String>,
+        /// Originator participant UUID (recorded for ownership attribution).
+        #[arg(long)]
+        from: Option<String>,
     },
     /// Inspect a delivery.
     Inspect { delivery_id: String },
@@ -475,6 +478,7 @@ fn main() -> ExitCode {
                 execution,
                 generation,
                 payload_digest,
+                from,
             } => {
                 let marker_id: MarkerId = match marker.parse() {
                     Ok(id) => id,
@@ -540,7 +544,17 @@ fn main() -> ExitCode {
                         h.iter().map(|b| format!("{b:02x}")).collect::<String>()
                     )
                 });
-                let delivery = json!({
+                let originator = match from {
+                    Some(f) => match f.parse::<mace_core::ids::ParticipantId>() {
+                        Ok(pid) => Some(json!(pid)),
+                        Err(e) => {
+                            eprintln!("error: invalid --from UUID: {e}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    None => None,
+                };
+                let mut delivery = json!({
                     "delivery_id": DeliveryId::new(),
                     "marker_id": marker_id,
                     "execution_id": execution_id,
@@ -550,6 +564,9 @@ fn main() -> ExitCode {
                     "payload_ref": payload_ref,
                     "payload_digest": digest,
                 });
+                if let Some(o) = originator {
+                    delivery["originator"] = o;
+                }
                 match rpc(
                     &ep,
                     methods::method::DELIVERY_SUBMIT,

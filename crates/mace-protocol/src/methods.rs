@@ -106,6 +106,9 @@ pub struct WireDelivery {
     pub mode: WireDeliveryMode,
     pub payload_ref: String,
     pub payload_digest: String,
+    /// Originator participant UUID; validated against registered participants.
+    #[serde(default)]
+    pub originator: Option<ParticipantId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
