@@ -372,6 +372,20 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
             ));
         }
     }
+    // Reply correlation (#110): a reply must reference an existing delivery
+    // on the same marker so the originator can auto-match results.
+    if let Some(reply_to) = w.reply_to {
+        let target = store
+            .get_delivery(reply_to)
+            .map_err(store_err)?
+            .ok_or_else(|| err(ErrorCode::InvalidArgument, "reply_to not found"))?;
+        if target.marker_id != w.marker_id {
+            return Err(err(
+                ErrorCode::InvalidArgument,
+                "reply_to delivery is on a different marker",
+            ));
+        }
+    }
     let address = match w.address {
         WireDeliveryAddress::Marker => DeliveryAddress::Marker,
         WireDeliveryAddress::Participant { participant_id } => {
@@ -398,6 +412,7 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
         state: DeliveryState::Pending,
         attempt: 0,
         originator: w.originator,
+        reply_to: w.reply_to,
         result_ref: None,
         result_digest: None,
     };
@@ -864,6 +879,70 @@ mod tests {
         let (store, mid) = store_with_marker();
         let res = submit_with_originator(&store, mid, Some(ParticipantId::new()));
         let err = res.unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    fn submit_reply(
+        store: &SqliteStore,
+        marker_id: MarkerId,
+        reply_to: Option<DeliveryId>,
+    ) -> Result<Value, JsonRpcError> {
+        let mut delivery = serde_json::json!({
+            "delivery_id": DeliveryId::new(),
+            "marker_id": marker_id,
+            "execution_id": ExecutionId::new(),
+            "expected_generation": 0,
+            "address": {"kind": "participant", "participant_id": ParticipantId::new()},
+            "mode": "native_reply",
+            "payload_ref": "test/reply",
+            "payload_digest": format!("sha256:{}", "0".repeat(64))
+        });
+        if let Some(rt) = reply_to {
+            delivery["reply_to"] = serde_json::json!(rt);
+        }
+        call(
+            store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": delivery}),
+        )
+    }
+
+    #[test]
+    fn submit_records_reply_to() {
+        let (store, mid) = store_with_marker();
+        let original = submit(&store, mid, &ParticipantId::new().to_string());
+        let res = submit_reply(&store, mid, Some(original)).unwrap();
+        let reply_id: DeliveryId = serde_json::from_value(res["delivery_id"].clone()).unwrap();
+        let got = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": reply_id}),
+        )
+        .unwrap();
+        assert_eq!(
+            got["delivery"]["reply_to"].as_str().unwrap(),
+            original.to_string()
+        );
+    }
+
+    #[test]
+    fn submit_rejects_unknown_reply_to() {
+        let (store, mid) = store_with_marker();
+        let err = submit_reply(&store, mid, Some(DeliveryId::new())).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    #[test]
+    fn submit_rejects_reply_to_on_other_marker() {
+        let (store, mid) = store_with_marker();
+        let other = submit(&store, mid, &ParticipantId::new().to_string());
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+        );
+        let res = dispatch(&store, &req).unwrap();
+        let mid2: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let err = submit_reply(&store, mid2, Some(other)).unwrap_err();
         assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
     }
 
