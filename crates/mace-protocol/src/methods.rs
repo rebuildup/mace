@@ -6,6 +6,7 @@
 
 use mace_core::delivery::Delivery;
 use mace_core::ids::*;
+use mace_core::marker::MarkerEvent;
 use mace_core::types::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -18,6 +19,10 @@ pub mod method {
     pub const DELIVERY_SUBMIT: &str = "delivery.submit";
     pub const DELIVERY_INSPECT: &str = "delivery.inspect";
     pub const DELIVERY_LIST: &str = "delivery.list";
+    pub const DELIVERY_GET: &str = "delivery.get";
+    pub const DELIVERY_AWAIT: &str = "delivery.await";
+    pub const DELIVERY_TRANSITION: &str = "delivery.transition";
+    pub const DELIVERY_COMPLETE: &str = "delivery.complete";
     pub const EVENTS_AVAILABLE: &str = "events.available";
     pub const EVENTS_READ: &str = "events.read";
     pub const EVENTS_ACK: &str = "events.ack";
@@ -32,6 +37,10 @@ pub mod method {
     pub const ADMIN_TARGET_REGISTER: &str = "admin.target.register";
     pub const ADMIN_PARTICIPANT_GET: &str = "admin.participant.get";
     pub const ADMIN_TARGET_GET: &str = "admin.target.get";
+    pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
+    pub const ADMIN_SESSION_GET: &str = "admin.session.get";
+    pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
+    pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
 }
 
 // ---------- host.* ----------
@@ -102,6 +111,12 @@ pub struct WireDelivery {
     pub mode: WireDeliveryMode,
     pub payload_ref: String,
     pub payload_digest: String,
+    /// Originator participant UUID; validated against registered participants.
+    #[serde(default)]
+    pub originator: Option<ParticipantId>,
+    /// Delivery this one replies to (native_reply correlation).
+    #[serde(default)]
+    pub reply_to: Option<DeliveryId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -159,6 +174,82 @@ pub struct DeliveryListParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryListResult {
     pub deliveries: Vec<Delivery>,
+}
+
+/// `delivery.get` — full durable record including result fields.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryGetParams {
+    pub delivery_id: DeliveryId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryGetResult {
+    pub delivery: Delivery,
+}
+
+/// `delivery.await` — server-side long-poll for a matching delivery.
+/// Returns the first matching delivery (insertion order) or `timed_out`.
+/// Stateless: safe to reconnect and re-await; already-matching deliveries
+/// are returned immediately so callers can resume after restart.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryAwaitParams {
+    /// Wait for one specific delivery (e.g. originator-side result wait:
+    /// `--delivery <id> --states consumed`).
+    #[serde(default)]
+    pub delivery_id: Option<DeliveryId>,
+    #[serde(default)]
+    pub marker_id: Option<MarkerId>,
+    #[serde(default)]
+    pub participant_id: Option<ParticipantId>,
+    /// States considered actionable; defaults to all non-terminal states.
+    #[serde(default)]
+    pub states: Option<Vec<DeliveryState>>,
+    /// Max wait in milliseconds; clamped to [1, 300_000]. Default 30_000.
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryAwaitResult {
+    pub delivery: Option<Delivery>,
+    pub timed_out: bool,
+}
+
+/// `delivery.transition` — host/binding reports a delivery state-machine
+/// event; the authority validates via `apply_delivery` and persists.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryTransitionParams {
+    pub delivery_id: DeliveryId,
+    pub event: mace_core::delivery::DeliveryEvent,
+    /// Free-form actor label recorded in the transition log.
+    #[serde(default)]
+    pub actor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryTransitionResult {
+    pub delivery_id: DeliveryId,
+    pub state: DeliveryState,
+}
+
+/// `delivery.complete` — responder finalizes a delivered delivery with an
+/// optional result reference. Equivalent to the `CompletionObserved`
+/// transition plus result attribution on the durable record.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryCompleteParams {
+    pub delivery_id: DeliveryId,
+    #[serde(default)]
+    pub result_ref: Option<String>,
+    #[serde(default)]
+    pub result_digest: Option<String>,
+    #[serde(default)]
+    pub actor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryCompleteResult {
+    pub delivery_id: DeliveryId,
+    pub state: DeliveryState,
 }
 
 // ---------- events.* / streams.* ----------
@@ -344,6 +435,74 @@ pub struct AdminTargetGetParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminTargetGetResult {
     pub target: Option<Target>,
+}
+
+/// `admin.session.bind` — reserve a native session binding for an execution
+/// (resume linkage substrate, #110). One active binding per
+/// (namespace, session_ref); conflict returns an error.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionBindParams {
+    pub session_namespace: String,
+    pub session_ref: String,
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionBindResult {
+    pub binding_id: SessionBindingId,
+}
+
+/// `admin.session.get` — resolve the active native session for an execution,
+/// used by the originator to resume the worker's harness session.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionGetParams {
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionBindingInfo {
+    pub binding_id: SessionBindingId,
+    pub session_namespace: String,
+    pub session_ref: String,
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionGetResult {
+    pub binding: Option<SessionBindingInfo>,
+}
+
+/// `admin.marker.event` — drive one MarkerEvent through the real domain
+/// transition (provisional admin surface for Stage-1 feasibility, #98).
+/// Illegal transitions are rejected by `Marker::apply`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerEventParams {
+    pub marker_id: MarkerId,
+    pub event: MarkerEvent,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerEventResult {
+    pub marker_id: MarkerId,
+    pub status: MarkerStatus,
+}
+
+/// `admin.marker.commit` — atomic ownership-transfer commit (TD 15 step 3).
+/// Valid only while Transferring with the matching active_transfer_id;
+/// bumps generation and installs the new bearer. Sequence:
+/// `transfer_selected` event → `admin.marker.commit` → `activation_confirmed` event.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerCommitParams {
+    pub marker_id: MarkerId,
+    pub transfer_id: TransferId,
+    pub new_bearer: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerCommitResult {
+    pub marker_id: MarkerId,
+    pub status: MarkerStatus,
+    pub generation: u64,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.

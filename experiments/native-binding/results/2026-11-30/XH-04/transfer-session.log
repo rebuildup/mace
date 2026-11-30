@@ -1,0 +1,28 @@
+# XH-04 term-boundary ownership transfer session (operator-driven CLI, 2026-11-30)
+# Marker a75f5c48-439f-4ee7-b6bd-3b7b7cfe6fa9 was Active/gen1 bearer=EXEA
+# (11111111-0000-4000-8000-0000000000e1) after the claude-code agent's
+# ownership_acquired event. Transfer target EXEB=22222222-0000-4000-8000-0000000000e2.
+
+$ mace marker event $MID --event '{"event":"reevaluation_required"}'
+marker a75f5c48-439f-4ee7-b6bd-3b7b7cfe6fa9: evaluating
+
+$ mace marker event $MID --event '{"event":"transfer_selected","transfer_id":"55555555-0000-4000-8000-0000000000f5","candidate":"22222222-0000-4000-8000-0000000000e2"}'
+marker a75f5c48-439f-4ee7-b6bd-3b7b7cfe6fa9: transferring
+
+$ mace marker commit $MID --transfer 55555555-0000-4000-8000-0000000000f5 --bearer 22222222-0000-4000-8000-0000000000e2
+marker a75f5c48-439f-4ee7-b6bd-3b7b7cfe6fa9: transferring (generation 2)
+
+$ mace marker event $MID --event '{"event":"activation_confirmed"}'
+marker a75f5c48-439f-4ee7-b6bd-3b7b7cfe6fa9: active
+
+$ mace marker inspect $MID --json
+{'status': 'active', 'current_generation': 2,
+ 'bearer_execution_id': '22222222-0000-4000-8000-0000000000e2',
+ 'current_term_id': '7fc92234-ff27-4f46-a846-bc1390671317', 'term_seq': 2}
+
+# INV-03 fencing check: stale-generation submit must be rejected.
+$ mace delivery submit stale.json   # expected_generation=1, originator=PA
+error: remote -32004: expected generation 1 but marker is at 2   (exit=1)
+
+$ mace delivery send --marker $MID --participant $PA --payload-ref task:xh04-post-transfer-check --from $PB
+delivery d5a949cf-0e54-419d-8815-930755de60a7: host_accepted

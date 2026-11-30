@@ -12,6 +12,7 @@ use mace_core::traits::{AuthorityStore, StoreError, TransitionRecord};
 use mace_core::types::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
+use std::str::FromStr;
 use std::sync::Mutex;
 
 const SCHEMA_VERSION: i64 = 1;
@@ -613,6 +614,35 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Active (unreleased) session binding for an execution, if any.
+    /// Returns (binding_id, session_namespace, session_ref).
+    pub fn active_session(
+        &self,
+        execution_id: ExecutionId,
+    ) -> Result<Option<(SessionBindingId, String, String)>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare(
+                "SELECT binding_id, session_namespace, session_ref FROM session_bindings
+                 WHERE execution_id = ?1 AND released_at IS NULL",
+            )
+            .map_err(db_err)?;
+        let mut rows = stmt
+            .query(params![execution_id.to_string()])
+            .map_err(db_err)?;
+        match rows.next().map_err(db_err)? {
+            Some(r) => {
+                let binding_id: String = r.get(0).map_err(db_err)?;
+                let namespace: String = r.get(1).map_err(db_err)?;
+                let session_ref: String = r.get(2).map_err(db_err)?;
+                let binding_id = SessionBindingId::from_str(&binding_id)
+                    .map_err(|e| StoreError::Corrupt(e.to_string()))?;
+                Ok(Some((binding_id, namespace, session_ref)))
+            }
+            None => Ok(None),
+        }
+    }
+
     // ---------- evidence ----------
 
     pub fn record_evidence(&self, e: &VerificationResult) -> Result<bool, StoreError> {
@@ -772,6 +802,15 @@ impl SqliteStore {
     }
 
     // ---------- transitions (audit) ----------
+
+    /// Records a transition-log entry outside the `AuthorityStore` trait
+    /// (used by dispatch paths holding `&SqliteStore`).
+    pub fn record_transition(&self, entry: &TransitionRecord) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        SqliteStore::record_transition_tx(&tx, entry)?;
+        tx.commit().map_err(db_err)
+    }
 
     pub fn record_transition_tx(
         conn: &Connection,

@@ -5,6 +5,7 @@
 //! Hooks must never block the harness: every failure path exits 0 with empty
 //! or minimal output.
 
+use mace_core::ids::ParticipantId;
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
@@ -54,6 +55,116 @@ fn marker_summary() -> Option<String> {
     ))
 }
 
+/// Participant this harness session serves, when the operator/binding has
+/// declared it (`MACE_PARTICIPANT_ID`). Without it the hook can only report
+/// aggregate counts and cannot attribute or acknowledge deliveries.
+fn self_participant() -> Option<ParticipantId> {
+    std::env::var("MACE_PARTICIPANT_ID")
+        .ok()
+        .and_then(|s| s.parse().ok())
+}
+
+fn is_actionable(state: Option<&str>) -> bool {
+    !matches!(state, Some("consumed") | Some("failed"))
+}
+
+/// Reports `native_accepted` for deliveries this binding just surfaced into
+/// the harness context (ADR-0009: the binding, not the agent, drives the
+/// native-side transition). Only `host_accepted` records can take this event;
+/// anything else is left for the operator/await path.
+fn ack_deliveries(deliveries: &[Value]) {
+    for d in deliveries {
+        if d["state"].as_str() != Some("host_accepted") {
+            continue;
+        }
+        let Some(id) = d["delivery_id"].as_str() else {
+            continue;
+        };
+        let _ = try_rpc(
+            methods::method::DELIVERY_TRANSITION,
+            json!({
+                "delivery_id": id,
+                "event": {"event": "native_accepted"},
+                "actor": "mace-hook",
+            }),
+        );
+    }
+}
+
+/// Pending/actionable delivery summary for context injection (ADR-0009:
+/// hooks surface inbound work so agents do not need to poll spontaneously).
+/// When `MACE_PARTICIPANT_ID` is set, deliveries addressed to that
+/// participant are listed individually and host-accepted ones are
+/// acknowledged automatically.
+fn delivery_summary() -> Option<String> {
+    if let Some(pid) = self_participant() {
+        let list = try_rpc(
+            methods::method::DELIVERY_LIST,
+            json!({"participant_id": pid.to_string()}),
+        )?;
+        let deliveries = list["deliveries"].as_array()?;
+        let actionable: Vec<Value> = deliveries
+            .iter()
+            .filter(|d| is_actionable(d["state"].as_str()))
+            .cloned()
+            .collect();
+        if actionable.is_empty() {
+            return None;
+        }
+        ack_deliveries(&actionable);
+        let shown: Vec<String> = actionable
+            .iter()
+            .take(10)
+            .map(|d| {
+                format!(
+                    "{}({},{})",
+                    d["delivery_id"].as_str().unwrap_or("?"),
+                    d["mode"].as_str().unwrap_or("?"),
+                    d["payload_ref"].as_str().unwrap_or("?")
+                )
+            })
+            .collect();
+        let more = if actionable.len() > shown.len() {
+            format!(" +{} more", actionable.len() - shown.len())
+        } else {
+            String::new()
+        };
+        return Some(format!(
+            "Mace deliveries for {pid}: {} actionable — {}{}. Reply via `mace delivery complete <id> --result-ref <ref>`; wait via `mace delivery await --participant {pid}`.",
+            actionable.len(),
+            shown.join(", "),
+            more
+        ));
+    }
+    let list = try_rpc(methods::method::DELIVERY_LIST, json!({}))?;
+    let deliveries = list["deliveries"].as_array()?;
+    let actionable = deliveries
+        .iter()
+        .filter(|d| is_actionable(d["state"].as_str()))
+        .count();
+    if actionable == 0 {
+        return None;
+    }
+    Some(format!(
+        "Mace deliveries: {actionable} actionable (non-terminal). Set MACE_PARTICIPANT_ID for per-participant notify; use `mace delivery list` / `mace delivery await` to receive."
+    ))
+}
+
+fn context() -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(s) = marker_summary() {
+        parts.push(s);
+    }
+    if let Some(s) = delivery_summary() {
+        parts.push(s);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" "))
+    }
+}
+
 fn emit_context(event: &str, context: &str) {
     // Claude Code hookSpecificOutput shape; Codex accepts the same JSON
     // context fields for UserPromptSubmit-class events (verified at install
@@ -70,7 +181,7 @@ fn emit_context(event: &str, context: &str) {
 /// `mace hook session-start`
 pub fn session_start() {
     let _input = read_stdin();
-    match marker_summary() {
+    match context() {
         Some(s) => emit_context("SessionStart", &s),
         None => println!("{{}}"),
     }
@@ -99,7 +210,7 @@ pub fn prompt_submit() {
         println!("{{}}");
         return;
     }
-    match marker_summary() {
+    match context() {
         Some(s) => emit_context("UserPromptSubmit", &s),
         None => println!("{{}}"),
     }
@@ -109,7 +220,7 @@ pub fn prompt_submit() {
 /// (harness ignores stdout here); never blocks.
 pub fn stop() {
     let _input = read_stdin();
-    if let Some(s) = marker_summary() {
+    if let Some(s) = context() {
         eprintln!("[mace] {s}");
     }
     println!("{{}}");

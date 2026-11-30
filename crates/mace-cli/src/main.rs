@@ -5,10 +5,12 @@
 //! 2 usage (clap), 3 authority unreachable/stale endpoint.
 
 use clap::{Parser, Subcommand};
+use mace_core::ids::{DeliveryId, ExecutionId, MarkerId, TransferId};
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -71,6 +73,11 @@ enum Command {
         #[command(subcommand)]
         cmd: EvidenceCmd,
     },
+    /// Native session bindings (resume linkage).
+    Session {
+        #[command(subcommand)]
+        cmd: SessionCmd,
+    },
     /// Environment diagnostics.
     Doctor,
     /// Harness lifecycle hook handlers (invoked by plugin hooks).
@@ -132,6 +139,24 @@ enum MarkerCmd {
         #[arg(long, default_value = "closed via mace cli")]
         reason: String,
     },
+    /// Apply one MarkerEvent through the domain transition (Stage-1 feasibility, #98).
+    /// Event JSON uses the domain tag, e.g. {"event":"ordinary_boundary","renew_allowed":true}
+    Event {
+        marker_id: String,
+        /// MarkerEvent JSON.
+        #[arg(long)]
+        event: String,
+    },
+    /// Commit an ownership transfer while Transferring (TD 15 step 3).
+    Commit {
+        marker_id: String,
+        /// Transfer UUID from the transfer_selected event.
+        #[arg(long)]
+        transfer: String,
+        /// New bearer execution UUID.
+        #[arg(long)]
+        bearer: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -154,6 +179,40 @@ enum TargetCmd {
 enum DeliveryCmd {
     /// Submit a delivery from a JSON file (WireDelivery shape).
     Submit { file: PathBuf },
+    /// Send a delivery without hand-writing WireDelivery JSON: ids and the
+    /// expected marker generation are resolved automatically (#103).
+    Send {
+        /// Marker UUID the delivery is attributed to.
+        #[arg(long)]
+        marker: String,
+        /// Addressed participant UUID.
+        #[arg(long)]
+        participant: Option<String>,
+        /// Address the marker mailbox instead of a participant.
+        #[arg(long)]
+        mailbox: bool,
+        /// Delivery mode: normal|activation|native_reply.
+        #[arg(long, default_value = "normal")]
+        mode: String,
+        /// Payload reference.
+        #[arg(long)]
+        payload_ref: String,
+        /// Execution UUID (default: generated).
+        #[arg(long)]
+        execution: Option<String>,
+        /// Expected marker generation (default: current generation).
+        #[arg(long)]
+        generation: Option<u64>,
+        /// Payload digest override (default: sha256 of payload_ref).
+        #[arg(long)]
+        payload_digest: Option<String>,
+        /// Originator participant UUID (recorded for ownership attribution).
+        #[arg(long)]
+        from: Option<String>,
+        /// Delivery UUID this reply answers (native_reply correlation).
+        #[arg(long)]
+        reply_to: Option<String>,
+    },
     /// Inspect a delivery.
     Inspect { delivery_id: String },
     /// List deliveries (receiver-side mailbox discovery).
@@ -170,6 +229,52 @@ enum DeliveryCmd {
         /// Max results.
         #[arg(long)]
         limit: Option<u32>,
+    },
+    /// Show the full durable delivery record.
+    Get { delivery_id: String },
+    /// Wait (server-side long-poll) for a matching delivery.
+    Await {
+        /// Wait for one specific delivery id (e.g. --delivery <id> --states consumed).
+        #[arg(long)]
+        delivery: Option<String>,
+        /// Filter by participant address.
+        #[arg(long)]
+        participant: Option<String>,
+        /// Filter by marker id.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Comma-separated states to wait for.
+        #[arg(long)]
+        states: Option<String>,
+        /// Max wait in milliseconds.
+        #[arg(long, default_value_t = 30000)]
+        timeout_ms: u64,
+    },
+    /// Report a delivery state-machine event (host/binding driver).
+    Transition {
+        delivery_id: String,
+        /// Event: dispatch_persisted|host_durable_receipt|native_accepted|
+        /// native_rejected|outcome_uncertain|connection_lost|reconciled|retry_permitted|completion_observed
+        #[arg(long)]
+        event: String,
+        /// Optional actor label for the transition log.
+        #[arg(long)]
+        actor: Option<String>,
+        /// For reconciled events: target state.
+        #[arg(long)]
+        to: Option<String>,
+    },
+    /// Complete a delivered delivery with an optional result reference.
+    Complete {
+        delivery_id: String,
+        /// Result reference (CAS ref or inline locator).
+        #[arg(long)]
+        result_ref: Option<String>,
+        /// Result payload digest.
+        #[arg(long)]
+        result_digest: Option<String>,
+        #[arg(long)]
+        actor: Option<String>,
     },
 }
 
@@ -202,6 +307,28 @@ enum EvidenceCmd {
     Record { file: PathBuf },
 }
 
+#[derive(Subcommand)]
+enum SessionCmd {
+    /// Reserve a native session binding for an execution (resume linkage).
+    Bind {
+        /// Session namespace (e.g. acp, claude-code, opencode, cli).
+        #[arg(long)]
+        namespace: String,
+        /// Native session reference (harness-specific resume id).
+        #[arg(long)]
+        session_ref: String,
+        /// Execution UUID the session belongs to.
+        #[arg(long)]
+        execution: String,
+    },
+    /// Resolve the active native session for an execution.
+    Get {
+        /// Execution UUID.
+        #[arg(long)]
+        execution: String,
+    },
+}
+
 fn endpoint(cli: &Cli) -> PathBuf {
     cli.endpoint
         .clone()
@@ -218,8 +345,19 @@ fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> 
 }
 
 fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
-    let req = JsonRpcRequest::new(method, params);
-    net::rpc(ep, &req).map_err(|e| {
+    let req = JsonRpcRequest::new(method, params.clone());
+    // Long-poll methods need a client read timeout beyond the server wait.
+    let read_timeout = if method == methods::method::DELIVERY_AWAIT {
+        let wait_ms = params
+            .get("timeout_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(30_000)
+            .min(300_000);
+        std::time::Duration::from_millis(wait_ms + 15_000)
+    } else {
+        std::time::Duration::from_secs(30)
+    };
+    net::rpc_timeout(ep, &req, read_timeout).map_err(|e| {
         eprintln!("error: {e}");
         match e {
             net::RpcError::Connect(_) => ExitCode::from(3),
@@ -367,8 +505,139 @@ fn main() -> ExitCode {
                     Ok(r) => emit(json_out, &r, |v| {
                         format!(
                             "delivery {}: {}{}",
-                            v["delivery_id"],
-                            v["state"],
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"].as_str().unwrap_or("?"),
+                            if v["replayed"].as_bool() == Some(true) {
+                                " (replayed)"
+                            } else {
+                                ""
+                            }
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Send {
+                marker,
+                participant,
+                mailbox,
+                mode,
+                payload_ref,
+                execution,
+                generation,
+                payload_digest,
+                from,
+                reply_to,
+            } => {
+                let marker_id: MarkerId = match marker.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid --marker UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                let address = match (participant, mailbox) {
+                    (Some(p), false) => match p.parse::<mace_core::ids::ParticipantId>() {
+                        Ok(pid) => json!({"kind": "participant", "participant_id": pid}),
+                        Err(e) => {
+                            eprintln!("error: invalid --participant UUID: {e}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    (None, true) => json!({"kind": "marker"}),
+                    (Some(_), true) => {
+                        eprintln!("error: --participant and --mailbox are mutually exclusive");
+                        return ExitCode::from(2);
+                    }
+                    (None, false) => {
+                        eprintln!("error: one of --participant <uuid> or --mailbox is required");
+                        return ExitCode::from(2);
+                    }
+                };
+                let mode = match mode.as_str() {
+                    "normal" => "normal",
+                    "activation" => "activation",
+                    "native_reply" => "native_reply",
+                    other => {
+                        eprintln!(
+                            "error: unknown --mode '{other}' (normal|activation|native_reply)"
+                        );
+                        return ExitCode::from(2);
+                    }
+                };
+                let expected_generation = match generation {
+                    Some(g) => g,
+                    None => match rpc(
+                        &ep,
+                        methods::method::ADMIN_MARKER_GET,
+                        json!({"marker_id": marker_id}),
+                    ) {
+                        Ok(r) => r["marker"]["current_generation"].as_u64().unwrap_or(0),
+                        Err(c) => return c,
+                    },
+                };
+                let execution_id = match execution {
+                    Some(e) => match e.parse::<ExecutionId>() {
+                        Ok(id) => id,
+                        Err(err) => {
+                            eprintln!("error: invalid --execution UUID: {err}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    None => ExecutionId::new(),
+                };
+                let digest = payload_digest.unwrap_or_else(|| {
+                    let h = Sha256::digest(payload_ref.as_bytes());
+                    format!(
+                        "sha256:{}",
+                        h.iter().map(|b| format!("{b:02x}")).collect::<String>()
+                    )
+                });
+                // Default originator attribution to the harness participant
+                // identity injected by `mace hook` (MACE_PARTICIPANT_ID).
+                let from = from.or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok());
+                let originator = match from {
+                    Some(f) => match f.parse::<mace_core::ids::ParticipantId>() {
+                        Ok(pid) => Some(json!(pid)),
+                        Err(e) => {
+                            eprintln!("error: invalid --from/MACE_PARTICIPANT_ID UUID: {e}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    None => None,
+                };
+                let mut delivery = json!({
+                    "delivery_id": DeliveryId::new(),
+                    "marker_id": marker_id,
+                    "execution_id": execution_id,
+                    "expected_generation": expected_generation,
+                    "address": address,
+                    "mode": mode,
+                    "payload_ref": payload_ref,
+                    "payload_digest": digest,
+                });
+                if let Some(o) = originator {
+                    delivery["originator"] = o;
+                }
+                if let Some(rt) = reply_to {
+                    match rt.parse::<DeliveryId>() {
+                        Ok(id) => delivery["reply_to"] = json!(id),
+                        Err(e) => {
+                            eprintln!("error: invalid --reply-to UUID: {e}");
+                            return ExitCode::from(2);
+                        }
+                    }
+                }
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_SUBMIT,
+                    json!({"delivery": delivery}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "delivery {}: {}{}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"].as_str().unwrap_or("?"),
                             if v["replayed"].as_bool() == Some(true) {
                                 " (replayed)"
                             } else {
@@ -386,7 +655,11 @@ fn main() -> ExitCode {
                     json!({"delivery_id": delivery_id}),
                 ) {
                     Ok(r) => emit(json_out, &r, |v| {
-                        format!("delivery {}: {}", v["delivery_id"], v["state"])
+                        format!(
+                            "delivery {}: {}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"]
+                        )
                     }),
                     Err(c) => c,
                 }
@@ -414,6 +687,126 @@ fn main() -> ExitCode {
                     Ok(r) => emit(json_out, &r, |v| {
                         let n = v["deliveries"].as_array().map_or(0, Vec::len);
                         format!("{n} delivery(ies)")
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Get { delivery_id } => match rpc(
+                &ep,
+                methods::method::DELIVERY_GET,
+                json!({"delivery_id": delivery_id}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "delivery {}: {}",
+                        v["delivery"]["delivery_id"], v["delivery"]["state"]
+                    )
+                }),
+                Err(c) => c,
+            },
+            DeliveryCmd::Await {
+                delivery,
+                participant,
+                marker,
+                states,
+                timeout_ms,
+            } => {
+                let mut params = serde_json::Map::new();
+                params.insert("timeout_ms".into(), json!(timeout_ms));
+                if let Some(d) = delivery {
+                    params.insert("delivery_id".into(), json!(d));
+                }
+                if let Some(p) = participant {
+                    params.insert("participant_id".into(), json!(p));
+                }
+                if let Some(m) = marker {
+                    params.insert("marker_id".into(), json!(m));
+                }
+                if let Some(s) = states {
+                    params.insert(
+                        "states".into(),
+                        json!(s.split(',').map(str::trim).collect::<Vec<_>>()),
+                    );
+                }
+                match rpc(&ep, methods::method::DELIVERY_AWAIT, Value::Object(params)) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        if v["timed_out"].as_bool() == Some(true) {
+                            "await timed out".to_string()
+                        } else {
+                            format!("delivery {}", v["delivery"]["delivery_id"])
+                        }
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Transition {
+                delivery_id,
+                event,
+                actor,
+                to,
+            } => {
+                let mut ev = serde_json::Map::new();
+                ev.insert("event".into(), json!(event));
+                if event == "reconciled" {
+                    match to {
+                        Some(t) => {
+                            ev.insert("state".into(), json!(t));
+                        }
+                        None => {
+                            eprintln!("--to <state> is required for reconciled events");
+                            return ExitCode::from(2);
+                        }
+                    }
+                }
+                let mut params = serde_json::Map::new();
+                params.insert("delivery_id".into(), json!(delivery_id));
+                params.insert("event".into(), Value::Object(ev));
+                if let Some(a) = actor {
+                    params.insert("actor".into(), json!(a));
+                }
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_TRANSITION,
+                    Value::Object(params),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "delivery {}: {}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"]
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Complete {
+                delivery_id,
+                result_ref,
+                result_digest,
+                actor,
+            } => {
+                let mut params = serde_json::Map::new();
+                params.insert("delivery_id".into(), json!(delivery_id));
+                if let Some(r) = result_ref {
+                    params.insert("result_ref".into(), json!(r));
+                }
+                if let Some(d) = result_digest {
+                    params.insert("result_digest".into(), json!(d));
+                }
+                if let Some(a) = actor {
+                    params.insert("actor".into(), json!(a));
+                }
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_COMPLETE,
+                    Value::Object(params),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "delivery {}: {}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"]
+                        )
                     }),
                     Err(c) => c,
                 }
@@ -496,6 +889,65 @@ fn main() -> ExitCode {
                 Err(c) => c,
             }
         }
+        Command::Session { cmd } => match cmd {
+            SessionCmd::Bind {
+                namespace,
+                session_ref,
+                execution,
+            } => {
+                let execution_id: ExecutionId = match execution.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid --execution UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_SESSION_BIND,
+                    json!({
+                        "session_namespace": namespace,
+                        "session_ref": session_ref,
+                        "execution_id": execution_id,
+                    }),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "session binding {}",
+                            v["binding_id"].as_str().unwrap_or("?")
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+            SessionCmd::Get { execution } => {
+                let execution_id: ExecutionId = match execution.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid --execution UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_SESSION_GET,
+                    json!({"execution_id": execution_id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        match v["binding"]["session_ref"].as_str() {
+                            Some(sref) => format!(
+                                "{} / {} -> {}",
+                                v["binding"]["session_namespace"].as_str().unwrap_or("?"),
+                                sref,
+                                v["binding"]["binding_id"].as_str().unwrap_or("?")
+                            ),
+                            None => "no active session binding".to_string(),
+                        }
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
         Command::Doctor => doctor(&ep, json_out),
         Command::Hook { cmd } => {
             match cmd {
@@ -588,6 +1040,68 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                         "marker {}: {}",
                         v["marker_id"].as_str().unwrap_or("?"),
                         v["status"].as_str().unwrap_or("?")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Event { marker_id, event } => {
+            let event_v: Value = match serde_json::from_str(&event) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("error: invalid --event JSON: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_EVENT,
+                json!({"marker_id": marker_id, "event": event_v}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["status"].as_str().unwrap_or("?")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Commit {
+            marker_id,
+            transfer,
+            bearer,
+        } => {
+            let transfer_id: TransferId = match transfer.parse() {
+                Ok(id) => id,
+                Err(e) => {
+                    eprintln!("error: invalid --transfer UUID: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            let bearer_id: ExecutionId = match bearer.parse() {
+                Ok(id) => id,
+                Err(e) => {
+                    eprintln!("error: invalid --bearer UUID: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_COMMIT,
+                json!({
+                    "marker_id": marker_id,
+                    "transfer_id": transfer_id,
+                    "new_bearer": bearer_id,
+                }),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} (generation {})",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["status"].as_str().unwrap_or("?"),
+                        v["generation"].as_u64().unwrap_or(0)
                     )
                 }),
                 Err(c) => c,
