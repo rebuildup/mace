@@ -6,6 +6,7 @@
 
 use mace_core::delivery::Delivery;
 use mace_core::ids::*;
+use mace_core::marker::MarkerEvent;
 use mace_core::types::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -38,6 +39,7 @@ pub mod method {
     pub const ADMIN_TARGET_GET: &str = "admin.target.get";
     pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
     pub const ADMIN_SESSION_GET: &str = "admin.session.get";
+    pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
 }
 
 // ---------- host.* ----------
@@ -464,6 +466,21 @@ pub struct SessionBindingInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminSessionGetResult {
     pub binding: Option<SessionBindingInfo>,
+}
+
+/// `admin.marker.event` — drive one MarkerEvent through the real domain
+/// transition (provisional admin surface for Stage-1 feasibility, #98).
+/// Illegal transitions are rejected by `Marker::apply`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerEventParams {
+    pub marker_id: MarkerId,
+    pub event: MarkerEvent,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerEventResult {
+    pub marker_id: MarkerId,
+    pub status: MarkerStatus,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.
