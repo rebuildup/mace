@@ -14,19 +14,28 @@
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStdin, Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 static NEXT_ID: AtomicU64 = AtomicU64::new(1);
 
+/// Messages read from app-server stdout by a dedicated thread so the main
+/// loop can enforce deadlines independently of inbound traffic.
+enum Inbound {
+    Msg(Value),
+    Eof,
+    ReadError(String),
+}
+
 struct AppServer {
     #[allow(dead_code)]
     child: Child,
     stdin: Arc<Mutex<ChildStdin>>,
-    stdout: Mutex<BufReader<ChildStdout>>,
-    transcript: Mutex<std::fs::File>,
+    transcript: Arc<Mutex<std::fs::File>>,
+    rx: Mutex<Receiver<Inbound>>,
 }
 
 impl AppServer {
@@ -43,12 +52,67 @@ impl AppServer {
             .create(true)
             .append(true)
             .open(log_path)?;
+        let transcript = Arc::new(Mutex::new(file));
+        let (tx, rx) = mpsc::channel::<Inbound>();
+        {
+            let transcript = Arc::clone(&transcript);
+            std::thread::spawn(move || {
+                let mut reader = BufReader::new(stdout);
+                let mut line = String::new();
+                loop {
+                    line.clear();
+                    match reader.read_line(&mut line) {
+                        Ok(0) => {
+                            let _ = tx.send(Inbound::Eof);
+                            return;
+                        }
+                        Ok(_) => {}
+                        Err(e) => {
+                            let _ = tx.send(Inbound::ReadError(format!("read error: {e}")));
+                            return;
+                        }
+                    }
+                    let trimmed = line.trim();
+                    if trimmed.is_empty() {
+                        continue;
+                    }
+                    {
+                        let mut t = transcript.lock().unwrap();
+                        let _ = t.write_all(line.as_bytes());
+                        let _ = t.flush();
+                    }
+                    match serde_json::from_str(trimmed) {
+                        Ok(v) => {
+                            if tx.send(Inbound::Msg(v)).is_err() {
+                                return;
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("non-JSON line from app-server: {trimmed} ({e})");
+                        }
+                    }
+                }
+            });
+        }
         Ok(Self {
             child,
             stdin: Arc::new(Mutex::new(stdin)),
-            stdout: Mutex::new(BufReader::new(stdout)),
-            transcript: Mutex::new(file),
+            transcript,
+            rx: Mutex::new(rx),
         })
+    }
+
+    /// Wait up to `timeout` for the next inbound message. Deadlines are
+    /// enforced here regardless of whether the server is sending traffic.
+    fn recv(&self, timeout: Duration) -> Result<Option<Value>, String> {
+        let rx = self.rx.lock().unwrap();
+        match rx.recv_timeout(timeout) {
+            Ok(Inbound::Msg(v)) => Ok(Some(v)),
+            Ok(Inbound::Eof) => Ok(None),
+            Ok(Inbound::ReadError(e)) => Err(e),
+            Err(mpsc::RecvTimeoutError::Timeout) => Ok(Some(Value::Null)),
+            Err(mpsc::RecvTimeoutError::Disconnected) => Ok(None),
+        }
     }
 
     fn record_outgoing(&self, msg: &Value) -> std::io::Result<()> {
@@ -70,36 +134,6 @@ impl AppServer {
         Ok(id)
     }
 
-    fn read_message(&self) -> Result<Option<Value>, String> {
-        let mut line = String::new();
-        let n = {
-            let mut r = self.stdout.lock().unwrap();
-            r.read_line(&mut line)
-                .map_err(|e| format!("read error: {e}"))?
-        };
-        if n == 0 {
-            return Ok(None);
-        }
-        let trimmed = line.trim();
-        if trimmed.is_empty() {
-            return Ok(Some(Value::Null));
-        }
-        match serde_json::from_str(trimmed) {
-            Ok(v) => {
-                let mut t = self.transcript.lock().unwrap();
-                let mut raw = trimmed.to_string();
-                raw.push('\n');
-                let _ = t.write_all(raw.as_bytes());
-                let _ = t.flush();
-                Ok(Some(v))
-            }
-            Err(e) => {
-                eprintln!("non-JSON line from app-server: {trimmed} ({e})");
-                Ok(Some(Value::Null))
-            }
-        }
-    }
-
     fn respond_error(&self, id: &Value, code: i64, message: &str) -> std::io::Result<()> {
         self.record_outgoing(&json!({"id": id, "error": {"code": code, "message": message}}))
     }
@@ -109,10 +143,12 @@ impl AppServer {
 /// Server->client requests are declined conservatively and recorded.
 fn wait_response(server: &AppServer, want_id: u64, deadline: Instant) -> Result<Value, String> {
     loop {
-        if Instant::now() > deadline {
+        let now = Instant::now();
+        if now > deadline {
             return Err(format!("timeout waiting for response id={want_id}"));
         }
-        let msg = match server.read_message()? {
+        let wait = deadline - now;
+        let msg = match server.recv(wait)? {
             Some(v) if !v.is_null() => v,
             Some(_) => continue,
             None => return Err("app-server closed stdout".to_string()),
@@ -277,17 +313,19 @@ fn main() {
         .to_string();
     eprintln!("turn id: {turn_id}");
 
-    // wait for turn/completed notification (or interrupt)
+    // wait for turn/completed notification (or interrupt). recv is bounded by
+    // the nearest deadline so timeouts fire even when the server is silent.
     let interrupt_deadline =
         interrupt_after_ms.map(|ms| Instant::now() + Duration::from_millis(ms));
     let mut interrupted = false;
     loop {
-        if Instant::now() > deadline {
+        let now = Instant::now();
+        if now > deadline {
             eprintln!("timeout waiting for turn/completed");
             break;
         }
         if let Some(d) = interrupt_deadline {
-            if !interrupted && Instant::now() > d {
+            if !interrupted && now > d {
                 eprintln!("sending turn/interrupt for {turn_id}");
                 let _ = server.request(
                     "turn/interrupt",
@@ -296,9 +334,18 @@ fn main() {
                 interrupted = true;
             }
         }
-        let msg = match server.read_message() {
+        let next_deadline = match interrupt_deadline {
+            Some(d) if !interrupted => d.min(deadline),
+            _ => deadline,
+        };
+        let wait = next_deadline.saturating_duration_since(now);
+        let msg = match server.recv(wait) {
             Ok(Some(v)) if !v.is_null() => v,
-            Ok(_) => continue,
+            Ok(Some(_)) => continue,
+            Ok(None) => {
+                eprintln!("app-server closed stdout");
+                break;
+            }
             Err(e) => {
                 eprintln!("read error: {e}");
                 break;
