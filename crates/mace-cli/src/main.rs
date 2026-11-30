@@ -5,10 +5,12 @@
 //! 2 usage (clap), 3 authority unreachable/stale endpoint.
 
 use clap::{Parser, Subcommand};
+use mace_core::ids::{DeliveryId, ExecutionId, MarkerId};
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
@@ -154,6 +156,34 @@ enum TargetCmd {
 enum DeliveryCmd {
     /// Submit a delivery from a JSON file (WireDelivery shape).
     Submit { file: PathBuf },
+    /// Send a delivery without hand-writing WireDelivery JSON: ids and the
+    /// expected marker generation are resolved automatically (#103).
+    Send {
+        /// Marker UUID the delivery is attributed to.
+        #[arg(long)]
+        marker: String,
+        /// Addressed participant UUID.
+        #[arg(long)]
+        participant: Option<String>,
+        /// Address the marker mailbox instead of a participant.
+        #[arg(long)]
+        mailbox: bool,
+        /// Delivery mode: normal|activation|native_reply.
+        #[arg(long, default_value = "normal")]
+        mode: String,
+        /// Payload reference.
+        #[arg(long)]
+        payload_ref: String,
+        /// Execution UUID (default: generated).
+        #[arg(long)]
+        execution: Option<String>,
+        /// Expected marker generation (default: current generation).
+        #[arg(long)]
+        generation: Option<u64>,
+        /// Payload digest override (default: sha256 of payload_ref).
+        #[arg(long)]
+        payload_digest: Option<String>,
+    },
     /// Inspect a delivery.
     Inspect { delivery_id: String },
     /// List deliveries (receiver-side mailbox discovery).
@@ -421,8 +451,112 @@ fn main() -> ExitCode {
                     Ok(r) => emit(json_out, &r, |v| {
                         format!(
                             "delivery {}: {}{}",
-                            v["delivery_id"],
-                            v["state"],
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"].as_str().unwrap_or("?"),
+                            if v["replayed"].as_bool() == Some(true) {
+                                " (replayed)"
+                            } else {
+                                ""
+                            }
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Send {
+                marker,
+                participant,
+                mailbox,
+                mode,
+                payload_ref,
+                execution,
+                generation,
+                payload_digest,
+            } => {
+                let marker_id: MarkerId = match marker.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid --marker UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                let address = match (participant, mailbox) {
+                    (Some(p), false) => match p.parse::<mace_core::ids::ParticipantId>() {
+                        Ok(pid) => json!({"kind": "participant", "participant_id": pid}),
+                        Err(e) => {
+                            eprintln!("error: invalid --participant UUID: {e}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    (None, true) => json!({"kind": "marker"}),
+                    (Some(_), true) => {
+                        eprintln!("error: --participant and --mailbox are mutually exclusive");
+                        return ExitCode::from(2);
+                    }
+                    (None, false) => {
+                        eprintln!("error: one of --participant <uuid> or --mailbox is required");
+                        return ExitCode::from(2);
+                    }
+                };
+                let mode = match mode.as_str() {
+                    "normal" => "normal",
+                    "activation" => "activation",
+                    "native_reply" => "native_reply",
+                    other => {
+                        eprintln!(
+                            "error: unknown --mode '{other}' (normal|activation|native_reply)"
+                        );
+                        return ExitCode::from(2);
+                    }
+                };
+                let expected_generation = match generation {
+                    Some(g) => g,
+                    None => match rpc(
+                        &ep,
+                        methods::method::ADMIN_MARKER_GET,
+                        json!({"marker_id": marker_id}),
+                    ) {
+                        Ok(r) => r["marker"]["current_generation"].as_u64().unwrap_or(0),
+                        Err(c) => return c,
+                    },
+                };
+                let execution_id = match execution {
+                    Some(e) => match e.parse::<ExecutionId>() {
+                        Ok(id) => id,
+                        Err(err) => {
+                            eprintln!("error: invalid --execution UUID: {err}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    None => ExecutionId::new(),
+                };
+                let digest = payload_digest.unwrap_or_else(|| {
+                    let h = Sha256::digest(payload_ref.as_bytes());
+                    format!(
+                        "sha256:{}",
+                        h.iter().map(|b| format!("{b:02x}")).collect::<String>()
+                    )
+                });
+                let delivery = json!({
+                    "delivery_id": DeliveryId::new(),
+                    "marker_id": marker_id,
+                    "execution_id": execution_id,
+                    "expected_generation": expected_generation,
+                    "address": address,
+                    "mode": mode,
+                    "payload_ref": payload_ref,
+                    "payload_digest": digest,
+                });
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_SUBMIT,
+                    json!({"delivery": delivery}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "delivery {}: {}{}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"].as_str().unwrap_or("?"),
                             if v["replayed"].as_bool() == Some(true) {
                                 " (replayed)"
                             } else {
@@ -440,7 +574,11 @@ fn main() -> ExitCode {
                     json!({"delivery_id": delivery_id}),
                 ) {
                     Ok(r) => emit(json_out, &r, |v| {
-                        format!("delivery {}: {}", v["delivery_id"], v["state"])
+                        format!(
+                            "delivery {}: {}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"]
+                        )
                     }),
                     Err(c) => c,
                 }
@@ -547,7 +685,11 @@ fn main() -> ExitCode {
                     Value::Object(params),
                 ) {
                     Ok(r) => emit(json_out, &r, |v| {
-                        format!("delivery {}: {}", v["delivery_id"], v["state"])
+                        format!(
+                            "delivery {}: {}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"]
+                        )
                     }),
                     Err(c) => c,
                 }
@@ -575,7 +717,11 @@ fn main() -> ExitCode {
                     Value::Object(params),
                 ) {
                     Ok(r) => emit(json_out, &r, |v| {
-                        format!("delivery {}: {}", v["delivery_id"], v["state"])
+                        format!(
+                            "delivery {}: {}",
+                            v["delivery_id"].as_str().unwrap_or("?"),
+                            v["state"]
+                        )
                     }),
                     Err(c) => c,
                 }
