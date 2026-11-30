@@ -114,6 +114,9 @@ pub struct WireDelivery {
     /// Originator participant UUID; validated against registered participants.
     #[serde(default)]
     pub originator: Option<ParticipantId>,
+    /// Delivery this one replies to (native_reply correlation).
+    #[serde(default)]
+    pub reply_to: Option<DeliveryId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

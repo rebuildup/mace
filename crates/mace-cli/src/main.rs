@@ -209,6 +209,9 @@ enum DeliveryCmd {
         /// Originator participant UUID (recorded for ownership attribution).
         #[arg(long)]
         from: Option<String>,
+        /// Delivery UUID this reply answers (native_reply correlation).
+        #[arg(long)]
+        reply_to: Option<String>,
     },
     /// Inspect a delivery.
     Inspect { delivery_id: String },
@@ -524,6 +527,7 @@ fn main() -> ExitCode {
                 generation,
                 payload_digest,
                 from,
+                reply_to,
             } => {
                 let marker_id: MarkerId = match marker.parse() {
                     Ok(id) => id,
@@ -614,6 +618,15 @@ fn main() -> ExitCode {
                 });
                 if let Some(o) = originator {
                     delivery["originator"] = o;
+                }
+                if let Some(rt) = reply_to {
+                    match rt.parse::<DeliveryId>() {
+                        Ok(id) => delivery["reply_to"] = json!(id),
+                        Err(e) => {
+                            eprintln!("error: invalid --reply-to UUID: {e}");
+                            return ExitCode::from(2);
+                        }
+                    }
                 }
                 match rpc(
                     &ep,
