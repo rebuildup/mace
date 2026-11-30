@@ -562,21 +562,17 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
     // (#110/G1: the Git ObjectiveAnchor must survive marker creation).
     // `{}`/absent fields keep the provisional admin anchor; a partially
     // specified anchor is rejected rather than silently replaced.
-    let unspecified = w
-        .objective_anchor
-        .as_object()
-        .is_some_and(|o| o.is_empty());
+    let unspecified = w.objective_anchor.as_object().is_some_and(|o| o.is_empty());
     let supplied = if unspecified {
         None
     } else {
         Some(
-            serde_json::from_value::<ObjectiveAnchor>(w.objective_anchor.clone())
-                .map_err(|e| {
-                    err(
-                        ErrorCode::InvalidArgument,
-                        format!("invalid objective_anchor: {e}"),
-                    )
-                })?,
+            serde_json::from_value::<ObjectiveAnchor>(w.objective_anchor.clone()).map_err(|e| {
+                err(
+                    ErrorCode::InvalidArgument,
+                    format!("invalid objective_anchor: {e}"),
+                )
+            })?,
         )
     };
     let objective_anchor = match supplied {
