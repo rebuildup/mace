@@ -4,14 +4,18 @@
 
 ## Project
 
-- Mace (`mace`): Rust 製ツール。対象環境は Linux / macOS / Windows。初期リリースは v0.1.0。
-- プロダクト要求の正本は `docs/concept/CONCEPT-v1.0.md`、技術設計の正本は `docs/design/TECHNICAL-DESIGN-v1.0.md`。Concept v1.0は凍結、Technical Design v1.0 Finalが唯一の技術正本。M0 evidence gateが未検証のため、Binding本実装を先行させない。
+- Mace (`mace`): Rust 製ツール。対象環境は Linux / macOS / Windows。基盤 v0.0.x を先行公開し、製品成立は v0.1.0。
+- プロダクト要求の正本は `docs/concept/CONCEPT-v1.0.md`、技術設計の正本は `docs/design/TECHNICAL-DESIGN-v1.0.md`。Concept v1.0は凍結、Technical Design v1.0 Finalが唯一の技術正本。M0 Evidence Gate と独立して進められる基盤実装・成立性実証の範囲は `docs/plan/DEVELOPMENT-PLAN.md` の現行ゴールに従う。正式 Binding の成立判定は既存 Gate を維持する。
 - 文書の正本配置と版管理は `docs/README.md` と `docs/adr/ADR-0002` に従う。
+
+## ゴール駆動の進行
+
+着手・再開時に `docs/plan/DEVELOPMENT-PLAN.md` の現行ゴール、現行 release head、関連 Issue/PR と証跡を照合する。ゴール達成に必要な作業を自律選択し、実装・局所検証・統合・実利用・改善を反復する。個別作業完了や中間報告では停止しない。停止条件・権限境界は同計画および既存の release-driven profile に従う。
 
 ## Sources of truth
 
 - released source state: `main`
-- release integration line: `release-x-y-z`（v0.1.0 では `release-0-1-0`）
+- release integration line: `release-x-y-z`（基盤と製品の現行系統は開発計画を参照）
 - durable work / acceptance criteria / dependency: GitHub Issues（title/body は日本語）
 - review / validation evidence: GitHub Pull Requests
 - secret value: Infisical（application が secret を使う段階で `secrets-management` に従い導入。plaintext `.env` を canonical store にしない）
