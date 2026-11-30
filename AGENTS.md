@@ -1,6 +1,6 @@
 # Mace — Agent Root Contract
 
-このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.14.1（commit `2ac7951c01cdce3a59dade7eb6434e9b13382cb8`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
+このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.14.2（commit `bb2e80b90256015dd021cd2abb4f6a6b90415760`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
 
 ## Project
 
@@ -52,6 +52,7 @@ GitHub Issue 番号のみの branch → 最初の meaningful commit → 直ち�
 | 並行委譲 | parallel-orchestration | subagent / 複数 worker への分解・委譲時 |
 | worker runtime 分離 | sandbox-runtime | implementation worker の独立 runtime が必要な時 |
 | worktree lifecycle | worktree-workflow | worktree 作成・削除・cache 運用時 |
+| リソース効率（ディスク・キャッシュ・長時間ジョブ） | resource-efficiency | 容量逼迫・不要生成物・重複検証の削減判断時 |
 | Skill 選定 | skill-selection | 新しい Skill 導入・再評価時 |
 | バグ診断 | diagnosing-bugs | 再現できる失敗・性能劣化の診断時 |
 | diff レビュー | code-review | branch/PR の規約・仕様照合レビュー時 |
