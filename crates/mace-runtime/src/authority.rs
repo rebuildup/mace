@@ -105,6 +105,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                             } if *participant_id == pid
                         )
                     }) && p.state.is_none_or(|s| d.state == s)
+                        && p.reply_to.is_none_or(|rt| d.reply_to == Some(rt))
                 })
                 .take(p.limit.unwrap_or(u32::MAX) as usize)
                 .collect();
@@ -475,6 +476,7 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
                             } if *participant_id == pid
                         )
                     })
+                    && p.reply_to.is_none_or(|rt| d.reply_to == Some(rt))
                     && states.contains(&d.state)
             });
         if let Some(d) = found {
@@ -1011,6 +1013,48 @@ mod tests {
         let mid2: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
         let err = submit_reply(&store, mid2, Some(other)).unwrap_err();
         assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    #[test]
+    fn list_filters_by_reply_to() {
+        let (store, mid) = store_with_marker();
+        let task = submit(&store, mid, &ParticipantId::new().to_string());
+        let reply = submit_reply(&store, mid, Some(task)).unwrap();
+        let reply_id: DeliveryId = serde_json::from_value(reply["delivery_id"].clone()).unwrap();
+        submit(&store, mid, &ParticipantId::new().to_string());
+        let res = call(
+            &store,
+            methods::method::DELIVERY_LIST,
+            serde_json::json!({"reply_to": task}),
+        )
+        .unwrap();
+        let ids: Vec<&str> = res["deliveries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|d| d["delivery_id"].as_str())
+            .collect();
+        assert_eq!(ids, vec![reply_id.to_string().as_str()]);
+    }
+
+    #[test]
+    fn await_filters_by_reply_to() {
+        let (store, mid) = store_with_marker();
+        let task = submit(&store, mid, &ParticipantId::new().to_string());
+        let reply = submit_reply(&store, mid, Some(task)).unwrap();
+        let reply_id: DeliveryId = serde_json::from_value(reply["delivery_id"].clone()).unwrap();
+        submit(&store, mid, &ParticipantId::new().to_string());
+        let res = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({"reply_to": task, "timeout_ms": 1000}),
+        )
+        .unwrap();
+        assert_eq!(res["timed_out"], false);
+        assert_eq!(
+            res["delivery"]["delivery_id"].as_str().unwrap(),
+            reply_id.to_string()
+        );
     }
 
     #[test]
