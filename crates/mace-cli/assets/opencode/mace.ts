@@ -80,6 +80,46 @@ async function markerSummary(): Promise<string> {
   }
 }
 
+// Participant-aware delivery notify (ADR-0009): surfaces actionable
+// deliveries into the session context and acknowledges host_accepted
+// records on behalf of the binding (native_accepted -> delivered).
+async function deliveryNotify(): Promise<string | null> {
+  const pid = process.env.MACE_PARTICIPANT_ID
+  if (!pid) return null
+  try {
+    const res: any = await rpc("delivery.list", { participant_id: pid })
+    const deliveries: any[] = res?.deliveries ?? []
+    const actionable = deliveries.filter(
+      (d) => d.state !== "consumed" && d.state !== "failed",
+    )
+    if (actionable.length === 0) return null
+    for (const d of actionable) {
+      if (d.state === "host_accepted" && d.delivery_id) {
+        await rpc("delivery.transition", {
+          delivery_id: d.delivery_id,
+          event: { event: "native_accepted" },
+          actor: "opencode-plugin:notify",
+        }, 5000).catch(() => {})
+      }
+    }
+    const shown = actionable
+      .slice(0, 10)
+      .map((d) => `${d.delivery_id}(${d.mode},${d.payload_ref})`)
+      .join(", ")
+    const more = actionable.length > 10 ? ` +${actionable.length - 10} more` : ""
+    return `Mace deliveries for ${pid}: ${actionable.length} actionable — ${shown}${more}. Reply via mace_complete; wait via mace_await.`
+  } catch {
+    return null
+  }
+}
+
+async function sessionContext(): Promise<string> {
+  const parts = [await markerSummary()]
+  const dn = await deliveryNotify()
+  if (dn) parts.push(dn)
+  return parts.join(" ")
+}
+
 export default Plugin.define({
   id: "mace",
   async setup(ctx) {
@@ -90,13 +130,87 @@ export default Plugin.define({
         description: "Query the local Mace authority for marker/coordination state.",
         input: { type: "object", properties: {} },
         async execute() {
-          const summary = await markerSummary()
+          const summary = await sessionContext()
           let streams = ""
           try {
             const s: any = await rpc("streams.list", {})
             streams = ` Streams: ${(s?.streams ?? []).map((x: any) => `${x.stream_id}(${x.kind},latest=${x.latest_seq})`).join(", ") || "none"}.`
           } catch { /* ignore */ }
-          return { output: summary + streams }
+          return { content: summary + streams }
+        },
+      })
+    })
+
+    // Native wait: server-side long-poll via delivery.await (ADR-0009).
+    // The tool blocks inside execute; the agent does not need to poll.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "mace_await",
+        description: "Wait for a Mace delivery addressed to a participant. Blocks server-side until a delivery arrives or the timeout elapses, then returns the delivery JSON or null.",
+        input: {
+          type: "object",
+          properties: {
+            participant_id: { type: "string", description: "Receiver participant UUID" },
+            delivery_id: { type: "string", description: "Optional: wait for one specific delivery (e.g. originator result wait with states consumed)" },
+            states: { type: "string", description: "Optional comma-separated states to wait for (default: non-terminal)" },
+            timeout_ms: { type: "number", description: "Max wait in milliseconds (default 120000, max 300000)" },
+          },
+          required: [],
+        },
+        async execute(args: any) {
+          const pid = args?.participant_id
+          const timeout = Math.min(args?.timeout_ms ?? 120000, 300000)
+          try {
+            const params: any = { timeout_ms: timeout }
+            if (pid) params.participant_id = pid
+            if (args?.delivery_id) params.delivery_id = args.delivery_id
+            if (args?.states) params.states = String(args.states).split(",").map((s: string) => s.trim())
+            const res: any = await rpc("delivery.await", params, timeout + 15000)
+            if (res?.timed_out) return { content: "null" }
+            const delivery = res?.delivery ?? null
+            // Binding-side notify: the delivery reached this harness, so
+            // report native_accepted (host_accepted -> delivered). Best
+            // effort; already-delivered or terminal records are ignored.
+            if (delivery?.delivery_id && delivery?.state === "host_accepted") {
+              // Awaited so a follow-up mace_complete sees `delivered`.
+              await rpc("delivery.transition", {
+                delivery_id: delivery.delivery_id,
+                event: { event: "native_accepted" },
+                actor: "opencode-plugin:mace_await",
+              }, 5000).catch(() => {})
+            }
+            return { content: JSON.stringify(delivery) }
+          } catch (e: any) {
+            return { content: `mace_await error: ${e?.message ?? e}` }
+          }
+        },
+      })
+    })
+
+    // Result return: complete a delivered delivery with a result reference.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "mace_complete",
+        description: "Complete a Mace delivery with a result reference (CAS ref or inline locator). Drives the delivery to consumed and records result_ref/result_digest.",
+        input: {
+          type: "object",
+          properties: {
+            delivery_id: { type: "string", description: "Delivery UUID to complete" },
+            result_ref: { type: "string", description: "Result reference (e.g. reply:answer=42)" },
+            result_digest: { type: "string", description: "Optional digest of the result payload" },
+          },
+          required: ["delivery_id"],
+        },
+        async execute(args: any) {
+          try {
+            const params: any = { delivery_id: args?.delivery_id }
+            if (args?.result_ref) params.result_ref = args.result_ref
+            if (args?.result_digest) params.result_digest = args.result_digest
+            const res: any = await rpc("delivery.complete", params, 10000)
+            return { content: JSON.stringify(res ?? null) }
+          } catch (e: any) {
+            return { content: `mace_complete error: ${e?.message ?? e}` }
+          }
         },
       })
     })
@@ -104,7 +218,7 @@ export default Plugin.define({
     try {
       const hooks = (ctx as any).hook
       if (hooks?.session?.start) {
-        hooks.session.start(async () => ({ context: await markerSummary() }))
+        hooks.session.start(async () => ({ context: await sessionContext() }))
       }
     } catch { /* hook API shape may differ by version; tool still works */ }
     return () => {}

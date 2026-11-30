@@ -158,9 +158,20 @@ fn pid_alive(pid: u32) -> bool {
 
 /// One blocking RPC round-trip over a fresh connection.
 pub fn rpc(endpoint_path: &Path, request: &JsonRpcRequest) -> Result<Value, RpcError> {
+    rpc_timeout(endpoint_path, request, Duration::from_secs(30))
+}
+
+/// One blocking RPC round-trip with an explicit read timeout. Long-poll
+/// methods such as `delivery.await` need a timeout exceeding their server
+/// side wait.
+pub fn rpc_timeout(
+    endpoint_path: &Path,
+    request: &JsonRpcRequest,
+    read_timeout: Duration,
+) -> Result<Value, RpcError> {
     let stream = connect(endpoint_path).map_err(|e| RpcError::Connect(e.to_string()))?;
     stream
-        .set_read_timeout(Some(Duration::from_secs(30)))
+        .set_read_timeout(Some(read_timeout))
         .map_err(|e| RpcError::Io(e.to_string()))?;
     let mut reader = std::io::BufReader::new(
         stream
