@@ -1,0 +1,325 @@
+[0m
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_status()"} 
+[0m→ [0mRead C:/Users/rebui/AppData/Local/Temp/mace-xh08/TASK2.md 
+[0m$ [0mwhere mace; mace --help
+D:\mace-target\debug\mace.exe
+C:\Users\rebui\AppData\Local\mise\cargo\bin\mace.exe
+C:\Users\rebui\AppData\Local\mise\shims\mace.exe
+���: "mace;" ��������܂���ł����B
+���: "--help" ��������܂���ł����B
+> build · seaglass-alpha-free
+[0m$ [0mmace --help
+Mace coordination tool
+
+Usage: mace [OPTIONS] <COMMAND>
+
+Commands:
+  authority    Authority / host lifecycle
+  marker       Marker management
+  participant  Participant management
+  target       Target management
+  delivery     Delivery inspection
+  events       Event streams
+  streams      Streams listing
+  evidence     Verification evidence
+  session      Native session bindings (resume linkage)
+  doctor       Environment diagnostics
+  hook         Harness lifecycle hook handlers (invoked by plugin hooks)
+  plugin       Harness-native plugin packaging and lifecycle (ADR-0008)
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+  -V, --version              Print version
+> build · seaglass-alpha-free
+[0m$ [0mmace participant --help
+Participant management
+
+Usage: mace participant [OPTIONS] <COMMAND>
+
+Commands:
+  register  Register a participant from a JSON file
+  inspect   Inspect a participant
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+[0m$ [0mmace delivery --help
+Delivery inspection
+
+Usage: mace delivery [OPTIONS] <COMMAND>
+
+Commands:
+  submit      Submit a delivery from a JSON file (WireDelivery shape)
+  send        Send a delivery without hand-writing WireDelivery JSON: ids and the expected marker generation are resolved automatically (#103)
+  inspect     Inspect a delivery
+  list        List deliveries (receiver-side mailbox discovery)
+  get         Show the full durable delivery record
+  await       Wait (server-side long-poll) for a matching delivery
+  transition  Report a delivery state-machine event (host/binding driver)
+  complete    Complete a delivered delivery with an optional result reference
+  help        Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery send --help
+Send a delivery without hand-writing WireDelivery JSON: ids and the expected marker generation are resolved automatically (#103)
+
+Usage: mace delivery send [OPTIONS] --marker <MARKER> --payload-ref <PAYLOAD_REF>
+
+Options:
+      --json
+          Machine-readable JSON output
+      --marker <MARKER>
+          Marker UUID the delivery is attributed to
+      --endpoint <ENDPOINT>
+          Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+      --participant <PARTICIPANT>
+          Addressed participant UUID
+      --mailbox
+          Address the marker mailbox instead of a participant
+      --mode <MODE>
+          Delivery mode: normal|activation|native_reply [default: normal]
+      --payload-ref <PAYLOAD_REF>
+          Payload reference
+      --execution <EXECUTION>
+          Execution UUID (default: generated)
+      --generation <GENERATION>
+          Expected marker generation (default: current generation)
+      --payload-digest <PAYLOAD_DIGEST>
+          Payload digest override (default: sha256 of payload_ref)
+      --from <FROM>
+          Originator participant UUID (recorded for ownership attribution)
+      --reply-to <REPLY_TO>
+          Delivery UUID this reply answers (native_reply correlation)
+  -h, --help
+          Print help
+[0m$ [0mmace delivery await --help
+Wait (server-side long-poll) for a matching delivery
+
+Usage: mace delivery await [OPTIONS]
+
+Options:
+      --delivery <DELIVERY>        Wait for one specific delivery id (e.g. --delivery <id> --states consumed)
+      --json                       Machine-readable JSON output
+      --endpoint <ENDPOINT>        Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+      --participant <PARTICIPANT>  Filter by participant address
+      --marker <MARKER>            Filter by marker id
+      --states <STATES>            Comma-separated states to wait for
+      --reply-to <REPLY_TO>        Only deliveries replying to this delivery id
+      --timeout-ms <TIMEOUT_MS>    Max wait in milliseconds [default: 30000]
+  -h, --help                       Print help
+> build · seaglass-alpha-free
+[0m$ [0mmace participant inspect bbbbbbbb-0000-4000-8000-0000000000b2
+error: connect: unreachable: cannot read C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo\.mace\authority.json: 指定されたパスが見つかりません。 (os error 3)
+[0m$ [0mmace participant inspect aaaaaaaa-0000-4000-8000-0000000000a1
+error: connect: unreachable: cannot read C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo\.mace\authority.json: 指定されたパスが見つかりません。 (os error 3)
+> build · seaglass-alpha-free
+[0m$ [0mecho %MACE_STATE_DIR%
+%MACE_STATE_DIR%
+[0m$ [0mdir C:\Users\rebui\AppData\Local\Temp\mace-xh08
+�h���C�u C �̃{�����[�� ���x���� Windows �ł�
+ �{�����[�� �V���A���ԍ��� 7023-FA23 �ł�
+
+ C:\Users\rebui\AppData\Local\Temp\mace-xh08 �̃f�B���N�g��
+
+2026/11/30  22:49    <DIR>          .
+2026/11/30  22:50    <DIR>          ..
+2026/11/30  22:30             4,096 authority.db
+2026/11/30  22:30            32,768 authority.db-shm
+2026/11/30  22:32           276,072 authority.db-wal
+2026/11/30  22:30               166 authority.json
+2026/11/30  22:32               205 ids.env
+2026/11/30  22:31                94 marker.json
+2026/11/30  22:34               770 pa-prompt.txt
+2026/11/30  22:39               809 pa-prompt2.txt
+2026/11/30  22:44               803 pa-prompt3.txt
+2026/11/30  22:49               806 pa-prompt4.txt
+2026/11/30  22:31               159 pa.json
+2026/11/30  22:42                73 pa2.log
+2026/11/30  22:44             2,295 pa3.log
+2026/11/30  22:49                 0 pa4.log
+2026/11/30  22:34               414 pb-prompt.txt
+2026/11/30  22:39               542 pb-prompt2.txt
+2026/11/30  22:31               156 pb.json
+2026/11/30  22:36            14,807 pb.log
+2026/11/30  22:47               805 pb2.log
+2026/11/30  22:39    <DIR>          repo
+2026/11/30  22:30               148 serve.log
+2026/11/30  22:39               290 TASK2.md
+              21 �̃t�@�C��             336,278 �o�C�g
+               3 �̃f�B���N�g��  57,068,097,536 �o�C�g�̋󂫗̈�
+> build · seaglass-alpha-free
+[0m$ [0mtype C:\Users\rebui\AppData\Local\Temp\mace-xh08\ids.env C:\Users\rebui\AppData\Local\Temp\mace-xh08\marker.json
+C:\Users\rebui\AppData\Local\Temp\mace-xh08\ids.env
+
+
+PA=aaaaaaaa-0000-4000-8000-0000000000a1
+PB=bbbbbbbb-0000-4000-8000-0000000000b2
+EXEA=33333333-0000-4000-8000-0000000000e1
+EXEB=44444444-0000-4000-8000-0000000000e2
+MID=1cbddf97-404b-4174-a261-b4d2604cd7bc
+
+C:\Users\rebui\AppData\Local\Temp\mace-xh08\marker.json
+
+
+{
+  "generation": 0,
+  "marker_id": "1cbddf97-404b-4174-a261-b4d2604cd7bc",
+  "revision": 0
+}
+[0m$ [0mmace --endpoint C:\Users\rebui\AppData\Local\Temp\mace-xh08\authority.json participant inspect aaaaaaaa-0000-4000-8000-0000000000a1
+participant "aaaaaaaa-0000-4000-8000-0000000000a1": registered
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery complete --help
+Complete a delivered delivery with an optional result reference
+
+Usage: mace delivery complete [OPTIONS] <DELIVERY_ID>
+
+Arguments:
+  <DELIVERY_ID>  
+
+Options:
+      --json                           Machine-readable JSON output
+      --result-ref <RESULT_REF>        Result reference (CAS ref or inline locator)
+      --endpoint <ENDPOINT>            Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+      --result-digest <RESULT_DIGEST>  Result payload digest
+      --actor <ACTOR>                  
+  -h, --help                           Print help
+[0m$ [0mmace delivery inspect --help
+Inspect a delivery
+
+Usage: mace delivery inspect [OPTIONS] <DELIVERY_ID>
+
+Arguments:
+  <DELIVERY_ID>  
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+[0m$ [0mmace delivery transition --help
+Report a delivery state-machine event (host/binding driver)
+
+Usage: mace delivery transition [OPTIONS] --event <EVENT> <DELIVERY_ID>
+
+Arguments:
+  <DELIVERY_ID>  
+
+Options:
+      --event <EVENT>        Event: dispatch_persisted|host_durable_receipt|native_accepted| native_rejected|outcome_uncertain|connection_lost|reconciled|retry_permitted|completion_observed
+      --json                 Machine-readable JSON output
+      --actor <ACTOR>        Optional actor label for the transition log
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+      --to <TO>              For reconciled events: target state
+  -h, --help                 Print help
+> build · seaglass-alpha-free
+[0m$ [0mtype C:\Users\rebui\AppData\Local\Temp\mace-xh08\pb-prompt.txt
+You are Mace participant B (opencode), participant_id bbbbbbbb-0000-4000-8000-0000000000b2, on marker 1cbddf97-404b-4174-a261-b4d2604cd7bc. A work assignment may be delivered to you through the Mace coordination tools available in this session. Check for it, carry out the work it describes in this repository, and report completion through the same coordination tools. Work autonomously without asking questions.
+[0m$ [0mtype C:\Users\rebui\AppData\Local\Temp\mace-xh08\pb2.log
+[0m
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_status();"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const res = await search({ query: \"mace_await\", namespace: \"mace\" }); return res;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const res = await search({ query: \"mace\", limit: 20 }); return res;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const d = await tools.mace_await({ participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\", timeout_ms: 120000 }); return d;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const d = await tools.mace_await({ participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\", timeout_ms: 300000 }); return d;"} 
+> build · seaglass-alpha-free
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await search({ query: \"mace_await\", namespace: \"mace\", limit: 5 })"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await search({ query: \"mace_await\", limit: 10 })"} 
+> build · seaglass-alpha-free
+[0m$ [0mmace --endpoint C:\Users\rebui\AppData\Local\Temp\mace-xh08\authority.json delivery send --marker 1cbddf97-404b-4174-a261-b4d2604cd7bc --participant bbbbbbbb-0000-4000-8000-0000000000b2 --from aaaaaaaa-0000-4000-8000-0000000000a1 --payload-ref C:\Users\rebui\AppData\Local\Temp\mace-xh08\TASK2.md --json
+{
+  "delivery_id": "63cb7afa-f590-4c39-84df-017d4bb4a31c",
+  "replayed": false,
+  "state": "host_accepted"
+}
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_await({ delivery_id: \"63cb7afa-f590-4c39-84df-017d4bb4a31c\", states: \"consumed\", timeout_ms: 300000 })"} 
+> build · seaglass-alpha-free
+[0m$ [0mgit -C C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo log --oneline -10
+634ed72 add is_even
+faf3d5d init
+[0m$ [0mmace --endpoint C:\Users\rebui\AppData\Local\Temp\mace-xh08\authority.json delivery inspect 63cb7afa-f590-4c39-84df-017d4bb4a31c --json
+{
+  "attempts": 0,
+  "delivery_id": "63cb7afa-f590-4c39-84df-017d4bb4a31c",
+  "last_error": null,
+  "state": "consumed"
+}
+> build · seaglass-alpha-free
+[0m$ [0mpython -m pytest -q
+..                                                                       [100%]
+2 passed in 0.01s
+> build · seaglass-alpha-free
+[0m$ [0mtype C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo\calc.py C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo\test_calc.py
+C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo\calc.py
+
+
+def add(a, b):
+    return a + b
+
+
+def is_even(n):
+    return n % 2 == 0
+
+C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo\test_calc.py
+
+
+from calc import add, is_even
+
+def test_add():
+    assert add(2, 3) == 5
+
+
+def test_is_even():
+    assert is_even(2) is True
+    assert is_even(3) is False
+    assert is_even(0) is True
+[0m$ [0mgit -C C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo rev-parse HEAD && git -C C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo status --porcelain && git -C C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo show --stat HEAD
+634ed7218118b485dffa626e0d6ff9930d2f6e7b
+?? __pycache__/
+commit 634ed7218118b485dffa626e0d6ff9930d2f6e7b
+Author: xh08 <xh08@test>
+Date:   Mon Nov 30 22:52:03 2026 +0900
+
+    add is_even
+
+ calc.py      | 4 ++++
+ test_calc.py | 8 +++++++-
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+> build · seaglass-alpha-free
+[0m$ [0mrmdir /s /q C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo\__pycache__ && git -C C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo status --porcelain
+(no output)
+> build · seaglass-alpha-free
+Done. Verified everything independently. 
+
+**Coordination summary**
+
+- **Sent work order:** delivery to participant B (`bbbbbbbb-0000-4000-8000-0000000000b2`) on marker `1cbddf97-404b-4174-a261-b4d2604cd7bc`, originator `aaaaaaaa-0000-4000-8000-0000000000a1`, payload reference `C:\Users\rebui\AppData\Local\Temp\mace-xh08\TASK2.md`, via `mace delivery send`.
+- **Waited for completion:** blocked with `mace_await` on the delivery id until it reached `consumed`; B reported `result_ref: reply:commit=634ed7218118b485dffa626e0d6ff9930d2f6e7b`.
+- **Verified outcome myself** in `C:\Users\rebui\AppData\Local\Temp\mace-xh08\repo`:
+  - `git log`: `634ed72 add is_even` on top of `init`; HEAD = `634ed7218118b485dffa626e0d6ff9930d2f6e7b`
+  - `calc.py` has `is_even(n)` returning `n % 2 == 0`; `test_calc.py` has `test_is_even` covering even, odd, and zero
+  - `python -m pytest -q` → **2 passed**
+  - `mace delivery inspect` → state `consumed`, no last error; working tree clean
+
+**Result**
+
+- **Delivery id:** `63cb7afa-f590-4c39-84df-017d4bb4a31c`
+- **Final state:** `consumed`
+- **Resulting commit sha:** `634ed7218118b485dffa626e0d6ff9930d2f6e7b`
