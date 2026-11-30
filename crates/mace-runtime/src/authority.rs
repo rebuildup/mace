@@ -261,6 +261,10 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             let p: AdminMarkerEventParams = parse(params)?;
             apply_marker_event(store, p)
         }
+        methods::method::ADMIN_MARKER_COMMIT => {
+            let p: AdminMarkerCommitParams = parse(params)?;
+            commit_marker_transfer(store, p)
+        }
         methods::method::ADMIN_SESSION_BIND => {
             let p: AdminSessionBindParams = parse(params)?;
             let binding_id = SessionBindingId::new();
@@ -637,6 +641,31 @@ fn apply_marker_event(
     .unwrap())
 }
 
+fn commit_marker_transfer(
+    store: &SqliteStore,
+    p: AdminMarkerCommitParams,
+) -> Result<Value, JsonRpcError> {
+    let mut marker = store
+        .get_marker(p.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    let expected_rev = marker.revision;
+    let expected_gen = marker.current_generation;
+    let now = Timestamp(time::OffsetDateTime::now_utc().unix_timestamp());
+    marker
+        .commit_transfer(p.transfer_id, p.new_bearer, TermId::new(), now)
+        .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    store
+        .cas_update_marker(&marker, expected_rev, expected_gen)
+        .map_err(store_err)?;
+    Ok(serde_json::to_value(AdminMarkerCommitResult {
+        marker_id: marker.marker_id,
+        status: marker.status,
+        generation: marker.current_generation,
+    })
+    .unwrap())
+}
+
 fn hex_lower(digest: &sha2::digest::Output<sha2::Sha256>) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -895,5 +924,52 @@ mod tests {
             }),
         );
         assert!(bad.is_err());
+    }
+
+    #[test]
+    fn marker_full_transfer_to_activation() {
+        let (store, mid) = store_with_marker();
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        let transfer = TransferId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": bearer_b,
+        }));
+        let commit = call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        )
+        .unwrap();
+        // Commit bumps the ownership generation (INV-03 fencing).
+        assert_eq!(commit["generation"], 2);
+        ev(serde_json::json!({"event": "activation_confirmed"}));
+        let got = call(
+            &store,
+            methods::method::ADMIN_MARKER_GET,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        assert_eq!(got["marker"]["status"], "active");
+        assert_eq!(
+            got["marker"]["bearer_execution_id"].as_str().unwrap(),
+            bearer_b.to_string()
+        );
     }
 }
