@@ -6,6 +6,7 @@ import * as net from "node:net"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import * as os from "node:os"
+import { randomUUID, createHash } from "node:crypto"
 
 const PROTOCOL_VERSION = 1
 
@@ -137,7 +138,7 @@ export default Plugin.define({
             const s: any = await rpc("streams.list", {})
             streams = ` Streams: ${(s?.streams ?? []).map((x: any) => `${x.stream_id}(${x.kind},latest=${x.latest_seq})`).join(", ") || "none"}.`
           } catch { /* ignore */ }
-          return { content: summary + streams }
+          return { output: summary + streams }
         },
       })
     })
@@ -168,7 +169,7 @@ export default Plugin.define({
             if (args?.delivery_id) params.delivery_id = args.delivery_id
             if (args?.states) params.states = String(args.states).split(",").map((s: string) => s.trim())
             const res: any = await rpc("delivery.await", params, timeout + 15000)
-            if (res?.timed_out) return { content: "null" }
+            if (res?.timed_out) return { output: "null" }
             const delivery = res?.delivery ?? null
             // Binding-side notify: the delivery reached this harness, so
             // report native_accepted (host_accepted -> delivered). Best
@@ -181,9 +182,9 @@ export default Plugin.define({
                 actor: "opencode-plugin:mace_await",
               }, 5000).catch(() => {})
             }
-            return { content: JSON.stringify(delivery) }
+            return { output: JSON.stringify(delivery) }
           } catch (e: any) {
-            return { content: `mace_await error: ${e?.message ?? e}` }
+            return { output: `mace_await error: ${e?.message ?? e}` }
           }
         },
       })
@@ -210,9 +211,59 @@ export default Plugin.define({
             if (args?.result_ref) params.result_ref = args.result_ref
             if (args?.result_digest) params.result_digest = args.result_digest
             const res: any = await rpc("delivery.complete", params, 10000)
-            return { content: JSON.stringify(res ?? null) }
+            return { output: JSON.stringify(res ?? null) }
           } catch (e: any) {
-            return { content: `mace_complete error: ${e?.message ?? e}` }
+            return { output: `mace_complete error: ${e?.message ?? e}` }
+          }
+        },
+      })
+    })
+    // Native submit: send a delivery without leaving the plugin tool surface
+    // (#156). Mirrors `mace delivery send`: resolves the marker's current
+    // generation, generates fresh ids, defaults originator to
+    // MACE_PARTICIPANT_ID, and supports native_reply via reply_to.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "mace_send",
+        description: "Send a Mace delivery to a participant (or reply to one with mode native_reply). Returns the submit result JSON with delivery_id and state.",
+        input: {
+          type: "object",
+          properties: {
+            marker_id: { type: "string", description: "Marker UUID the delivery is attributed to" },
+            participant_id: { type: "string", description: "Addressed participant UUID" },
+            payload_ref: { type: "string", description: "Payload reference (path or URI describing the work order)" },
+            mode: { type: "string", description: "Delivery mode: normal|native_reply (default normal)" },
+            reply_to: { type: "string", description: "Delivery UUID this replies to (required for native_reply)" },
+          },
+          required: ["marker_id", "participant_id", "payload_ref"],
+        },
+        output: { type: "string" },
+        async execute(args: any) {
+          try {
+            const markerId = String(args?.marker_id ?? "")
+            const pid = String(args?.participant_id ?? "")
+            const payloadRef = String(args?.payload_ref ?? "")
+            const mode = String(args?.mode ?? "normal")
+            const mg: any = await rpc("admin.marker.get", { marker_id: markerId })
+            const generation = mg?.marker?.current_generation
+            if (generation == null) return { output: `mace_send error: marker ${markerId} not found or has no generation` }
+            const delivery: any = {
+              delivery_id: randomUUID(),
+              marker_id: markerId,
+              execution_id: randomUUID(),
+              expected_generation: generation,
+              address: { kind: "participant", participant_id: pid },
+              mode,
+              payload_ref: payloadRef,
+              payload_digest: "sha256:" + createHash("sha256").update(payloadRef).digest("hex"),
+            }
+            const from = process.env.MACE_PARTICIPANT_ID
+            if (from) delivery.originator = from
+            if (args?.reply_to) delivery.reply_to = String(args.reply_to)
+            const res: any = await rpc("delivery.submit", { delivery }, 10000)
+            return { output: JSON.stringify(res ?? null) }
+          } catch (e: any) {
+            return { output: `mace_send error: ${e?.message ?? e}` }
           }
         },
       })
