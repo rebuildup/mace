@@ -145,6 +145,12 @@ mace delivery submit ...                                  # mailbox 配送
     endpoint は `<cwd>/.mace/authority.json` fallback で解決されるため、
     repo root に `.mace/authority.json` を置くか、`~/.codex/config.toml`
     の `[mcp_servers.mace.env]` で明示する。
+  - **authority 再起動時の注意（XH-13 で判明）**: `authority serve` は
+    ephemeral port を再割当するため、再起動すると `authority.json` の
+    port が変わる。`.mace/authority.json` 等の endpoint copy は
+    **手動で再同期が必要**（stale のままだと接続拒否になる）。
+    `authority serve --port <PORT>` で固定 port を指定すれば再起動後も
+    endpoint copy が有効なまま（#170）。
 - **`mace mcp` await-ack（#166）**: `mace_await` が `host_accepted` を
   返した際に `native_accepted` を自動報告（opencode plugin の notify
   経路と同等）。JSON-RPC smoke + XH-12 で実測済み。

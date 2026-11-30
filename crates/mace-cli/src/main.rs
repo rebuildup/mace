@@ -116,6 +116,10 @@ enum AuthorityCmd {
         /// Endpoint file path.
         #[arg(long)]
         endpoint: Option<PathBuf>,
+        /// Fixed loopback port (default: ephemeral). Pinning a port keeps
+        /// endpoint copies valid across authority restarts (#170).
+        #[arg(long)]
+        port: Option<u16>,
     },
 }
 
@@ -397,6 +401,7 @@ fn main() -> ExitCode {
                 AuthorityCmd::Serve {
                     db,
                     endpoint: srv_ep,
+                    port,
                 },
         } => {
             let db_path = if db.is_absolute() {
@@ -426,7 +431,7 @@ fn main() -> ExitCode {
                 ep_path.display(),
                 db_path.display()
             );
-            match net::serve(host, &ep_path, Some(&db_path)) {
+            match net::serve(host, &ep_path, Some(&db_path), port) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("error: serve failed: {e}");
