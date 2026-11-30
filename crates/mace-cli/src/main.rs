@@ -544,11 +544,14 @@ fn main() -> ExitCode {
                         h.iter().map(|b| format!("{b:02x}")).collect::<String>()
                     )
                 });
+                // Default originator attribution to the harness participant
+                // identity injected by `mace hook` (MACE_PARTICIPANT_ID).
+                let from = from.or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok());
                 let originator = match from {
                     Some(f) => match f.parse::<mace_core::ids::ParticipantId>() {
                         Ok(pid) => Some(json!(pid)),
                         Err(e) => {
-                            eprintln!("error: invalid --from UUID: {e}");
+                            eprintln!("error: invalid --from/MACE_PARTICIPANT_ID UUID: {e}");
                             return ExitCode::from(2);
                         }
                     },
