@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 mod hook;
+mod mcp;
 mod plugin;
 
 #[derive(Parser)]
@@ -90,6 +91,9 @@ enum Command {
         #[command(subcommand)]
         cmd: plugin::PluginCmd,
     },
+    /// MCP stdio server exposing Mace coordination tools to MCP-capable
+    /// harnesses (claude-code `.mcp.json`, codex MCP config) (#158).
+    Mcp,
 }
 
 #[derive(Subcommand)]
@@ -972,6 +976,7 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
+        Command::Mcp => mcp::serve(),
     }
 }
 
