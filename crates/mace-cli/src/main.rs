@@ -139,6 +139,14 @@ enum MarkerCmd {
         #[arg(long, default_value = "closed via mace cli")]
         reason: String,
     },
+    /// Apply one MarkerEvent through the domain transition (Stage-1 feasibility, #98).
+    /// Event JSON uses the domain tag, e.g. {"event":"ordinary_boundary","renew_allowed":true}
+    Event {
+        marker_id: String,
+        /// MarkerEvent JSON.
+        #[arg(long)]
+        event: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1003,6 +1011,29 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                 ep,
                 methods::method::ADMIN_MARKER_STOP,
                 json!({"marker_id": marker_id, "reason": reason}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["status"].as_str().unwrap_or("?")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Event { marker_id, event } => {
+            let event_v: Value = match serde_json::from_str(&event) {
+                Ok(v) => v,
+                Err(e) => {
+                    eprintln!("error: invalid --event JSON: {e}");
+                    return ExitCode::from(2);
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_EVENT,
+                json!({"marker_id": marker_id, "event": event_v}),
             ) {
                 Ok(r) => emit(json_out, &r, |v| {
                     format!(

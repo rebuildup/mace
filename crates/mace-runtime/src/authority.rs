@@ -257,6 +257,10 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             let target = store.get_target(p.target_id).map_err(store_err)?;
             Ok(serde_json::to_value(AdminTargetGetResult { target }).unwrap())
         }
+        methods::method::ADMIN_MARKER_EVENT => {
+            let p: AdminMarkerEventParams = parse(params)?;
+            apply_marker_event(store, p)
+        }
         methods::method::ADMIN_SESSION_BIND => {
             let p: AdminSessionBindParams = parse(params)?;
             let binding_id = SessionBindingId::new();
@@ -609,6 +613,30 @@ fn stop_marker(store: &SqliteStore, p: AdminMarkerStopParams) -> Result<Value, J
     .unwrap())
 }
 
+fn apply_marker_event(
+    store: &SqliteStore,
+    p: AdminMarkerEventParams,
+) -> Result<Value, JsonRpcError> {
+    let mut marker = store
+        .get_marker(p.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    let expected_rev = marker.revision;
+    let expected_gen = marker.current_generation;
+    let now = Timestamp(time::OffsetDateTime::now_utc().unix_timestamp());
+    marker
+        .apply(p.event, now, &mut || TermId::new())
+        .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    store
+        .cas_update_marker(&marker, expected_rev, expected_gen)
+        .map_err(store_err)?;
+    Ok(serde_json::to_value(AdminMarkerEventResult {
+        marker_id: marker.marker_id,
+        status: marker.status,
+    })
+    .unwrap())
+}
+
 fn hex_lower(digest: &sha2::digest::Output<sha2::Sha256>) -> String {
     digest.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -841,5 +869,31 @@ mod tests {
         )
         .unwrap();
         assert!(none["binding"].is_null());
+    }
+
+    #[test]
+    fn marker_event_drives_domain_transition() {
+        let (store, mid) = store_with_marker();
+        let bearer = ExecutionId::new();
+        let res = call(
+            &store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({
+                "marker_id": mid,
+                "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
+            }),
+        )
+        .unwrap();
+        assert_eq!(res["status"], "active");
+        // Illegal transition rejected by the domain machine.
+        let bad = call(
+            &store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({
+                "marker_id": mid,
+                "event": {"event": "no_eligible_candidate"},
+            }),
+        );
+        assert!(bad.is_err());
     }
 }
