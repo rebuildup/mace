@@ -106,3 +106,18 @@ mace delivery submit ...                                  # mailbox 配送
 - **未対応能力**: receiver 側の reply_to 自動照合・notify 選択精度、
   execution-scoped membership（M1+）、bearer execution の実体登録、
   transfer 判断の自動化。
+
+## 8. v0.0.2 追補記録（2026-11-30, release-0-1-0 head）
+
+- **reply_to 相関フィルタ（#144、PR #145）**: XH-07 で観測した receiver 側の
+  reply 誤選択に対し、`delivery list` / `delivery await` に `--reply-to`
+  フィルタを追加し、hook の delivery summary に `reply_to` を表示するように
+  した。実機 smoke（Windows）で task+reply+無関係 delivery を同一 marker に
+  置き、`--reply-to` が相関返信のみを返すこと、hook context に
+  `reply_to=<task-id先頭8文字>` が出ることを確認。完全自動 ack は引き続き
+  agent/CLI 経路の運用に委ねる。
+- **Linux（WSL2 Ubuntu）smoke**: `cargo build -p mace-cli`（release-0-1-0
+  head、workspace version 0.0.2）→ `mace doctor` healthy（endpoint/authority/
+  sqlite/version ok）→ `marker create`/`marker list` 永続化を確認。
+  claude/codex CLI は WSL PATH に非存在のため binding FAIL は環境要因
+  （opencode は /mnt/c 経由で検出）。macOS 実機 smoke は未実施。
