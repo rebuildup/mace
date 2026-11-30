@@ -24,13 +24,13 @@
 # planning mode（CI と同じ。NOT RUN を許容し構造を検査）
 mise run traceability
 # または
-cargo run --bin tracecheck -- --mode planning docs/delivery/traceability.yaml
+cargo run -p mace-dev --bin tracecheck -- --mode planning docs/delivery/traceability.yaml
 
 # Issue の実在を GitHub API で追加確認（gh 認証が必要、任意）
-cargo run --bin tracecheck -- --mode planning --github-repo rebuildup/mace docs/delivery/traceability.yaml
+cargo run -p mace-dev --bin tracecheck -- --mode planning --github-repo rebuildup/mace docs/delivery/traceability.yaml
 
 # qualification mode（RC 用。全 coverage が candidate SHA の証跡付き PASS を要求）
-cargo run --bin tracecheck -- --mode qualification --candidate-sha <sha> docs/delivery/traceability.yaml
+cargo run -p mace-dev --bin tracecheck -- --mode qualification --candidate-sha <sha> docs/delivery/traceability.yaml
 ```
 
 CI（`.github/workflows/ci.yml` の `traceability` job）が pull_request / push(main) で planning mode を実行する。qualification mode の証跡収束は M3-01 (#35) / M3-07 (#42) の範囲。

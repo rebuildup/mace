@@ -293,6 +293,7 @@ mod tests {
 
     fn manifest_path(rel: &str) -> PathBuf {
         Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../..")
             .join("experiments/native-binding")
             .join(rel)
     }

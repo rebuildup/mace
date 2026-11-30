@@ -92,5 +92,5 @@ cat > "${outdir}/result.json" <<EOF
 EOF
 
 echo "captured run ${run_no} -> ${outdir} (exit ${status})"
-echo "next: fill result.json fields, then validate with: cargo run --bin probecheck -- ${outdir}/result.json"
+echo "next: fill result.json fields, then validate with: cargo run -p mace-dev --bin probecheck -- ${outdir}/result.json"
 exit 0

@@ -1,0 +1,761 @@
+//! mace — Mace management CLI (TD §11/§19).
+//!
+//! v0.0.1 scope: local authority serve + marker/participant/target/delivery/
+//! evidence/events management + doctor. Exit codes: 0 ok, 1 error,
+//! 2 usage (clap), 3 authority unreachable/stale endpoint.
+
+use clap::{Parser, Subcommand};
+use mace_protocol::jsonrpc::JsonRpcRequest;
+use mace_protocol::methods;
+use mace_runtime::net;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+
+mod hook;
+mod plugin;
+
+#[derive(Parser)]
+#[command(name = "mace", version, about = "Mace coordination tool")]
+struct Cli {
+    /// Machine-readable JSON output.
+    #[arg(long, global = true)]
+    json: bool,
+    /// Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json).
+    #[arg(long, global = true)]
+    endpoint: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Authority / host lifecycle.
+    Authority {
+        #[command(subcommand)]
+        cmd: AuthorityCmd,
+    },
+    /// Marker management.
+    Marker {
+        #[command(subcommand)]
+        cmd: MarkerCmd,
+    },
+    /// Participant management.
+    Participant {
+        #[command(subcommand)]
+        cmd: ParticipantCmd,
+    },
+    /// Target management.
+    Target {
+        #[command(subcommand)]
+        cmd: TargetCmd,
+    },
+    /// Delivery inspection.
+    Delivery {
+        #[command(subcommand)]
+        cmd: DeliveryCmd,
+    },
+    /// Event streams.
+    Events {
+        #[command(subcommand)]
+        cmd: EventsCmd,
+    },
+    /// Streams listing.
+    Streams {
+        #[command(subcommand)]
+        cmd: StreamsCmd,
+    },
+    /// Verification evidence.
+    Evidence {
+        #[command(subcommand)]
+        cmd: EvidenceCmd,
+    },
+    /// Environment diagnostics.
+    Doctor,
+    /// Harness lifecycle hook handlers (invoked by plugin hooks).
+    Hook {
+        #[command(subcommand)]
+        cmd: HookCmd,
+    },
+    /// Harness-native plugin packaging and lifecycle (ADR-0008).
+    Plugin {
+        #[command(subcommand)]
+        cmd: plugin::PluginCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum HookCmd {
+    /// SessionStart hook.
+    SessionStart,
+    /// UserPromptSubmit hook.
+    PromptSubmit,
+    /// Stop hook.
+    Stop,
+}
+
+#[derive(Subcommand)]
+enum AuthorityCmd {
+    /// Run the authority + host loop on loopback until stopped.
+    Serve {
+        /// SQLite database path.
+        #[arg(long, default_value = ".mace/authority.db")]
+        db: PathBuf,
+        /// Endpoint file path.
+        #[arg(long)]
+        endpoint: Option<PathBuf>,
+    },
+}
+
+#[derive(Subcommand)]
+enum MarkerCmd {
+    /// Create a marker.
+    Create {
+        /// Policy reference.
+        #[arg(long)]
+        policy: String,
+        /// Objective anchor JSON ({source_kind, source_ref, revision, content_digest, acceptance_refs}).
+        #[arg(long)]
+        anchor: Option<String>,
+    },
+    /// Inspect a marker.
+    Inspect { marker_id: String },
+    /// List markers, optionally filtered by status.
+    List {
+        #[arg(long)]
+        status: Option<String>,
+    },
+    /// Stop (authorized closure of) a marker.
+    Stop {
+        marker_id: String,
+        #[arg(long, default_value = "closed via mace cli")]
+        reason: String,
+    },
+}
+
+#[derive(Subcommand)]
+enum ParticipantCmd {
+    /// Register a participant from a JSON file.
+    Register { file: PathBuf },
+    /// Inspect a participant.
+    Inspect { participant_id: String },
+}
+
+#[derive(Subcommand)]
+enum TargetCmd {
+    /// Register a target from a JSON file.
+    Add { file: PathBuf },
+    /// Inspect a target.
+    Inspect { target_id: String },
+}
+
+#[derive(Subcommand)]
+enum DeliveryCmd {
+    /// Submit a delivery from a JSON file (WireDelivery shape).
+    Submit { file: PathBuf },
+    /// Inspect a delivery.
+    Inspect { delivery_id: String },
+    /// List deliveries (receiver-side mailbox discovery).
+    List {
+        /// Filter by marker id.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Filter by participant address.
+        #[arg(long)]
+        participant: Option<String>,
+        /// Filter by state (pending|dispatching|host_accepted|delivered|consumed|failed|unknown).
+        #[arg(long)]
+        state: Option<String>,
+        /// Max results.
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+}
+
+#[derive(Subcommand)]
+enum EventsCmd {
+    /// Read events after a sequence.
+    Read {
+        stream_id: String,
+        #[arg(long, default_value_t = 0)]
+        after: u64,
+        #[arg(long, default_value_t = 200)]
+        limit: u32,
+    },
+    /// Acknowledge contiguous events.
+    Ack {
+        stream_id: String,
+        last_contiguous_seq: u64,
+    },
+}
+
+#[derive(Subcommand)]
+enum StreamsCmd {
+    /// List event streams.
+    List,
+}
+
+#[derive(Subcommand)]
+enum EvidenceCmd {
+    /// Record verification evidence from a JSON file (WireVerificationResult shape).
+    Record { file: PathBuf },
+}
+
+fn endpoint(cli: &Cli) -> PathBuf {
+    cli.endpoint
+        .clone()
+        .unwrap_or_else(net::default_endpoint_path)
+}
+
+fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> ExitCode {
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(value).unwrap());
+    } else {
+        println!("{}", human(value));
+    }
+    ExitCode::SUCCESS
+}
+
+fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
+    let req = JsonRpcRequest::new(method, params);
+    net::rpc(ep, &req).map_err(|e| {
+        eprintln!("error: {e}");
+        match e {
+            net::RpcError::Connect(_) => ExitCode::from(3),
+            _ => ExitCode::FAILURE,
+        }
+    })
+}
+
+fn read_json_file(path: &PathBuf) -> Result<Value, ExitCode> {
+    let text = std::fs::read_to_string(path).map_err(|e| {
+        eprintln!("error: cannot read {}: {e}", path.display());
+        ExitCode::FAILURE
+    })?;
+    serde_json::from_str(&text).map_err(|e| {
+        eprintln!("error: invalid JSON in {}: {e}", path.display());
+        ExitCode::FAILURE
+    })
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let ep = endpoint(&cli);
+    let json_out = cli.json;
+    match cli.command {
+        Command::Authority {
+            cmd:
+                AuthorityCmd::Serve {
+                    db,
+                    endpoint: srv_ep,
+                },
+        } => {
+            let db_path = if db.is_absolute() {
+                db.clone()
+            } else {
+                std::env::current_dir().unwrap_or_default().join(db)
+            };
+            if let Some(parent) = db_path.parent() {
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    eprintln!("error: cannot create db dir: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            let host = match mace_runtime::host::Host::open(&db_path) {
+                Ok(h) => Arc::new(h),
+                Err(e) => {
+                    eprintln!(
+                        "error: cannot open authority store {}: {e}",
+                        db_path.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let ep_path = srv_ep.unwrap_or_else(|| ep.clone());
+            eprintln!(
+                "mace authority serving on {} (db: {})",
+                ep_path.display(),
+                db_path.display()
+            );
+            match net::serve(host, &ep_path, Some(&db_path)) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: serve failed: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Command::Marker { cmd } => marker_cmd(&ep, json_out, cmd),
+        Command::Participant { cmd } => match cmd {
+            ParticipantCmd::Register { file } => {
+                let v = match read_json_file(&file) {
+                    Ok(v) => v,
+                    Err(c) => return c,
+                };
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_PARTICIPANT_REGISTER,
+                    json!({"participant": v}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |_| "participant registered".into()),
+                    Err(c) => c,
+                }
+            }
+            ParticipantCmd::Inspect { participant_id } => {
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_PARTICIPANT_GET,
+                    json!({"participant_id": participant_id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        v.pointer("/participant/status")
+                            .and_then(Value::as_str)
+                            .map(|s| {
+                                format!("participant {}: {}", v["participant"]["participant_id"], s)
+                            })
+                            .unwrap_or_else(|| serde_json::to_string_pretty(v).unwrap())
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
+        Command::Target { cmd } => match cmd {
+            TargetCmd::Add { file } => {
+                let v = match read_json_file(&file) {
+                    Ok(v) => v,
+                    Err(c) => return c,
+                };
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_TARGET_REGISTER,
+                    json!({"target": v}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |_| "target registered".into()),
+                    Err(c) => c,
+                }
+            }
+            TargetCmd::Inspect { target_id } => {
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_TARGET_GET,
+                    json!({"target_id": target_id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        v.pointer("/target/identity_fingerprint")
+                            .and_then(Value::as_str)
+                            .map(|s| {
+                                format!("target {}: fingerprint {s}", v["target"]["target_id"])
+                            })
+                            .unwrap_or_else(|| serde_json::to_string_pretty(v).unwrap())
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
+        Command::Delivery { cmd } => match cmd {
+            DeliveryCmd::Submit { file } => {
+                let v = match read_json_file(&file) {
+                    Ok(v) => v,
+                    Err(c) => return c,
+                };
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_SUBMIT,
+                    json!({"delivery": v}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "delivery {}: {}{}",
+                            v["delivery_id"],
+                            v["state"],
+                            if v["replayed"].as_bool() == Some(true) {
+                                " (replayed)"
+                            } else {
+                                ""
+                            }
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Inspect { delivery_id } => {
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_INSPECT,
+                    json!({"delivery_id": delivery_id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!("delivery {}: {}", v["delivery_id"], v["state"])
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::List {
+                marker,
+                participant,
+                state,
+                limit,
+            } => {
+                let mut params = serde_json::Map::new();
+                if let Some(m) = marker {
+                    params.insert("marker_id".into(), json!(m));
+                }
+                if let Some(p) = participant {
+                    params.insert("participant_id".into(), json!(p));
+                }
+                if let Some(s) = state {
+                    params.insert("state".into(), json!(s));
+                }
+                if let Some(l) = limit {
+                    params.insert("limit".into(), json!(l));
+                }
+                match rpc(&ep, methods::method::DELIVERY_LIST, Value::Object(params)) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        let n = v["deliveries"].as_array().map_or(0, Vec::len);
+                        format!("{n} delivery(ies)")
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
+        Command::Events { cmd } => match cmd {
+            EventsCmd::Read {
+                stream_id,
+                after,
+                limit,
+            } => match rpc(
+                &ep,
+                methods::method::EVENTS_READ,
+                json!({"stream_id": stream_id, "after_seq": after, "limit": limit}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    let n = v["events"].as_array().map(|a| a.len()).unwrap_or(0);
+                    format!("{} event(s), contiguous_upto={}", n, v["contiguous_upto"])
+                }),
+                Err(c) => c,
+            },
+            EventsCmd::Ack {
+                stream_id,
+                last_contiguous_seq,
+            } => match rpc(
+                &ep,
+                methods::method::EVENTS_ACK,
+                json!({"stream_id": stream_id, "last_contiguous_seq": last_contiguous_seq}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| format!("acked seq {}", v["acked_seq"])),
+                Err(c) => c,
+            },
+        },
+        Command::Streams {
+            cmd: StreamsCmd::List,
+        } => match rpc(&ep, methods::method::STREAMS_LIST, json!({})) {
+            Ok(r) => emit(json_out, &r, |v| {
+                v["streams"]
+                    .as_array()
+                    .map(|a| {
+                        a.iter()
+                            .map(|s| {
+                                format!(
+                                    "{} ({}) latest={}",
+                                    s["stream_id"].as_str().unwrap_or("?"),
+                                    s["kind"].as_str().unwrap_or("?"),
+                                    s["latest_seq"]
+                                )
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .unwrap_or_default()
+            }),
+            Err(c) => c,
+        },
+        Command::Evidence {
+            cmd: EvidenceCmd::Record { file },
+        } => {
+            let v = match read_json_file(&file) {
+                Ok(v) => v,
+                Err(c) => return c,
+            };
+            match rpc(
+                &ep,
+                methods::method::EVIDENCE_RECORD,
+                json!({"evidence": v}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "evidence {}{}",
+                        v["evidence_id"],
+                        if v["replayed"].as_bool() == Some(true) {
+                            " (replayed)"
+                        } else {
+                            ""
+                        }
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        Command::Doctor => doctor(&ep, json_out),
+        Command::Hook { cmd } => {
+            match cmd {
+                HookCmd::SessionStart => hook::session_start(),
+                HookCmd::PromptSubmit => hook::prompt_submit(),
+                HookCmd::Stop => hook::stop(),
+            }
+            ExitCode::SUCCESS
+        }
+        Command::Plugin { cmd } => plugin::run(cmd, json_out),
+    }
+}
+
+fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
+    match cmd {
+        MarkerCmd::Create { policy, anchor } => {
+            let anchor_json = match anchor {
+                Some(a) => match serde_json::from_str(&a) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("error: invalid --anchor JSON: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                None => {
+                    json!({"source_kind": "unspecified", "source_ref": "", "revision": "0", "content_digest": format!("sha256:{}", "0".repeat(64)), "acceptance_refs": []})
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_CREATE,
+                json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {} created (generation={}, revision={})",
+                        v["marker_id"], v["generation"], v["revision"]
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Inspect { marker_id } => {
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_GET,
+                json!({"marker_id": marker_id}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    let m = &v["marker"];
+                    format!(
+                        "marker {}: status={} generation={} revision={}",
+                        m["marker_id"].as_str().unwrap_or("?"),
+                        m["status"].as_str().unwrap_or("?"),
+                        m["current_generation"],
+                        m["revision"]
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::List { status } => {
+            let params = match status {
+                Some(s) => json!({"status": s}),
+                None => json!({}),
+            };
+            match rpc(ep, methods::method::ADMIN_MARKER_LIST, params) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    v["markers"]
+                        .as_array()
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Value::as_str)
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_default()
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Stop { marker_id, reason } => {
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_STOP,
+                json!({"marker_id": marker_id, "reason": reason}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["status"].as_str().unwrap_or("?")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+    }
+}
+
+struct Check {
+    name: &'static str,
+    ok: bool,
+    detail: String,
+    critical: bool,
+}
+
+fn doctor(ep: &Path, json_out: bool) -> ExitCode {
+    let mut checks: Vec<Check> = Vec::new();
+
+    // 1. Endpoint file
+    let ep_exists = ep.exists();
+    checks.push(Check {
+        name: "endpoint_file",
+        ok: ep_exists,
+        detail: ep.display().to_string(),
+        critical: true,
+    });
+
+    // 2. Authority reachable + protocol version
+    if ep_exists {
+        match net::rpc(
+            ep,
+            &JsonRpcRequest::new(methods::method::HOST_STATUS, Value::Null),
+        ) {
+            Ok(v) => checks.push(Check {
+                name: "authority",
+                ok: true,
+                detail: format!(
+                    "host_instance={} protocol={}",
+                    v["host_instance_id"],
+                    env!("CARGO_PKG_VERSION")
+                ),
+                critical: true,
+            }),
+            Err(e) => checks.push(Check {
+                name: "authority",
+                ok: false,
+                detail: e.to_string(),
+                critical: true,
+            }),
+        }
+    } else {
+        checks.push(Check {
+            name: "authority",
+            ok: false,
+            detail: "not checked (no endpoint)".into(),
+            critical: true,
+        });
+    }
+
+    // 3. Database integrity: open the store read path (applies pragmas;
+    // migrations are idempotent). Path comes from endpoint file if present.
+    if ep_exists {
+        if let Ok(text) = std::fs::read_to_string(ep) {
+            if let Ok(v) = serde_json::from_str::<Value>(&text) {
+                if let Some(db) = v["db_path"].as_str() {
+                    let db_path = PathBuf::from(db);
+                    if db_path.exists() {
+                        match mace_runtime::store::SqliteStore::open(&db_path) {
+                            Ok(_) => checks.push(Check {
+                                name: "sqlite",
+                                ok: true,
+                                detail: format!("{} readable", db_path.display()),
+                                critical: true,
+                            }),
+                            Err(e) => checks.push(Check {
+                                name: "sqlite",
+                                ok: false,
+                                detail: format!("{}: {e}", db_path.display()),
+                                critical: true,
+                            }),
+                        }
+                    } else {
+                        checks.push(Check {
+                            name: "sqlite",
+                            ok: false,
+                            detail: format!("db file missing: {}", db_path.display()),
+                            critical: true,
+                        });
+                    }
+                }
+            }
+        }
+    }
+
+    // 4. Binding detection: known ACP-capable agent binaries on PATH.
+    for (name, probe) in [
+        ("claude-agent-acp", "claude-agent-acp"),
+        ("claude", "claude"),
+        ("opencode", "opencode"),
+        ("codex", "codex"),
+    ] {
+        let found = find_on_path(probe);
+        let detail = match &found {
+            Some(p) => format!("{name}: {p}"),
+            None => format!("{name}: not found"),
+        };
+        checks.push(Check {
+            name: "binding",
+            ok: found.is_some(),
+            detail,
+            critical: false,
+        });
+    }
+
+    // 5. Version / protocol
+    checks.push(Check {
+        name: "version",
+        ok: true,
+        detail: format!(
+            "mace-cli {} protocol v{}",
+            env!("CARGO_PKG_VERSION"),
+            mace_protocol::types::PROTOCOL_VERSION
+        ),
+        critical: false,
+    });
+
+    let all_ok = checks.iter().all(|c| c.ok || !c.critical);
+    if json_out {
+        let v = json!({
+            "ok": all_ok,
+            "checks": checks.iter().map(|c| json!({
+                "name": c.name, "ok": c.ok, "critical": c.critical, "detail": c.detail,
+            })).collect::<Vec<_>>(),
+        });
+        println!("{}", serde_json::to_string_pretty(&v).unwrap());
+    } else {
+        for c in &checks {
+            println!(
+                "{} {} {} — {}",
+                if c.ok { "ok  " } else { "FAIL" },
+                c.name,
+                if c.critical { "(critical)" } else { "" },
+                c.detail
+            );
+        }
+        println!("doctor: {}", if all_ok { "healthy" } else { "degraded" });
+    }
+    if all_ok {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
+    }
+}
+
+fn find_on_path(name: &str) -> Option<String> {
+    let path_var = std::env::var_os("PATH")?;
+    let exts: Vec<String> = if cfg!(windows) {
+        vec![".exe".into(), ".cmd".into(), ".bat".into(), String::new()]
+    } else {
+        vec![String::new()]
+    };
+    for dir in std::env::split_paths(&path_var) {
+        for ext in &exts {
+            let candidate = dir.join(format!("{name}{ext}"));
+            if candidate.is_file() {
+                return Some(candidate.display().to_string());
+            }
+        }
+    }
+    None
+}
