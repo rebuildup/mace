@@ -33,8 +33,14 @@ mace plugin remove --harness <name>         # 解除（mace 管理ファイル�
 
 - claude-code / codex: `mace` CLI が embed した `.claude-plugin` marketplace
   bundle を各ハーネスのネイティブ plugin 機構で導入する。
-- opencode: `@opencode/plugin` 製の `mace.ts`（`mace_status` tool + session
-  context hook）を user plugins ディレクトリへ配置する。
+- opencode: `@opencode/plugin` 製の `mace.ts`（`mace_status` / `mace_send` /
+  `mace_await` / `mace_complete` tool + session context hook）を user plugins
+  ディレクトリへ配置する。
+- claude-code: bundle 同梱の `.mcp.json` により `mace mcp`（stdio MCP server）
+  が MCP tools として登録される。codex は `~/.codex/config.toml` の
+  `[mcp_servers.mace]` に `command = "mace"`, `args = ["mcp"]` を手動追加する
+  （plugin 同梱の自動導入経路は未実装）。MCP server は `MACE_ENDPOINT` /
+  `MACE_STATE_DIR` / `.mace/authority.json` の順で endpoint を解決する。
 
 ## 3. hook の動作
 
@@ -50,8 +56,9 @@ hook は `mace hook <name>` として実装され、authority 未到達時も ex
 ## 4. 最小協調ループ（dogfooding）
 
 plugin ロード済みのハーネスセッション内で、エージェントは自分の shell/Bash
-tool から `mace` CLI を実行できる。これが v0.0.1 の「書き込み」経路である
-（plugin hook 自体は読み取り専用の context 注入）。
+tool から `mace` CLI を実行できる。opencode は plugin tools、claude-code は
+MCP tools（`mace mcp`）が native 経路として使える（v0.0.1 時点では CLI が
+唯一の「書き込み」経路だった）。
 
 ```sh
 mace marker create --policy <policy> --anchor '<json>'   # marker 作成
