@@ -226,6 +226,9 @@ enum DeliveryCmd {
         /// Filter by state (pending|dispatching|host_accepted|delivered|consumed|failed|unknown).
         #[arg(long)]
         state: Option<String>,
+        /// Only deliveries replying to this delivery id.
+        #[arg(long)]
+        reply_to: Option<String>,
         /// Max results.
         #[arg(long)]
         limit: Option<u32>,
@@ -246,6 +249,9 @@ enum DeliveryCmd {
         /// Comma-separated states to wait for.
         #[arg(long)]
         states: Option<String>,
+        /// Only deliveries replying to this delivery id.
+        #[arg(long)]
+        reply_to: Option<String>,
         /// Max wait in milliseconds.
         #[arg(long, default_value_t = 30000)]
         timeout_ms: u64,
@@ -668,6 +674,7 @@ fn main() -> ExitCode {
                 marker,
                 participant,
                 state,
+                reply_to,
                 limit,
             } => {
                 let mut params = serde_json::Map::new();
@@ -679,6 +686,9 @@ fn main() -> ExitCode {
                 }
                 if let Some(s) = state {
                     params.insert("state".into(), json!(s));
+                }
+                if let Some(rt) = reply_to {
+                    params.insert("reply_to".into(), json!(rt));
                 }
                 if let Some(l) = limit {
                     params.insert("limit".into(), json!(l));
@@ -709,6 +719,7 @@ fn main() -> ExitCode {
                 participant,
                 marker,
                 states,
+                reply_to,
                 timeout_ms,
             } => {
                 let mut params = serde_json::Map::new();
@@ -721,6 +732,9 @@ fn main() -> ExitCode {
                 }
                 if let Some(m) = marker {
                     params.insert("marker_id".into(), json!(m));
+                }
+                if let Some(rt) = reply_to {
+                    params.insert("reply_to".into(), json!(rt));
                 }
                 if let Some(s) = states {
                     params.insert(
