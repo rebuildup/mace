@@ -167,6 +167,9 @@ pub struct DeliveryListParams {
     pub participant_id: Option<ParticipantId>,
     #[serde(default)]
     pub state: Option<DeliveryState>,
+    /// Only deliveries replying to this delivery id (native_reply correlation).
+    #[serde(default)]
+    pub reply_to: Option<DeliveryId>,
     #[serde(default)]
     pub limit: Option<u32>,
 }
@@ -201,6 +204,9 @@ pub struct DeliveryAwaitParams {
     pub marker_id: Option<MarkerId>,
     #[serde(default)]
     pub participant_id: Option<ParticipantId>,
+    /// Only deliveries replying to this delivery id (native_reply correlation).
+    #[serde(default)]
+    pub reply_to: Option<DeliveryId>,
     /// States considered actionable; defaults to all non-terminal states.
     #[serde(default)]
     pub states: Option<Vec<DeliveryState>>,
