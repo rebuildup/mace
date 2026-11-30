@@ -243,7 +243,25 @@ fn call_await(args: &Value) -> Result<Value, String> {
                 .collect::<Vec<_>>()
         );
     }
-    rpc(methods::method::DELIVERY_AWAIT, params)
+    let res = rpc(methods::method::DELIVERY_AWAIT, params)?;
+    // Binding-side notify parity with the opencode plugin: a delivery that
+    // reached this harness via await is reported native_accepted so the
+    // record advances host_accepted -> delivered. Best effort.
+    if let Some(d) = res.get("delivery") {
+        if d.get("state").and_then(Value::as_str) == Some("host_accepted") {
+            if let Some(did) = d.get("delivery_id").and_then(Value::as_str) {
+                let _ = rpc(
+                    methods::method::DELIVERY_TRANSITION,
+                    json!({
+                        "delivery_id": did,
+                        "event": { "event": "native_accepted" },
+                        "actor": "mace-mcp:mace_await",
+                    }),
+                );
+            }
+        }
+    }
+    Ok(res)
 }
 
 fn call_complete(args: &Value) -> Result<Value, String> {
