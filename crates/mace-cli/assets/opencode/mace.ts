@@ -124,9 +124,49 @@ export default Plugin.define({
               timeout_ms: timeout,
             }, timeout + 15000)
             if (res?.timed_out) return { content: "null" }
-            return { content: JSON.stringify(res?.delivery ?? null) }
+            const delivery = res?.delivery ?? null
+            // Binding-side notify: the delivery reached this harness, so
+            // report native_accepted (host_accepted -> delivered). Best
+            // effort; already-delivered or terminal records are ignored.
+            if (delivery?.delivery_id && delivery?.state === "host_accepted") {
+              // Awaited so a follow-up mace_complete sees `delivered`.
+              await rpc("delivery.transition", {
+                delivery_id: delivery.delivery_id,
+                event: { event: "native_accepted" },
+                actor: "opencode-plugin:mace_await",
+              }, 5000).catch(() => {})
+            }
+            return { content: JSON.stringify(delivery) }
           } catch (e: any) {
             return { content: `mace_await error: ${e?.message ?? e}` }
+          }
+        },
+      })
+    })
+
+    // Result return: complete a delivered delivery with a result reference.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "mace_complete",
+        description: "Complete a Mace delivery with a result reference (CAS ref or inline locator). Drives the delivery to consumed and records result_ref/result_digest.",
+        input: {
+          type: "object",
+          properties: {
+            delivery_id: { type: "string", description: "Delivery UUID to complete" },
+            result_ref: { type: "string", description: "Result reference (e.g. reply:answer=42)" },
+            result_digest: { type: "string", description: "Optional digest of the result payload" },
+          },
+          required: ["delivery_id"],
+        },
+        async execute(args: any) {
+          try {
+            const params: any = { delivery_id: args?.delivery_id }
+            if (args?.result_ref) params.result_ref = args.result_ref
+            if (args?.result_digest) params.result_digest = args.result_digest
+            const res: any = await rpc("delivery.complete", params, 10000)
+            return { content: JSON.stringify(res ?? null) }
+          } catch (e: any) {
+            return { content: `mace_complete error: ${e?.message ?? e}` }
           }
         },
       })

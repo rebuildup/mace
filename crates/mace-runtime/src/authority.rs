@@ -346,9 +346,29 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
         result_digest: None,
     };
     store.upsert_delivery(&delivery).map_err(store_err)?;
+    // v0.0.x colocates the authority and host durable store (`Host::open`
+    // shares this `SqliteStore`), so the host-side prefix of the TD 8.5
+    // machine is driven here: persist dispatch, then host durable receipt.
+    // The binding still reports `native_accepted` when the delivery is
+    // surfaced into the harness (ADR-0009).
+    let mut state = delivery.state;
+    for ev in [
+        mace_core::delivery::DeliveryEvent::DispatchPersisted,
+        mace_core::delivery::DeliveryEvent::HostDurableReceipt,
+    ] {
+        state = transition_delivery(
+            store,
+            delivery.delivery_id,
+            ev,
+            Some("authority.submit"),
+            None,
+            None,
+        )?
+        .1;
+    }
     Ok(serde_json::to_value(DeliverySubmitResult {
         delivery_id: delivery.delivery_id,
-        state: delivery.state,
+        state,
         replayed: false,
     })
     .unwrap())
@@ -606,21 +626,40 @@ mod tests {
     }
 
     #[test]
+    fn submit_auto_advances_to_host_accepted() {
+        let (store, mid) = store_with_marker();
+        let res = call(
+            &store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": mid,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": 0,
+                "address": {"kind": "participant", "participant_id": ParticipantId::new()},
+                "mode": "normal",
+                "payload_ref": "test/task",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        )
+        .unwrap();
+        // Authority and host share the store in v0.0.x, so submit drives
+        // dispatch_persisted + host_durable_receipt itself (ADR-0009).
+        assert_eq!(res["state"], "host_accepted");
+    }
+
+    #[test]
     fn full_transition_path_to_consumed() {
         let (store, mid) = store_with_marker();
         let did = submit(&store, mid, &ParticipantId::new().to_string());
-        for ev in [
-            "dispatch_persisted",
-            "host_durable_receipt",
-            "native_accepted",
-        ] {
-            call(
-                &store,
-                methods::method::DELIVERY_TRANSITION,
-                serde_json::json!({"delivery_id": did, "event": {"event": ev}, "actor": "test"}),
-            )
-            .unwrap();
-        }
+        // Submit already advanced the record to host_accepted; the binding
+        // reports native_accepted when the delivery reaches the harness.
+        call(
+            &store,
+            methods::method::DELIVERY_TRANSITION,
+            serde_json::json!({"delivery_id": did, "event": {"event": "native_accepted"}, "actor": "test"}),
+        )
+        .unwrap();
         let res = call(
             &store,
             methods::method::DELIVERY_COMPLETE,
