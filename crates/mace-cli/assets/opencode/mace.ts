@@ -80,6 +80,46 @@ async function markerSummary(): Promise<string> {
   }
 }
 
+// Participant-aware delivery notify (ADR-0009): surfaces actionable
+// deliveries into the session context and acknowledges host_accepted
+// records on behalf of the binding (native_accepted -> delivered).
+async function deliveryNotify(): Promise<string | null> {
+  const pid = process.env.MACE_PARTICIPANT_ID
+  if (!pid) return null
+  try {
+    const res: any = await rpc("delivery.list", { participant_id: pid })
+    const deliveries: any[] = res?.deliveries ?? []
+    const actionable = deliveries.filter(
+      (d) => d.state !== "consumed" && d.state !== "failed",
+    )
+    if (actionable.length === 0) return null
+    for (const d of actionable) {
+      if (d.state === "host_accepted" && d.delivery_id) {
+        await rpc("delivery.transition", {
+          delivery_id: d.delivery_id,
+          event: { event: "native_accepted" },
+          actor: "opencode-plugin:notify",
+        }, 5000).catch(() => {})
+      }
+    }
+    const shown = actionable
+      .slice(0, 10)
+      .map((d) => `${d.delivery_id}(${d.mode},${d.payload_ref})`)
+      .join(", ")
+    const more = actionable.length > 10 ? ` +${actionable.length - 10} more` : ""
+    return `Mace deliveries for ${pid}: ${actionable.length} actionable — ${shown}${more}. Reply via mace_complete; wait via mace_await.`
+  } catch {
+    return null
+  }
+}
+
+async function sessionContext(): Promise<string> {
+  const parts = [await markerSummary()]
+  const dn = await deliveryNotify()
+  if (dn) parts.push(dn)
+  return parts.join(" ")
+}
+
 export default Plugin.define({
   id: "mace",
   async setup(ctx) {
@@ -90,7 +130,7 @@ export default Plugin.define({
         description: "Query the local Mace authority for marker/coordination state.",
         input: { type: "object", properties: {} },
         async execute() {
-          const summary = await markerSummary()
+          const summary = await sessionContext()
           let streams = ""
           try {
             const s: any = await rpc("streams.list", {})
@@ -175,7 +215,7 @@ export default Plugin.define({
     try {
       const hooks = (ctx as any).hook
       if (hooks?.session?.start) {
-        hooks.session.start(async () => ({ context: await markerSummary() }))
+        hooks.session.start(async () => ({ context: await sessionContext() }))
       }
     } catch { /* hook API shape may differ by version; tool still works */ }
     return () => {}
