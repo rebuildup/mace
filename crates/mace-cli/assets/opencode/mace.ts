@@ -93,7 +93,13 @@ async function deliveryNotify(): Promise<string | null> {
       (d) => d.state !== "consumed" && d.state !== "failed",
     )
     if (actionable.length === 0) return null
-    for (const d of actionable) {
+    // Surface unacknowledged deliveries first and acknowledge only what is
+    // shown, so a backlog cannot starve unseen host_accepted records.
+    const ordered = [...actionable].sort(
+      (a, b) => (a.state === "host_accepted" ? 0 : 1) - (b.state === "host_accepted" ? 0 : 1),
+    )
+    const shownItems = ordered.slice(0, 10)
+    for (const d of shownItems) {
       if (d.state === "host_accepted" && d.delivery_id) {
         await rpc("delivery.transition", {
           delivery_id: d.delivery_id,
@@ -102,8 +108,7 @@ async function deliveryNotify(): Promise<string | null> {
         }, 5000).catch(() => {})
       }
     }
-    const shown = actionable
-      .slice(0, 10)
+    const shown = shownItems
       .map((d) => `${d.delivery_id}(${d.mode},${d.payload_ref})`)
       .join(", ")
     const more = actionable.length > 10 ? ` +${actionable.length - 10} more` : ""
@@ -136,7 +141,7 @@ export default Plugin.define({
             const s: any = await rpc("streams.list", {})
             streams = ` Streams: ${(s?.streams ?? []).map((x: any) => `${x.stream_id}(${x.kind},latest=${x.latest_seq})`).join(", ") || "none"}.`
           } catch { /* ignore */ }
-          return { content: summary + streams }
+          return { output: summary + streams }
         },
       })
     })
@@ -166,7 +171,7 @@ export default Plugin.define({
             if (args?.delivery_id) params.delivery_id = args.delivery_id
             if (args?.states) params.states = String(args.states).split(",").map((s: string) => s.trim())
             const res: any = await rpc("delivery.await", params, timeout + 15000)
-            if (res?.timed_out) return { content: "null" }
+            if (res?.timed_out) return { output: "null" }
             const delivery = res?.delivery ?? null
             // Binding-side notify: the delivery reached this harness, so
             // report native_accepted (host_accepted -> delivered). Best
@@ -179,9 +184,9 @@ export default Plugin.define({
                 actor: "opencode-plugin:mace_await",
               }, 5000).catch(() => {})
             }
-            return { content: JSON.stringify(delivery) }
+            return { output: JSON.stringify(delivery) }
           } catch (e: any) {
-            return { content: `mace_await error: ${e?.message ?? e}` }
+            return { output: `mace_await error: ${e?.message ?? e}` }
           }
         },
       })
@@ -207,9 +212,9 @@ export default Plugin.define({
             if (args?.result_ref) params.result_ref = args.result_ref
             if (args?.result_digest) params.result_digest = args.result_digest
             const res: any = await rpc("delivery.complete", params, 10000)
-            return { content: JSON.stringify(res ?? null) }
+            return { output: JSON.stringify(res ?? null) }
           } catch (e: any) {
-            return { content: `mace_complete error: ${e?.message ?? e}` }
+            return { output: `mace_complete error: ${e?.message ?? e}` }
           }
         },
       })

@@ -35,6 +35,13 @@ jobs:
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
-          for crate in mace-core mace-protocol mace-runtime mace-bindings mace-cli; do
+          # mace-core has no mace deps; verify it dry-run before publish.
+          cargo publish -p mace-core --locked --dry-run
+          cargo publish -p mace-core --locked
+          # Each dependent crate dry-runs against the already-published
+          # predecessors, so a packaging/metadata failure stops the
+          # release before a partial publish.
+          for crate in mace-protocol mace-runtime mace-bindings mace-cli; do
+            cargo publish -p "$crate" --locked --dry-run
             cargo publish -p "$crate" --locked
           done
