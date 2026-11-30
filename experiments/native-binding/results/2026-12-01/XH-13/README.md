@@ -37,10 +37,14 @@ resume 後の agent が**自律的に**未処理 delivery を発見・完了で�
   delivery `71dd18f4` は `consumed`（result_ref 記録済み、
   authority.db 一次証跡）。
 - **正直な記録**:
-  - transport は **CLI**。resume 直後の authority 一時 unreachable で
+  - transport は **CLI**。resume 直後の authority unreachable で
     `mace/mace_status` MCP tool が failed となり CLI に fallback。
-    原因は未特定の一過性接続拒否（直後に回復、authority プロセスは
-    継続稼働）。MCP-native resume leg の再実証は残課題。
+    **根本原因（後日特定）**: authority 再起動時に port が ephemeral
+    再割当（55783→58917）され `authority.json` は更新されたが、
+    repo 内 `.mace/authority.json`（endpoint fallback copy）が stale
+    のまま残り、default discovery 経路が死んだ port を指していた。
+    authority 自体は正常稼働しており障害ではない。MCP-native での
+    resume leg の再実証は残課題。
   - resume 起動（`codex exec resume`）は operator 操作 — agent が
     自分の session を resume することは構造上不可能であり、
     「非誘導」の範囲は resume 後の session 内行動と解釈した。

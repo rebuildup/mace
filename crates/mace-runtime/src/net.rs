@@ -37,14 +37,20 @@ pub fn default_endpoint_path() -> PathBuf {
         .join("authority.json")
 }
 
-/// Binds 127.0.0.1:0, writes the endpoint file, and serves connections
-/// forever (one thread per connection). Returns the bound port.
+/// Binds 127.0.0.1 (fixed `port` when given, otherwise ephemeral :0),
+/// writes the endpoint file, and serves connections forever (one thread
+/// per connection). Returns the bound port.
 pub fn serve(
     host: Arc<Host>,
     endpoint_path: &Path,
     db_path: Option<&Path>,
+    port: Option<u16>,
 ) -> std::io::Result<u16> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let bind = match port {
+        Some(p) => format!("127.0.0.1:{p}"),
+        None => "127.0.0.1:0".to_string(),
+    };
+    let listener = TcpListener::bind(&bind)?;
     let port = listener.local_addr()?.port();
     listener.set_nonblocking(false)?;
 
