@@ -446,18 +446,20 @@ fn transition_delivery(
         d.result_digest = result_digest.map(str::to_string);
     }
     store.upsert_delivery(&d).map_err(store_err)?;
-    let _ = store.record_transition(&TransitionRecord {
-        marker_id: Some(d.marker_id),
-        entity: "delivery".into(),
-        entity_id: d.delivery_id.to_string(),
-        from_state: Some(format!("{from:?}")),
-        to_state: format!("{:?}", d.state),
-        at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
-        detail: serde_json::json!({
-            "event": serde_json::to_value(&event).unwrap_or(Value::Null),
-            "actor": actor,
-        }),
-    });
+    store
+        .record_transition(&TransitionRecord {
+            marker_id: Some(d.marker_id),
+            entity: "delivery".into(),
+            entity_id: d.delivery_id.to_string(),
+            from_state: Some(format!("{from:?}")),
+            to_state: format!("{:?}", d.state),
+            at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+            detail: serde_json::json!({
+                "event": serde_json::to_value(&event).unwrap_or(Value::Null),
+                "actor": actor,
+            }),
+        })
+        .map_err(store_err)?;
     Ok((d.delivery_id, d.state))
 }
 
