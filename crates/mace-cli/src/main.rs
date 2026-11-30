@@ -171,6 +171,49 @@ enum DeliveryCmd {
         #[arg(long)]
         limit: Option<u32>,
     },
+    /// Show the full durable delivery record.
+    Get { delivery_id: String },
+    /// Wait (server-side long-poll) for a matching delivery.
+    Await {
+        /// Filter by participant address.
+        #[arg(long)]
+        participant: Option<String>,
+        /// Filter by marker id.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Comma-separated states to wait for.
+        #[arg(long)]
+        states: Option<String>,
+        /// Max wait in milliseconds.
+        #[arg(long, default_value_t = 30000)]
+        timeout_ms: u64,
+    },
+    /// Report a delivery state-machine event (host/binding driver).
+    Transition {
+        delivery_id: String,
+        /// Event: dispatch_persisted|host_durable_receipt|native_accepted|
+        /// native_rejected|outcome_uncertain|connection_lost|reconciled|retry_permitted|completion_observed
+        #[arg(long)]
+        event: String,
+        /// Optional actor label for the transition log.
+        #[arg(long)]
+        actor: Option<String>,
+        /// For reconciled events: target state.
+        #[arg(long)]
+        to: Option<String>,
+    },
+    /// Complete a delivered delivery with an optional result reference.
+    Complete {
+        delivery_id: String,
+        /// Result reference (CAS ref or inline locator).
+        #[arg(long)]
+        result_ref: Option<String>,
+        /// Result payload digest.
+        #[arg(long)]
+        result_digest: Option<String>,
+        #[arg(long)]
+        actor: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -218,8 +261,19 @@ fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> 
 }
 
 fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
-    let req = JsonRpcRequest::new(method, params);
-    net::rpc(ep, &req).map_err(|e| {
+    let req = JsonRpcRequest::new(method, params.clone());
+    // Long-poll methods need a client read timeout beyond the server wait.
+    let read_timeout = if method == methods::method::DELIVERY_AWAIT {
+        let wait_ms = params
+            .get("timeout_ms")
+            .and_then(Value::as_u64)
+            .unwrap_or(30_000)
+            .min(300_000);
+        std::time::Duration::from_millis(wait_ms + 15_000)
+    } else {
+        std::time::Duration::from_secs(30)
+    };
+    net::rpc_timeout(ep, &req, read_timeout).map_err(|e| {
         eprintln!("error: {e}");
         match e {
             net::RpcError::Connect(_) => ExitCode::from(3),
@@ -414,6 +468,114 @@ fn main() -> ExitCode {
                     Ok(r) => emit(json_out, &r, |v| {
                         let n = v["deliveries"].as_array().map_or(0, Vec::len);
                         format!("{n} delivery(ies)")
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Get { delivery_id } => match rpc(
+                &ep,
+                methods::method::DELIVERY_GET,
+                json!({"delivery_id": delivery_id}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "delivery {}: {}",
+                        v["delivery"]["delivery_id"], v["delivery"]["state"]
+                    )
+                }),
+                Err(c) => c,
+            },
+            DeliveryCmd::Await {
+                participant,
+                marker,
+                states,
+                timeout_ms,
+            } => {
+                let mut params = serde_json::Map::new();
+                params.insert("timeout_ms".into(), json!(timeout_ms));
+                if let Some(p) = participant {
+                    params.insert("participant_id".into(), json!(p));
+                }
+                if let Some(m) = marker {
+                    params.insert("marker_id".into(), json!(m));
+                }
+                if let Some(s) = states {
+                    params.insert(
+                        "states".into(),
+                        json!(s.split(',').map(str::trim).collect::<Vec<_>>()),
+                    );
+                }
+                match rpc(&ep, methods::method::DELIVERY_AWAIT, Value::Object(params)) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        if v["timed_out"].as_bool() == Some(true) {
+                            "await timed out".to_string()
+                        } else {
+                            format!("delivery {}", v["delivery"]["delivery_id"])
+                        }
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Transition {
+                delivery_id,
+                event,
+                actor,
+                to,
+            } => {
+                let mut ev = serde_json::Map::new();
+                ev.insert("event".into(), json!(event));
+                if event == "reconciled" {
+                    match to {
+                        Some(t) => {
+                            ev.insert("state".into(), json!(t));
+                        }
+                        None => {
+                            eprintln!("--to <state> is required for reconciled events");
+                            return ExitCode::from(2);
+                        }
+                    }
+                }
+                let mut params = serde_json::Map::new();
+                params.insert("delivery_id".into(), json!(delivery_id));
+                params.insert("event".into(), Value::Object(ev));
+                if let Some(a) = actor {
+                    params.insert("actor".into(), json!(a));
+                }
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_TRANSITION,
+                    Value::Object(params),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!("delivery {}: {}", v["delivery_id"], v["state"])
+                    }),
+                    Err(c) => c,
+                }
+            }
+            DeliveryCmd::Complete {
+                delivery_id,
+                result_ref,
+                result_digest,
+                actor,
+            } => {
+                let mut params = serde_json::Map::new();
+                params.insert("delivery_id".into(), json!(delivery_id));
+                if let Some(r) = result_ref {
+                    params.insert("result_ref".into(), json!(r));
+                }
+                if let Some(d) = result_digest {
+                    params.insert("result_digest".into(), json!(d));
+                }
+                if let Some(a) = actor {
+                    params.insert("actor".into(), json!(a));
+                }
+                match rpc(
+                    &ep,
+                    methods::method::DELIVERY_COMPLETE,
+                    Value::Object(params),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!("delivery {}: {}", v["delivery_id"], v["state"])
                     }),
                     Err(c) => c,
                 }

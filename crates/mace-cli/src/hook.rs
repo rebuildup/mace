@@ -54,6 +54,38 @@ fn marker_summary() -> Option<String> {
     ))
 }
 
+/// Pending/actionable delivery count for context injection (ADR-0009:
+/// hooks surface inbound work so agents do not need to poll spontaneously).
+fn delivery_summary() -> Option<String> {
+    let list = try_rpc(methods::method::DELIVERY_LIST, json!({}))?;
+    let deliveries = list["deliveries"].as_array()?;
+    let actionable = deliveries
+        .iter()
+        .filter(|d| !matches!(d["state"].as_str(), Some("consumed") | Some("failed")))
+        .count();
+    if actionable == 0 {
+        return None;
+    }
+    Some(format!(
+        "Mace deliveries: {actionable} actionable (non-terminal). Use `mace delivery list` / `mace delivery await` to receive."
+    ))
+}
+
+fn context() -> Option<String> {
+    let mut parts = Vec::new();
+    if let Some(s) = marker_summary() {
+        parts.push(s);
+    }
+    if let Some(s) = delivery_summary() {
+        parts.push(s);
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join(" "))
+    }
+}
+
 fn emit_context(event: &str, context: &str) {
     // Claude Code hookSpecificOutput shape; Codex accepts the same JSON
     // context fields for UserPromptSubmit-class events (verified at install
@@ -70,7 +102,7 @@ fn emit_context(event: &str, context: &str) {
 /// `mace hook session-start`
 pub fn session_start() {
     let _input = read_stdin();
-    match marker_summary() {
+    match context() {
         Some(s) => emit_context("SessionStart", &s),
         None => println!("{{}}"),
     }
@@ -99,7 +131,7 @@ pub fn prompt_submit() {
         println!("{{}}");
         return;
     }
-    match marker_summary() {
+    match context() {
         Some(s) => emit_context("UserPromptSubmit", &s),
         None => println!("{{}}"),
     }
@@ -109,7 +141,7 @@ pub fn prompt_submit() {
 /// (harness ignores stdout here); never blocks.
 pub fn stop() {
     let _input = read_stdin();
-    if let Some(s) = marker_summary() {
+    if let Some(s) = context() {
         eprintln!("[mace] {s}");
     }
     println!("{{}}");

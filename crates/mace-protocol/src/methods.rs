@@ -18,6 +18,10 @@ pub mod method {
     pub const DELIVERY_SUBMIT: &str = "delivery.submit";
     pub const DELIVERY_INSPECT: &str = "delivery.inspect";
     pub const DELIVERY_LIST: &str = "delivery.list";
+    pub const DELIVERY_GET: &str = "delivery.get";
+    pub const DELIVERY_AWAIT: &str = "delivery.await";
+    pub const DELIVERY_TRANSITION: &str = "delivery.transition";
+    pub const DELIVERY_COMPLETE: &str = "delivery.complete";
     pub const EVENTS_AVAILABLE: &str = "events.available";
     pub const EVENTS_READ: &str = "events.read";
     pub const EVENTS_ACK: &str = "events.ack";
@@ -159,6 +163,78 @@ pub struct DeliveryListParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryListResult {
     pub deliveries: Vec<Delivery>,
+}
+
+/// `delivery.get` — full durable record including result fields.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryGetParams {
+    pub delivery_id: DeliveryId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryGetResult {
+    pub delivery: Delivery,
+}
+
+/// `delivery.await` — server-side long-poll for a matching delivery.
+/// Returns the first matching delivery (insertion order) or `timed_out`.
+/// Stateless: safe to reconnect and re-await; already-matching deliveries
+/// are returned immediately so callers can resume after restart.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryAwaitParams {
+    #[serde(default)]
+    pub marker_id: Option<MarkerId>,
+    #[serde(default)]
+    pub participant_id: Option<ParticipantId>,
+    /// States considered actionable; defaults to all non-terminal states.
+    #[serde(default)]
+    pub states: Option<Vec<DeliveryState>>,
+    /// Max wait in milliseconds; clamped to [1, 300_000]. Default 30_000.
+    #[serde(default)]
+    pub timeout_ms: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryAwaitResult {
+    pub delivery: Option<Delivery>,
+    pub timed_out: bool,
+}
+
+/// `delivery.transition` — host/binding reports a delivery state-machine
+/// event; the authority validates via `apply_delivery` and persists.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryTransitionParams {
+    pub delivery_id: DeliveryId,
+    pub event: mace_core::delivery::DeliveryEvent,
+    /// Free-form actor label recorded in the transition log.
+    #[serde(default)]
+    pub actor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryTransitionResult {
+    pub delivery_id: DeliveryId,
+    pub state: DeliveryState,
+}
+
+/// `delivery.complete` — responder finalizes a delivered delivery with an
+/// optional result reference. Equivalent to the `CompletionObserved`
+/// transition plus result attribution on the durable record.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryCompleteParams {
+    pub delivery_id: DeliveryId,
+    #[serde(default)]
+    pub result_ref: Option<String>,
+    #[serde(default)]
+    pub result_digest: Option<String>,
+    #[serde(default)]
+    pub actor: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryCompleteResult {
+    pub delivery_id: DeliveryId,
+    pub state: DeliveryState,
 }
 
 // ---------- events.* / streams.* ----------

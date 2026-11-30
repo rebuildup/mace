@@ -96,7 +96,38 @@ export default Plugin.define({
             const s: any = await rpc("streams.list", {})
             streams = ` Streams: ${(s?.streams ?? []).map((x: any) => `${x.stream_id}(${x.kind},latest=${x.latest_seq})`).join(", ") || "none"}.`
           } catch { /* ignore */ }
-          return { output: summary + streams }
+          return { content: summary + streams }
+        },
+      })
+    })
+
+    // Native wait: server-side long-poll via delivery.await (ADR-0009).
+    // The tool blocks inside execute; the agent does not need to poll.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "mace_await",
+        description: "Wait for a Mace delivery addressed to a participant. Blocks server-side until a delivery arrives or the timeout elapses, then returns the delivery JSON or null.",
+        input: {
+          type: "object",
+          properties: {
+            participant_id: { type: "string", description: "Receiver participant UUID" },
+            timeout_ms: { type: "number", description: "Max wait in milliseconds (default 120000, max 300000)" },
+          },
+          required: ["participant_id"],
+        },
+        async execute(args: any) {
+          const pid = args?.participant_id
+          const timeout = Math.min(args?.timeout_ms ?? 120000, 300000)
+          try {
+            const res: any = await rpc("delivery.await", {
+              participant_id: pid,
+              timeout_ms: timeout,
+            }, timeout + 15000)
+            if (res?.timed_out) return { content: "null" }
+            return { content: JSON.stringify(res?.delivery ?? null) }
+          } catch (e: any) {
+            return { content: `mace_await error: ${e?.message ?? e}` }
+          }
         },
       })
     })
