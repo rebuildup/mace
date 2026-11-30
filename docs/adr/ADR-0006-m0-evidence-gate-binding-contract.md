@@ -25,6 +25,8 @@ M0-07 の判定材料は `experiments/native-binding/gate/` に集約する。
 
 契約面の証跡が最も揃う **claude-code + opencode** を M0 の深いネイティブ協調ペアとして暫定選定する。claude-code は委譲・停止・権限・再開の中核面が verified、opencode は外部実行・切断耐性・排他が verified で補完的。acp-claude-agent は標準化境界として candidate、codex は quota により candidate（#5 収束待ち）。
 
+> **更新（2026-11-30）**: #5 完了（PR #104、OpenRouter provider 経由）により codex は A-11 以外 verified で supported に昇格。claude-code↔opencode ペアの選定は XH-03〜07（v0.0.2 Native Delivery Loop 実機実証）で補強された。
+
 ### 3. conditional の扱い
 
 TD §5.4「conditional は条件を機械判定できる場合のみ適格」に従い、全 conditional entry に機械判定可能な `condition` を明記した。特に：
@@ -33,12 +35,18 @@ TD §5.4「conditional は条件を機械判定できる場合のみ適格」に
 - opencode A-04 は「foreground turn 限定で polling 完了判定可能」を条件とし、background job 含有 turn のハングは別途再現試験対象。
 - claude-code A-02 は「claude.ai OAuth 環境での非対話外部実行受理」を条件とする。
 
+> **更新（2026-11-30）**: claude-code A-02 は SSH-over-ACP（claude-agent-acp 0.113.0、run-4）経路で verified に到達。OAuth 直接経路のみ未検証の条件付き残件。
+
 ### 4. 未検証の扱い
 
 codex の大半（A-02/03/06〜14）と acp の反復不足分は unverified/conditional のまま維持し、verified に格上げしない。#5（Codex quota 回復）完了を M0 全成立条件の前提とする。
+
+> **更新（2026-11-30）**: #5 収束済み。codex は A-11（Advisory、app-server に schema 強制面なし）のみ unverified で他は verified。acp の反復不足分も #65 補完で解消。
 
 ## 帰結
 
 - Binding 契約の対応関係が文書化され、M1 以降の製品 Binding 実装の入力となる。
 - human sign-off により #8 が PASS 確定した場合のみ製品 Binding 着工を解禁する。sign-off 前は M1 へ進まない。
 - codex 証跡の収束（#5）と acp の反復補完は #8 判定前の残課題。
+
+> **更新（2026-11-30）**: 上記残課題は解消済み。XH-01〜07 により claude-code↔opencode の異種協調が v0.0.2 製品コード上で実機完結（#98/#110 close）。残るのは human sign-off と Binding 契約の最終確定のみ。
