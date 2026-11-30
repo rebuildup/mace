@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-03",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "委譲と結果の双方向・対応付き交換",
+  "result": "verified",
+  "observations": [
+    "run-2: Task tool_call が async subagent を起動（toolCallId=call-*）し、TaskOutput tool_call が task_id 相関で結果を retrieval_status=success 付きで回収。session/update の tool_call/tool_call_update で構造化観測",
+    "正常系 3 run で一貫（run-1 含む）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-03/acp-claude-agent/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent); cargo run -q --example acpprobe --prompt \"Use the Agent tool to delegate...\" --mode acceptEdits --permission allow"
+  ],
+  "limitations": [
+    "親→子の自由形式メッセージ往復（SendMessage 相当の途中介入）は未確認。委譲は Task 起動 + TaskOutput 結果回収の非同期型"
+  ]
+}

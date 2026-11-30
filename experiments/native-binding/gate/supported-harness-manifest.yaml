@@ -1,0 +1,92 @@
+# Supported Harness Manifest (M0-07 / Issue #8)
+#
+# M0 で実機検証した harness の確定 manifest。
+# status: supported（深い接続の成立条件を満たす）/ candidate（証跡不足）/ rejected
+# capability_profile は binding-contract-mapping.md の契約面評価を要約。
+
+manifest_version: 1
+recorded_at: "2026-11-29"
+
+targets:
+  - harness: claude-code
+    status: supported
+    versions_tested: ["2.1.332"]
+    platforms: ["windows"]
+    environment_ref: "experiments/native-binding/environments/claude-code-2.1.332-win.json"
+    connection: "stream-json protocol + Agent tool/SendMessage + Hooks"
+    capability_profile:
+      invocation: verified
+      identity: verified
+      observation: verified
+      delivery: verified
+      wake: verified
+      quiescence: verified
+      authority: verified
+      recovery: verified
+    open_conditions:
+      - "A-02: 真の外部実行接続は claude.ai OAuth 前提で未検証（conditional）"
+      - "A-04: 待機/通知はポーリング観測のみ（push 通知なし）"
+      - "A-07/A-13: 入力境界・排他は conditional"
+    notes: "委譲・停止・権限・再開の中核契約面は全て verified。外部実行接続のみ OAuth 依存で conditional。"
+
+  - harness: opencode
+    status: supported
+    versions_tested: ["2.4.2 (client win)", "2.3.2 (server macOS arm64)"]
+    platforms: ["windows", "macos"]
+    environment_ref: "experiments/native-binding/environments/opencode-2.4.2-win.json, experiments/native-binding/environments/opencode-2.3.2-mac.json"
+    connection: "opencode run --format json / opencode serve + HTTP API"
+    capability_profile:
+      invocation: verified
+      identity: verified
+      observation: verified
+      delivery: verified
+      wake: verified
+      quiescence: verified
+      authority: verified
+      recovery: verified
+    open_conditions:
+      - "A-04: background job 含有 turn の完了通知ハング。foreground turn または server API polling での完了判定が前提"
+      - "A-10: 権限制約は OPENCODE_CONFIG_CONTENT の包括 deny（action *）注入が前提。部分的 tool deny は shell tool で回避される"
+      - "A-11: schema 強制なし（client-side validation 前提）"
+    notes: "唯一 A-02 真の外部実行（Tailscale 越し別ホスト）を verified で実証。委譲・切断耐性・排他も verified。権限面が conditional。"
+
+  - harness: acp-claude-agent
+    status: candidate
+    versions_tested: ["0.113.0"]
+    platforms: ["windows"]
+    environment_ref: "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json"
+    connection: "ACP (Agent Client Protocol) JSON-RPC over stdio"
+    capability_profile:
+      invocation: verified
+      identity: verified
+      observation: verified
+      delivery: verified
+      wake: verified
+      quiescence: verified
+      authority: verified
+      recovery: verified
+    open_conditions:
+      - "session が bypassPermissions を継承する既定挙動（set_mode 明示が前提）"
+      - "A-03: 委譲は Task/TaskOutput の非同期型。親→子の自由形式途中介入は未確認"
+      - "A-13: 同一 client 接続内の逐次性のみ検証（別 process 同時入力は未検証）"
+      - "A-02: 外部実行先への接続は未検証（stdio ローカル）"
+    notes: "session/load・cancel・set_mode・request_permission・promptQueueing を実測で確認し全契約面 verified。深い接続の第3候補として claude-code/opencode と組み合わせ可能。"
+
+  - harness: codex
+    status: candidate
+    versions_tested: ["0.172.0"]
+    platforms: ["windows"]
+    environment_ref: "experiments/native-binding/environments/codex-cli-0.172.0-win.json"
+    connection: "codex app-server JSON-RPC over stdio"
+    capability_profile:
+      invocation: partial
+      identity: verified
+      observation: conditional
+      delivery: unverified
+      wake: unverified
+      quiescence: unverified
+      authority: unverified
+      recovery: unverified
+    open_conditions:
+      - "ChatGPT usage limit により大半の probe が未実施（#5 収束待ち）"
+    notes: "A-01 のみ verified。quota 回復後に残 probe を実施し manifest を再評価する。"

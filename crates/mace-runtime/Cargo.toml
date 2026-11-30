@@ -1,0 +1,21 @@
+[package]
+name = "mace-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Mace runtime: authority store, local IPC and host loop"
+
+[lints]
+workspace = true
+
+[dependencies]
+mace-core = { version = "0.0.1", path = "../mace-core" }
+mace-protocol = { version = "0.0.1", path = "../mace-protocol" }
+rusqlite = { version = "0.40.2", features = ["bundled"] }
+serde.workspace = true
+serde_json.workspace = true
+uuid.workspace = true
+sha2.workspace = true
+time.workspace = true

@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-12",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "切断後の既存実行照合",
+  "result": "verified",
+  "observations": [
+    "turn 実行中（169 transcript events、essay 生成途中）に acpprobe client を taskkill /F で強制終了。prompt response 未受領のまま切断",
+    "切断後も agent 側 session は永続化されている前提で run-3 の session/load 対象とした"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-12/acp-claude-agent/run-2/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-12/acp-claude-agent/run-2/stderr.log"
+  ],
+  "reproduction": [
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping",
+    "run-2: acpprobe --prompt \"Write a very long detailed essay...\" (turn 実行中に taskkill で client 強制終了)",
+    "run-3: acpprobe --session-id 634dab82-1b82-4019-a5c0-0fe4fc74c83d --prompt \"What topic was I asking you to write an essay about? One word.\""
+  ],
+  "limitations": [
+    "client kill は acp client のみ。agent プロセスの残留・turn のサーバー側継続完了は未観測（session/load での事後照合のみ）"
+  ]
+}

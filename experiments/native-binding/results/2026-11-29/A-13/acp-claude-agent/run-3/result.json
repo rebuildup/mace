@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-13",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "セッション入力の排他",
+  "result": "verified",
+  "observations": [
+    "run-3: 同一 session に2件の session/prompt を in-flight で投入。第1 prompt（count 1-50）の全 chunk 完了・RESP end_turn の後にのみ第2 prompt（6*7=42）の chunk/RESP が逐次処理 — turn のインターリーブなし、promptQueueing の直列化を実測",
+    "正常系 2 run で一貫"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-13/acp-claude-agent/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent); cargo run -q --example acpprobe --prompt \"Count from 1 to 50...\" --prompt2 \"What is 6*7?...\" --prompt2-after-ms 3000"
+  ],
+  "limitations": [
+    "同一 client 接続内の逐次性のみ検証。別 client/別 agent process からの同時入力は未検証"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-06",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "外部入力で同一セッションを安全に継続",
+  "result": "conditional",
+  "observations": [
+    "session/load で別プロセスから同一 sessionId を再開し履歴を踏まえた応答を確認（1 run）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-06/acp-claude-agent/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent)",
+    "cargo run -q --example acpprobe -- --log experiments/native-binding/results/2026-11-29/A-06/acp-claude-agent/run-1/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"What did I ask you to reply with? One word.\" --session-id 09ff929b-3fc8-4356-b3d1-a255757bfeda --timeout-ms 240000"
+  ],
+  "limitations": [
+    "正常系 3 run 未満。残り run は継続予定"
+  ]
+}

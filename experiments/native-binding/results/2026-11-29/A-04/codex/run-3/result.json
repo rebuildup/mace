@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-04",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "親・外部実行のネイティブ待機/通知関係維持",
+  "result": "conditional",
+  "observations": [
+    "クライアントは turn/completed 通知を待って待機を解除できる（3 run すべてで通知受信を確認）",
+    "server→client の通知ストリーム（thread/started, turn/completed 等）が stdio 上で維持される"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-04/codex/run-3/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "cargo run -q --example codexprobe -- --log experiments/native-binding/results/2026-11-29/A-04/codex/run-3/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --timeout-ms 240000",
+    "前提: codex-cli 0.172.0 が PATH にあり ChatGPT アカウントでログイン済み"
+  ],
+  "limitations": [
+    "通知の到着と turn 内部状態の対応付けは失敗 turn のみで観測。長時間実行・割り込み時の通知順序は未検証",
+    "外部実行先（リモート worker）への待機/通知は app-server stdio 接続の範囲でのみ確認"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-09",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "管理対象の取消要求と結果確認",
+  "result": "conditional",
+  "observations": [
+    "session/cancel が stopReason=\"cancelled\" の構造化結果として確認できる（1 run）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-09/acp-claude-agent/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent)",
+    "same as A-08 run-1 (session/cancel -> stopReason=cancelled)"
+  ],
+  "limitations": [
+    "正常系 3 run 未満"
+  ]
+}

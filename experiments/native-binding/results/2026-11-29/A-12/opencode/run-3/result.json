@@ -1,0 +1,29 @@
+{
+  "probe_id": "A-12",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "切断後の既存実行照合",
+  "result": "verified",
+  "observations": [
+    "turn 実行中にクライアント opencode.exe を taskkill /T /F で強制終了（client gone を tasklist で確認）",
+    "events.jsonl は step_start で途切れ step_finish なし — クライアント側ストリームは切断された",
+    "サーバー側 session は busy のまま updated 時刻が進行し続け、最終的に outcome=succeeded・idle 確定 — 実行はサーバー側で完走",
+    "切断後も GET /api/session/<id> で状態照合可能（reconcile 経路あり）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-12/opencode/run-3/stdout.log",
+    "experiments/native-binding/results/2026-11-29/A-12/opencode/run-3/extra/events.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-12/opencode/run-3/extra/server-session.json",
+    "experiments/native-binding/results/2026-11-29/A-12/opencode/run-3/command.txt"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a19262b1e87d205ea2a25e5f598a8ed18c8375cf",
+    "opencode serve --hostname 127.0.0.1 --port 49152",
+    "OPENROUTER_API_KEY=<env> OPENCODE_PASSWORD=<pw> bash experiments/native-binding/scripts/a12-disconnect.sh <label> <outdir>"
+  ],
+  "limitations": [
+    "本runは agent router を介さず直接 opencode + 環境変数 credential で実行（クライアント PID を確実に kill するため）。harness 能力としては同等",
+    "切断後の turn 完了は確認できたが、切断をサーバーへ能動通知する API（abort との使い分け）は未検証"
+  ]
+}

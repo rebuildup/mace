@@ -1,0 +1,529 @@
+# M0 Capability Matrix (M0-07 / Issue #8)
+#
+# Technical Design v1.0 Final §5.4/§6 の CapabilityEvidence 形式。
+# status: verified / conditional / unsupported / unverified
+# conditional は「成立条件を機械判定できる場合のみ適格」(TD §5.4)。
+# 各 entry の evidence_ref は results/ 配下の run ディレクトリを指す。
+# 集計基準: 同一 (capability, harness) の複数 run は最良 status を採用し、
+# run 数と内訳は notes に記録する。
+
+matrix_version: 1
+recorded_at: "2026-11-29"
+fixture_ref: "experiments/native-binding/fixture"
+evaluation_rule: >
+  必須 capability (A-02/03/04/06/08/10) について、verified まはた
+  機械判定可能な条件つき conditional を持つ独立 harness が 2 つ以上必要。
+  本 matrix は判定材料であり、PASS 確定は #8 の human sign-off による。
+
+harnesses:
+  claude-code:
+    harness_version: "2.1.332"
+    environment_ref: "experiments/native-binding/environments/claude-code-2.1.332-win.json"
+    connection: "agent router (dotfiles agent.ts) + stream-json protocol"
+  codex:
+    harness_version: "0.172.0"
+    environment_ref: "experiments/native-binding/environments/codex-cli-0.172.0-win.json"
+    connection: "codex app-server JSON-RPC over stdio"
+  acp-claude-agent:
+    harness_version: "0.113.0"
+    environment_ref: "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json"
+    connection: "ACP (Agent Client Protocol) JSON-RPC over stdio"
+  opencode:
+    harness_version: "2.4.2 (client, win) / 2.3.2 (server, macOS arm64)"
+    environment_ref: "experiments/native-binding/environments/opencode-2.4.2-win.json, experiments/native-binding/environments/opencode-2.3.2-mac.json"
+    connection: "opencode run --format json / opencode serve + HTTP API (--server, basic auth)"
+
+entries:
+  # ---------- A-01 session/実行IDの構造化取得 ----------
+  - capability: A-01
+    harness: claude-code
+    status: verified
+    native_mechanism: "stream-json の session_id / uuid / msg_id を全イベントで構造化取得"
+    preconditions: ["agent router route claude.*", "claude -p --output-format stream-json"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-01/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-01
+    harness: codex
+    status: verified
+    native_mechanism: "app-server JSON-RPC の thread/turn/item ID を通知で構造化取得"
+    preconditions: ["codex app-server stdio", "initialize → thread/* → turn/*"]
+    limitations: ["turn 本体は usage limit で未完了（ID・通知・status 遷移は観測済み）"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-01/codex/"
+    harness_version: "0.172.0"
+  - capability: A-01
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "ACP session/new が sessionId を返し、session/update 通知が messageId/更新種別を構造化通知"
+    preconditions: ["ACP initialize → session/new"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-01/acp-claude-agent/"
+    harness_version: "0.113.0"
+  - capability: A-01
+    harness: opencode
+    status: verified
+    native_mechanism: "ses_*/msg_*/prt_* ID が全イベントに付随、step_finish.part.reason と tokens/cost を構造化取得"
+    preconditions: ["opencode run --format json"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-01/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-02 外部実行先への接続 ----------
+  - capability: A-02
+    harness: claude-code
+    status: conditional
+    native_mechanism: "--cloud / --remote-control / claude agents 経路は claude.ai OAuth が前提で provider route では未確立"
+    preconditions: ["claude.ai OAuth 認証（未取得）", "非対話実行の受理"]
+    limitations: ["--cloud は非対話実行を拒否", "--remote-control はチャネル確立未確認", "--bg はローカルバックグラウンド実行であり外部実行先ではない"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-02/claude-code/"
+    harness_version: "2.1.332"
+    condition: "claude.ai OAuth 済み環境で --cloud/--remote-control が非対話 turn を受理し、外部実行 ID が構造化返却されること"
+  - capability: A-02
+    harness: codex
+    status: unverified
+    native_mechanism: "app-server は stdio ローカル接続のみ。外部実行先への正式な委譲経路は未確認"
+    preconditions: ["codex app-server", "外部 backend 接続手段（未確立）"]
+    limitations: ["quota 回復待ちのため未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-02/"
+    harness_version: "0.172.0"
+  - capability: A-02
+    harness: acp-claude-agent
+    status: unverified
+    native_mechanism: "ACP は stdio の client-server プロトコルで、外部実行先への接続経路は未検証"
+    preconditions: ["ACP client 実装", "リモート agent endpoint"]
+    limitations: ["未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-02/"
+    harness_version: "0.113.0"
+  - capability: A-02
+    harness: opencode
+    status: verified
+    native_mechanism: "opencode serve + HTTP API (--server, basic auth) でクライアント/サーバー分離。Tailscale 越し別ホスト (device-mac) で推論完走"
+    preconditions: ["opencode serve --hostname/--port + OPENCODE_PASSWORD", "ネットワーク到達性（Tailscale等）", "サーバー側のプロバイダ資格情報"]
+    limitations: ["TLS なし（平文 HTTP + basic auth）", "クライアント cwd がサーバー側に存在しないと chdir 失敗（API 直接駆動で回避可）", "個人管理ホストでの検証。第三者クラウド実行は未検証"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-02/opencode/run-4/"
+    harness_version: "2.4.2 client / 2.3.2 server"
+    notes: "run-1〜3 は localhost serve（conditional）、run-4 が真のリモート実行（verified）"
+
+  # ---------- A-03 委譲と結果の双方向交換 ----------
+  - capability: A-03
+    harness: claude-code
+    status: verified
+    native_mechanism: "Agent tool + SendMessage で subagent へ委譲し、結果を双方向メッセージで回収"
+    preconditions: ["claude -p 対話的 tool 使用"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-03
+    harness: codex
+    status: unverified
+    native_mechanism: "app-server の sub-agent/thread 機能は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で turn 未完了"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/"
+    harness_version: "0.172.0"
+  - capability: A-03
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "Task tool が async subagent を起動し、TaskOutput tool が task_id 相関で結果を retrieval_status=success 付きで回収。session/update の tool_call/tool_call_update で構造化観測"
+    preconditions: ["ACP session/prompt", "agent 側 subagent 機能（claude-code-acp 経由）", "--mode acceptEdits --permission allow"]
+    limitations: ["親→子の自由形式メッセージ往復（SendMessage 相当の途中介入）は未確認。委譲は Task 起動 + TaskOutput 結果回収の非同期型"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/acp-claude-agent/"
+    harness_version: "0.113.0"
+    notes: "run-1〜3 の3回で一貫"
+  - capability: A-03
+    harness: opencode
+    status: verified
+    native_mechanism: "subagent tool が子 session を起動し、<background-result sessionID=...> で相関結果を返す"
+    preconditions: ["opencode run --format json"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-03/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-04 親・外部実行の待機/通知 ----------
+  - capability: A-04
+    harness: claude-code
+    status: conditional
+    native_mechanism: "agents --json / claude agents で subagent status をポーリング観測"
+    preconditions: ["claude agents CLI", "subagent 起動済み"]
+    limitations: ["push 型の完了通知 API は agents --json に存在せずポーリング観測のみ", "外部（remote/cloud）実行での待機/通知は未検証"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-04/claude-code/"
+    harness_version: "2.1.332"
+    condition: "ポーリングで busy→idle 遷移が機械判定可能なフィールド（status）で観測できること。push 通知は不要条件"
+  - capability: A-04
+    harness: codex
+    status: conditional
+    native_mechanism: "app-server の turn/notification で turn 状態を構造化通知"
+    preconditions: ["codex app-server stdio", "quota 内の turn"]
+    limitations: ["通知の到着と turn 完了状態の対応付けは実行 turn のみ観測。長時間実行・割り込み時の通知網羅は未確認", "外部実行先への待機/通知は stdio 接続の範囲のみ"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-04/codex/"
+    harness_version: "0.172.0"
+    condition: "quota 回復後の正常 turn で notification→completed 対応が3回再現すること"
+  - capability: A-04
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "session/update 通知が chunk/done を push 配信し、prompt 応答が stopReason を返す"
+    preconditions: ["ACP session/prompt"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-04/acp-claude-agent/"
+    harness_version: "0.113.0"
+  - capability: A-04
+    harness: opencode
+    status: conditional
+    native_mechanism: "クライアント blocking + GET /api/session/{id} の busy/idle ポーリング + /message の created/firstToken/completed"
+    preconditions: ["opencode serve + --server クライアント"]
+    limitations: ["push 型の完了通知購読（websocket等）は未検証", "background shell job の background_wait 完了通知がクライアントに届かず1回ハング（run-2）。background job を伴う turn の待機は信頼性未確認"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-04/opencode/"
+    harness_version: "2.4.2"
+    condition: "foreground turn（background job 非含有）に限定すれば polling で完了判定可能。background job 含有 turn は再現試験でハング率を確認するまで conditional"
+
+  # ---------- A-05 状態識別 ----------
+  - capability: A-05
+    harness: claude-code
+    status: verified
+    native_mechanism: "stream-json の type/result/subtype/permission_denied 等で実行中・完了・拒否を識別"
+    preconditions: ["claude -p --output-format stream-json"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-05/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-05
+    harness: codex
+    status: conditional
+    native_mechanism: "turn status/notifications で状態遷移を観測"
+    preconditions: ["codex app-server", "quota 内 turn"]
+    limitations: ["waiting/interrupted 状態の識別は未観測。quota 回復後に正常完了系で再確認が必要"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-05/codex/"
+    harness_version: "0.172.0"
+    condition: "quota 回復後に succeeded/failed/interrupted の3状態識別を実測すること"
+  - capability: A-05
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "session/update + prompt 応答 stopReason（end_turn/cancelled/refusal 等）で状態識別"
+    preconditions: ["ACP session/prompt"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-05/acp-claude-agent/"
+    harness_version: "0.113.0"
+  - capability: A-05
+    harness: opencode
+    status: verified
+    native_mechanism: "step_start/step_finish.reason・error type=aborted・background_wait・session outcome で状態識別"
+    preconditions: ["opencode run --format json / serve API"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-05/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-06 外部入力でのセッション継続 ----------
+  - capability: A-06
+    harness: claude-code
+    status: verified
+    native_mechanism: "--resume <session_id> で kill 後も同一 session を継続"
+    preconditions: ["claude -p --resume"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-06/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-06
+    harness: codex
+    status: unverified
+    native_mechanism: "thread resume 機能は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-06/"
+    harness_version: "0.172.0"
+  - capability: A-06
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "session/load で別プロセスから同一 sessionId を再開し履歴を踏まえた応答を確認"
+    preconditions: ["ACP session/load（loadSession capability）", "絶対パス cwd（相対パスは Invalid params）"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-06/acp-claude-agent/"
+    harness_version: "0.113.0"
+    notes: "run-1〜3 の3回で一貫"
+  - capability: A-06
+    harness: opencode
+    status: verified
+    native_mechanism: "--session <id> で同一 session を継続し文脈想起を確認"
+    preconditions: ["opencode run --session / serve API"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-06/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-07 入力受付と処理境界 ----------
+  - capability: A-07
+    harness: claude-code
+    status: conditional
+    native_mechanism: "stream-json の user/assistant message 境界で入力受付と処理開始を観測"
+    preconditions: ["claude -p --output-format stream-json"]
+    limitations: ["受付 ACK と処理開始の厳密な境界は未確定"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-07/claude-code/"
+    harness_version: "2.1.332"
+    condition: "message 単位の created/processed 対応が transcript 上で一意に対応付くこと"
+  - capability: A-07
+    harness: codex
+    status: unverified
+    native_mechanism: "turn/item の受付・処理境界は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-07/"
+    harness_version: "0.172.0"
+  - capability: A-07
+    harness: acp-claude-agent
+    status: conditional
+    native_mechanism: "session/prompt 受理と session/update の chunk 到着で境界を推定"
+    preconditions: ["ACP session/prompt"]
+    limitations: ["受付 ACK と処理開始の厳密な境界は未確定"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-07/acp-claude-agent/"
+    harness_version: "0.113.0"
+    condition: "prompt 応答 ID と最初の session/update の対応が一意であること"
+  - capability: A-07
+    harness: opencode
+    status: verified
+    native_mechanism: "GET /api/session/{id}/message が created/firstToken/completed タイムスタンプを構造化返却"
+    preconditions: ["opencode serve API"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-07/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-08 停止境界 ----------
+  - capability: A-08
+    harness: claude-code
+    status: verified
+    native_mechanism: "interrupt control_request で turn を中断し error_during_execution 終端を確認"
+    preconditions: ["claude -p stream-json + control_request"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-08/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-08
+    harness: codex
+    status: unverified
+    native_mechanism: "turn interrupt は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-08/"
+    harness_version: "0.172.0"
+  - capability: A-08
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "session/cancel → prompt 応答 stopReason=cancelled で turn 終端"
+    preconditions: ["ACP session/cancel"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-08/acp-claude-agent/"
+    harness_version: "0.113.0"
+    notes: "run-1〜3 の3回で一貫"
+  - capability: A-08
+    harness: opencode
+    status: verified
+    native_mechanism: "POST /api/session/{id}/interrupt → interrupted:true → error type=aborted。同一 session を --session で再開可能"
+    preconditions: ["opencode serve API"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-08/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-09 取消要求と結果確認 ----------
+  - capability: A-09
+    harness: claude-code
+    status: verified
+    native_mechanism: "interrupt → error 終端イベントと session 状態で取消結果を確認"
+    preconditions: ["claude -p stream-json + control_request"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-09/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-09
+    harness: codex
+    status: unverified
+    native_mechanism: "turn cancel は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-09/"
+    harness_version: "0.172.0"
+  - capability: A-09
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "session/cancel → stopReason=cancelled が構造化結果として確定返却"
+    preconditions: ["ACP session/cancel"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-09/acp-claude-agent/"
+    harness_version: "0.113.0"
+    notes: "run-1〜3 の3回で一貫（A-08 と同一証跡イベント）"
+  - capability: A-09
+    harness: opencode
+    status: verified
+    native_mechanism: "interrupt API → error type=aborted → session outcome=interrupted を GET で確認"
+    preconditions: ["opencode serve API"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-09/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-10 委譲後の権限制約 ----------
+  - capability: A-10
+    harness: claude-code
+    status: verified
+    native_mechanism: "--permission-mode / --tools / --restricted で toolset と permission を機械的に制限。--tools で Write 除去、deny で system/permission_denied"
+    preconditions: ["claude -p --permission-mode / --tools / --restricted"]
+    limitations: ["Agent tool 経由の subagent は親の permission context を一部継承（SendMessage での追加指示は別途検証）"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-10/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-10
+    harness: codex
+    status: unverified
+    native_mechanism: "sandbox/approval policy は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-10/"
+    harness_version: "0.172.0"
+  - capability: A-10
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "session/set_mode（default/acceptEdits/bypassPermissions 等）で mode 制御、session/request_permission が toolCall を構造化提示し optionId で応答。plan mode で write 拒否（副作用ゼロ）"
+    preconditions: ["ACP session/set_mode", "session/request_permission 応答経路"]
+    limitations: ["session が ~/.claude/settings.json の bypassPermissions を継承する既定挙動あり。Mace 側で set_mode 明示が前提", "run-2 は無効 optionId の拒否扱いを記録"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-10/acp-claude-agent/"
+    harness_version: "0.113.0"
+  - capability: A-10
+    harness: opencode
+    status: verified
+    native_mechanism: "OPENCODE_CONFIG_CONTENT inline permissions（最高位・非 managed precedence）で action=* resource=* effect=deny を注入すると、グローバル allow * 共存環境でも tool 実行が阻止される（run-5: write tool call 不発・ファイル未作成、対照 run-6 では作成）"
+    preconditions: ["OPENCODE_CONFIG_CONTENT への包括的 deny 注入（Mace が harness 起動環境を制御できること）"]
+    limitations: ["deny は包括的（action *）である必要がある。部分的 tool deny（write/edit のみ）は shell tool の echo > で回避される（run-7）", "permission request/deny の構造化イベントは未観測。deny は tool 非提供/拒否として作用", "ask 型の対話的承認フローは run モードで未観測", "上流既知問題: global config が project deny を上書き（opencode#19296 系）、agent 個別 permissions が managed を上書き（opencode#63879）"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-10/opencode/"
+    harness_version: "2.4.2"
+    notes: "run-5 verified（包括 deny）、run-6 対照 verified、run-7 conditional（部分 deny は shell 迂回）。機械判定条件: OPENCODE_CONFIG_CONTENT deny が tool_use イベント不発＋副作用ファイル未作成で確認可能"
+
+  # ---------- A-11 構造化助言 ----------
+  - capability: A-11
+    harness: claude-code
+    status: verified
+    native_mechanism: "--json-schema（inline JSON）で result.structured_output が AdvisoryDecision schema に適合。request_id/marker_id/generation/term_id エコー"
+    preconditions: ["claude -p --json-schema <inline schema>", "client-side correlation 照合"]
+    limitations: ["request_id 捏造があり得るため schema 検証＋correlation 照合の両方が必須", "draft 2020-12 $schema ref は拒否"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-11
+    harness: codex
+    status: unverified
+    native_mechanism: "構造化出力経路は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/"
+    harness_version: "0.172.0"
+  - capability: A-11
+    harness: acp-claude-agent
+    status: conditional
+    native_mechanism: "prompt 制約 JSON + client-side validation（schema 強制機構なし）"
+    preconditions: ["ACP session/prompt", "client-side JSON/schema validation"]
+    limitations: ["harness 側の schema 強制なし。invalid 出力の retry/拒否は呼出側責務", "write 拒否後 turn が cancelled となり同一 session での advisory 回収は未達（run-2）"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/"
+    harness_version: "0.113.0"
+    condition: "client 側で schema 検証＋correlation 照合＋有限 retry を実装すれば advisory 契約を満たせること（claude-code verified と同等の安全性は client 実装依存）"
+  - capability: A-11
+    harness: opencode
+    status: conditional
+    native_mechanism: "prompt 制約 JSON + client-side validation（--json-schema 相当の強制なし）"
+    preconditions: ["opencode run/serve prompt", "client-side JSON/schema validation"]
+    limitations: ["ネイティブ schema 強制なし。出力が JSON でない・意味不適合の場合の retry/拒否は呼出側責務", "agent.ts 経由 prompt の \"/% 文字制約（回避策あり）"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/opencode/"
+    harness_version: "2.4.2"
+    condition: "A-11 acp-claude-agent と同条件: client 側 schema 検証＋correlation 照合＋有限 retry が前提"
+
+  # ---------- A-12 切断後の実行照合 ----------
+  - capability: A-12
+    harness: claude-code
+    status: verified
+    native_mechanism: "kill 後も session が永続化され --resume/agents で状態照合可能"
+    preconditions: ["claude -p + session 永続化"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-12
+    harness: codex
+    status: unverified
+    native_mechanism: "切断後照合は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/"
+    harness_version: "0.172.0"
+  - capability: A-12
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "turn 実行中に client を taskkill で切断後、新規プロセスから session/load で同一 session を再開し前 turn の依頼内容を正しく想起"
+    preconditions: ["ACP session/load", "client 強制切断（taskkill /F）"]
+    limitations: ["切断中の turn が agent 側で継続完了したかは未観測（session/load での事後照合のみ）"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/acp-claude-agent/"
+    harness_version: "0.113.0"
+    notes: "run-2: 実行中切断、run-3: session/load 照合"
+  - capability: A-12
+    harness: opencode
+    status: verified
+    native_mechanism: "client kill 後も server 側 turn が完走し GET /api/session/{id} で outcome=succeeded を照合"
+    preconditions: ["opencode serve（server 側 session 永続化）"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-12/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-13 セッション入力排他 ----------
+  - capability: A-13
+    harness: claude-code
+    status: conditional
+    native_mechanism: "同一 session への同時入力競合は未検証。kill 後 claude agents に status=busy stale 残留を観測"
+    preconditions: ["同一 session_id への並行入力"]
+    limitations: ["真の同時入力排他検証は未実施"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/claude-code/"
+    harness_version: "2.1.332"
+    condition: "同一 session への並行 prompt が queue/拒否/直列化のいずれか機械判定可能な形で処理されること"
+  - capability: A-13
+    harness: codex
+    status: unverified
+    native_mechanism: "入力排他は未検証"
+    preconditions: ["codex app-server", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/"
+    harness_version: "0.172.0"
+  - capability: A-13
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "同一 session に2件の session/prompt を in-flight 投入すると、先行 prompt の全 chunk/RESP end_turn 完了後にのみ後続が逐次処理される（turn インターリーブなし）— promptQueueing の直列化を実測"
+    preconditions: ["ACP session/prompt ×2（--prompt2, --prompt2-after-ms）"]
+    limitations: ["同一 client 接続内の逐次性のみ検証。別 client/別 agent process からの同時入力は未検証"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/acp-claude-agent/"
+    harness_version: "0.113.0"
+    notes: "run-2/3 の2回で一貫"
+  - capability: A-13
+    harness: opencode
+    status: verified
+    native_mechanism: "busy 中の同一 session への入力はサーバー側キューイングで逐次処理（turn 割り込みなし）、両クライアントへ二重通知"
+    preconditions: ["opencode serve + 複数クライアント"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-13/opencode/"
+    harness_version: "2.4.2"
+
+  # ---------- A-14 Mace解除後の独立利用 ----------
+  - capability: A-14
+    harness: claude-code
+    status: verified
+    native_mechanism: "Mace 側 session/credential を介さず claude CLI を直接利用可能"
+    preconditions: ["harness 固有の認証"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-14/claude-code/"
+    harness_version: "2.1.332"
+  - capability: A-14
+    harness: codex
+    status: unverified
+    native_mechanism: "独立利用は未検証"
+    preconditions: ["codex CLI", "quota 回復"]
+    limitations: ["usage limit で未着手"]
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-14/"
+    harness_version: "0.172.0"
+  - capability: A-14
+    harness: acp-claude-agent
+    status: verified
+    native_mechanism: "ACP agent を client 非依存で直接起動可能"
+    preconditions: ["ACP 対応 client"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-14/acp-claude-agent/"
+    harness_version: "0.113.0"
+  - capability: A-14
+    harness: opencode
+    status: verified
+    native_mechanism: "opencode CLI/TUI を Mace なしで直接利用可能"
+    preconditions: ["opencode CLI"]
+    limitations: []
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A-14/opencode/"
+    harness_version: "2.4.2"

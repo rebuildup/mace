@@ -1,0 +1,6 @@
+cargo run -q --example acpprobe -- --log experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/run-1/transcript.jsonl run --cwd C:/Users/rebui/Desktop/mace/experiments/native-binding/fixture --timeout-ms 240000 --prompt You are the Governance advisory component for Mace. An AdvisoryRequest has been raised.
+
+AdvisoryRequest:
+{"request_id":"adv-req-acp-001","marker_id":"M-ACP-1","generation":2,"term_id":"term-acp-4","objective_anchor_ref":"anchor://fixture/tasks/T-001","question":"Task T-001 shows 1 verification failure then a pass on retry. Continue or escalate?"}
+
+Respond ONLY with a JSON object with exactly these fields: request_id (string), marker_id (string), generation (integer), term_id (string), decision (one of: continue, transfer, standby, escalate), confidence (number 0-1), rationale (string). Echo request_id, marker_id, generation, term_id exactly. No markdown, no prose.

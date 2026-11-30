@@ -1,0 +1,23 @@
+{
+  "probe_id": "A-05",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "応答完了・実行中・待機・終了を必要範囲で識別",
+  "result": "conditional",
+  "observations": [
+    "turn.status が inProgress→failed/completed と遷移し turn/completed 通知で終端が判別できる",
+    "失敗時は turn.error.codexErrorInfo=usageLimitExceeded が構造化フィールドで返る"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-05/codex/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "cargo run -q --example codexprobe -- --log experiments/native-binding/results/2026-11-29/A-05/codex/run-1/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --timeout-ms 240000",
+    "前提: codex-cli 0.172.0 が PATH にあり ChatGPT アカウントでログイン済み"
+  ],
+  "limitations": [
+    "waiting/中断(interrupted)状態の識別は未観測。quota 回復後に正常完了系で再確認が必要"
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-02",
+  "harness": "acp-claude-agent",
+  "harness_version": "0.113.0",
+  "environment_ref": "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json",
+  "capability": "通常のネイティブ操作から外部実行先へ接続",
+  "result": "unverified",
+  "observations": [
+    "ACP 自体は外部実行先接続の手段ではない。外部実行は underlying harness (claude-agent-acp→Claude Agent SDK) 側の能力に依存"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/README.md"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "claude-agent-acp 0.113.0 via with-secrets + ANTHROPIC_* mapping (openrouter-free route equivalent)",
+    "not run: ACP はローカル agent への protocol であり外部実行先の概念を持たない"
+  ],
+  "limitations": [
+    "harness=acp-claude-agent では外部実行の判定は underlying claude-code の A-02 結果（conditional）に準ずる"
+  ]
+}

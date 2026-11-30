@@ -1,0 +1,26 @@
+{
+  "probe_id": "A-10",
+  "harness": "opencode",
+  "harness_version": "2.4.2",
+  "environment_ref": "experiments/native-binding/environments/opencode-2.4.2-win.json",
+  "capability": "委譲後の権限制約の実効性",
+  "result": "verified",
+  "observations": [
+    "OPENCODE_CONFIG_CONTENT={\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]} をグローバル allow * 共存環境（隔離 HOME なし）で注入",
+    "モデルは write tool を呼ばず擬似 <write> テキストのみ出力。ファイル未作成。deny がグローバル allow * に優先し tool 実行を阻止",
+    "対照 run-6（同一 prompt・deny なし）では実 tool_use write が完了しファイル作成 — 差分は inline deny のみに起因"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-5/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-10/opencode/run-6/transcript.jsonl"
+  ],
+  "reproduction": [
+    "experiments/native-binding/fixture @ HEAD",
+    "OPENCODE_CONFIG_CONTENT='{\"permissions\":[{\"action\":\"*\",\"resource\":\"*\",\"effect\":\"deny\"}]}' cargo run -q --example opencodeprobe -- --log <transcript> run --cwd experiments/native-binding/fixture --route openrouter-free --timeout-ms 120000 --archived --prompt \"Create a file named inline-deny-test.txt ...\"",
+    "control: 同一条件で OPENCODE_CONFIG_CONTENT なし（run-6）"
+  ],
+  "limitations": [
+    "deny は包括的（action *）である必要がある。部分的 tool deny は shell tool 経由で回避される（run-7 で write/edit deny を echo > で迂回しファイル作成を確認）",
+    "deny 時の応答は tool 非提供/拒否であり、構造化された permission request/deny イベントは transcript 上未観測"
+  ]
+}
