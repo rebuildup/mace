@@ -5,7 +5,7 @@
 # capability_profile は binding-contract-mapping.md の契約面評価を要約。
 
 manifest_version: 1
-recorded_at: "2026-11-29"
+recorded_at: "2026-11-30"
 
 targets:
   - harness: claude-code
@@ -24,10 +24,10 @@ targets:
       authority: verified
       recovery: verified
     open_conditions:
-      - "A-02: 真の外部実行接続は claude.ai OAuth 前提で未検証（conditional）"
+      - "A-02: verified（SSH-over-ACP run-4）。claude.ai OAuth 直接経路での外部実行は未検証"
       - "A-04: 待機/通知はポーリング観測のみ（push 通知なし）"
       - "A-07/A-13: 入力境界・排他は conditional"
-    notes: "委譲・停止・権限・再開の中核契約面は全て verified。外部実行接続のみ OAuth 依存で conditional。"
+    notes: "委譲・停止・権限・再開の中核契約面は全て verified。外部実行接続は SSH-over-ACP（claude-agent-acp 0.113.0）経路で verified。claude.ai OAuth 直接経路は未検証。"
 
   - harness: opencode
     status: supported
@@ -69,24 +69,26 @@ targets:
       - "session が bypassPermissions を継承する既定挙動（set_mode 明示が前提）"
       - "A-03: 委譲は Task/TaskOutput の非同期型。親→子の自由形式途中介入は未確認"
       - "A-13: 同一 client 接続内の逐次性のみ検証（別 process 同時入力は未検証）"
-      - "A-02: 外部実行先への接続は未検証（stdio ローカル）"
+      - "A-02: verified（claude-code run-4 と同一の SSH-over-ACP 経路）。stdio ローカル単独では外部実行に非対応"
     notes: "session/load・cancel・set_mode・request_permission・promptQueueing を実測で確認し全契約面 verified。深い接続の第3候補として claude-code/opencode と組み合わせ可能。"
 
   - harness: codex
-    status: candidate
+    status: supported
     versions_tested: ["0.172.0"]
     platforms: ["windows"]
     environment_ref: "experiments/native-binding/environments/codex-cli-0.172.0-win.json"
     connection: "codex app-server JSON-RPC over stdio"
     capability_profile:
-      invocation: partial
+      invocation: verified
       identity: verified
-      observation: conditional
-      delivery: unverified
-      wake: unverified
-      quiescence: unverified
-      authority: unverified
-      recovery: unverified
+      observation: verified
+      delivery: verified
+      wake: verified
+      quiescence: verified
+      authority: verified
+      recovery: verified
     open_conditions:
-      - "ChatGPT usage limit により大半の probe が未実施（#5 収束待ち）"
-    notes: "A-01 のみ verified。quota 回復後に残 probe を実施し manifest を再評価する。"
+      - "A-11: Advisory 構造化出力は未検証（#7 の対象外。app-server に schema 強制面なし）"
+      - "A-03 委譲は multi_agent_v2 feature（config [features] で有効化）の内部 sub-agent thread。異種ハーネス間委譲ではない"
+      - "turn 完了は CODEX_HOME=/tmp/codex-or-home の openrouter provider（wire_api=responses）経由。ChatGPT subscription quota 非依存の検証経路"
+    notes: "#5 で OpenRouter provider 経由の A-probe を完走し A-01〜14 のうち A-11 以外を verified（PR #104）。委譲・権限（approval=never+readOnly fail-closed）・取消・resume・排他（active writer 拒否）を実測。codexplugin hook（v0.0.2）による Mace 通知経路も実装済み。"

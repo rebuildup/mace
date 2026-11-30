@@ -7,10 +7,10 @@ Evidence Gate EG-01〜EG-05（TD §27）に対する証跡の対応表。EG-06�
 | EG | 内容 | 対応 capability | 証跡 | 状態 |
 |---|---|---|---|---|
 | EG-01 | 2ハーネス正式境界 | A-01, A-14 | claude-code/opencode/acp/codex の4系統で session・実行 ID・独立利用を実測 | 証跡あり（#8 判定待ち） |
-| EG-02 | native→外部実行 | A-02 | opencode run-4: Windows→Tailscale→device-mac `opencode serve` でリモート推論完走（outcome=succeeded）。claude-code は conditional（OAuth 未取得） | opencode verified、claude-code conditional |
+| EG-02 | native→外部実行 | A-02 | opencode run-4: Windows→Tailscale→device-mac `opencode serve` でリモート推論完走（outcome=succeeded）。claude-code/acp-claude-agent/codex も SSH-over-ACP / ssh stdio 経由で verified（claude.ai OAuth 直接経路は未検証） | verified（OAuth 直接経路を除く） |
 | EG-03 | 入力/待機/再開/停止 | A-04, A-06, A-07, A-08, A-09 | claude-code: resume/interrupt verified。opencode: session 継続・interrupt・境界 verified、待機は conditional（background job 完了は server API polling 前提）。acp: session/load・cancel・排他 verified（#65 補完） | 主要面は verified、待機の background job 面が conditional |
-| EG-04 | Advisory 取得と隔離 | A-11 | claude-code: --json-schema で schema 適合 + --tools/--restricted で toolset 隔離（verified）。acp/opencode: prompt 制約 + client validation（conditional） | claude-code verified、他 conditional |
-| EG-05 | 権限制約 | A-10 | claude-code verified、acp verified（set_mode/request_permission）、opencode verified（OPENCODE_CONFIG_CONTENT 包括 deny が global allow * に優先。部分 deny は shell 迂回のため包括 deny 前提） | 3 harness verified |
+| EG-04 | Advisory 取得と隔離 | A-11 | claude-code: --json-schema で schema 適合 + --tools/--restricted で toolset 隔離（verified）。acp/opencode: prompt 制約 + client validation（conditional）。codex: unverified（app-server に schema 強制面なし） | claude-code verified、acp/opencode conditional、codex unverified |
+| EG-05 | 権限制約 | A-10 | claude-code verified、codex verified（approval=never+readOnly fail-closed）、acp verified（set_mode/request_permission）、opencode verified（OPENCODE_CONFIG_CONTENT 包括 deny が global allow * に優先。部分 deny は shell 迂回のため包括 deny 前提） | 4 harness verified |
 
 ## 一次証跡の所在
 
@@ -21,8 +21,29 @@ Evidence Gate EG-01〜EG-05（TD §27）に対する証跡の対応表。EG-06�
 - `binding-contract-mapping.md` — 契約面→ネイティブ機構の対応
 - `supported-harness-manifest.yaml` — サポート対象 harness の確定 manifest
 
+## 異種ハーネス協調の実機実証（XH-01〜07）
+
+capability probe とは別に、Mace 自身の delivery loop を介した claude-code ↔ opencode の異種協調を実施した。
+
+| run | 日付 | 内容 | 証跡 |
+|---|---|---|---|
+| XH-01 | 2026-11-29 | CLI 自発的操作による協調 | `../results/2026-11-29/XH-01/` |
+| XH-02 | 2026-11-29 | plugin tool による native wait | `../results/2026-11-29/XH-02/` |
+| XH-03 | 2026-11-30 | 異種ハーネス native delivery loop（host/binding 自動 driver） | `../results/2026-11-30/XH-03/` |
+| XH-04 | 2026-11-30 | native loop + term 境界の所有権移動（#98 Stage-1） | `../results/2026-11-30/XH-04/` |
+| XH-05 | 2026-11-30 | native session resume 連携 | `../results/2026-11-30/XH-05/` |
+| XH-06 | 2026-11-30 | Git ObjectiveAnchor 保持の実タスク異種協調 | `../results/2026-11-30/XH-06/` |
+| XH-07 | 2026-11-30 | submit→wait→notify→reply→resume 単一 run 統合（#110 受入） | `../results/2026-11-30/XH-07/` |
+
+判定は各 README を参照。receiver 側 `reply_to` 自動照合・execution-scoped membership（M1+）等の残存制約は conditional/known limitation として記録済み。
+
+## 証跡対象 SHA
+
+- v0.0.2 RC freeze: `554774d`（release-0-0-2 head、Release PR #141）
+- 本 gate 文書の更新: release-0-1-0 系統（#8 branch）
+
 ## 独立レビュー・禁止抜け道確認
 
-- 全 probe は公開されたネイティブ操作面（CLI flag、公式 API、標準プロトコル ACP/JSON-RPC）のみを使用。システムプロンプト誘導・文字列横取り・内部ファイル改ざん・単なる CLI 起動による擬似合格は行っていない（TD §5.5 禁止例）。
+- 全 probe は公開されたネイティブ操作面（CLI flag、公式 API、標準プロトコル ACP/JSON-RPC、ハーネス公式 plugin 機構）のみを使用。システムプロンプト誘導・文字列横取り・内部ファイル改ざん・単なる CLI 起動による擬似合格は行っていない（TD §5.5 禁止例）。
 - 未検証・部分的能力は verified として記録していない（result=conditional/unverified を維持）。
-- Codex は quota 制約で大半 unverified。#5 完了が M0 全成立条件の前提。
+- Codex は #5 で OpenRouter provider（CODEX_HOME=/tmp/codex-or-home, wire_api=responses）経由の A-probe を完走し、A-01〜14 のうち A-11 以外を verified（PR #104）。ChatGPT subscription quota には依存しない検証経路であり、quota 制約はもはや未検証の理由ではない。
