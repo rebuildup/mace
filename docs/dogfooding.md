@@ -123,3 +123,36 @@ mace delivery submit ...                                  # mailbox 配送
 - **教訓**: `plugin install` は実行バイナリに embed された asset を書き込む。
   asset が旧版の binary で install すると bundle が旧版に戻るため、
   install/検証には対象 SHA から build した `mace` を使う。
+
+## 9. v0.0.2 freeze build の別プロジェクト利用試行（2026-12-01, Windows, freeze `5252049`）
+
+crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同一コード
+（`5252049` + docs-only）から build した `mace 0.0.2` を、Mace repo では
+ない実 git プロジェクト（`Desktop/mace-dogfood/proj`、demo-utils）で利用した。
+
+- **環境構築**: `mace authority serve`（proj/.mace、doctor healthy）→
+  participant PA/PB 登録 → git ObjectiveAnchor（repo HEAD + acceptance_refs）
+  付き marker 作成 → `delivery send` で PA→PB task delivery
+  （`2c9bc6f9`、state=host_accepted）。
+- **plugin install**: opencode は `~/.config/opencode/plugins/mace.ts` を
+  出力、claude-code は `mace@mace 0.0.2` が enabled（`plugin list` で確認）。
+- **hook ack の実測**: claude-code `claude -p` 起動時の SessionStart hook が
+  `mace hook session-start` を実行し、delivery を context 注入した上で
+  `native_accepted` を報告 → delivery が `host_accepted → delivered` に遷移
+  することを `delivery inspect` で確認。**エージェント本体は OAuth 失効で
+  実行されなかったが、binding 側の notify/ack 機構は設計どおり動作した**。
+- **失敗と復旧**: 全 harness の agent 実行が認証/利用枠で停止
+  （opencode: OpenCode Console API key 期限切れ + MiniMax Token Plan 枯渇、
+  codex: usage limit（15:48 JST 解除予定）、claude: OAuth session 失効）。
+  delivery は `delivered`（= actionable、非終端）のまま残り、次の
+  hook/await で再提示されるため消失しないことを確認。
+- **未実施（要 quota/認証回復後）**: agent による task 実作業
+  （`src/fizzbuzz.py` 実装）→ `mace_complete` → `consumed` の完結。
+  再試行手順: codex usage limit 解除後に `Desktop/mace-dogfood/run-pb-codex.sh`
+  を実行（`codex exec --approve-for-me`、cwd=proj、
+  `MACE_PARTICIPANT_ID=PB`。MCP server は `<cwd>/.mace/authority.json` を
+  fallback 解決する）。
+- **記録上の注意**: 本試行は prompt が「Mace delivery を確認せよ」と
+  指示する guided 形であり、非誘導自発選択の証跡ではない（その証跡は
+  XH-08/11/12/14 を参照）。本記録の目的は配布版の導入・hook・状態遷移・
+  復旧性の確認である。
