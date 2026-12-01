@@ -94,6 +94,14 @@ mace watch \
   harness 固有の resume/notify コマンドは deployment が指定する。
 - wake 済み delivery は `delivery.await` の `exclude_delivery_ids` で除外され、
   未消費でも再接続 churn や後続 delivery の遮断（shadowing）が起きない。
+- wake command が受理されたと判定した時点（短い launch window 内に exit 0、
+  または window 経過後も実行中）で `delivery.transition native_accepted` を
+  binding 側から報告し、delivery を `delivered` に進める（#251）。actor は
+  `mace-watch:<session_namespace>:<session_ref>`。
+- wake command の exit status は stderr に記録するが delivery state は変更
+  しない。結果返却・失敗は resumed session / plugin の `delivery.complete`
+  等に委ねる。launch window 内の即時 non-zero exit は dispatch 失敗として
+  `host_accepted` に残す。
 - await 失敗時は 5s backoff で再試行、spawn 失敗は stderr 記録して継続。
 - `--once` で単一 await サイクルのみ実行（smoke 用）。
 
