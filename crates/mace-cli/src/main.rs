@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod hook;
 mod plugin;
+mod watch;
 
 #[derive(Parser)]
 #[command(name = "mace", version, about = "Mace coordination tool")]
@@ -89,6 +90,25 @@ enum Command {
     Plugin {
         #[command(subcommand)]
         cmd: plugin::PluginCmd,
+    },
+    /// Binding-side watcher: long-poll deliveries per participant→session
+    /// binding and dispatch a wake command on arrival (#216).
+    Watch {
+        /// Wake target: <participant_id>:<namespace>:<session_ref>.
+        /// Repeatable; at least one required.
+        #[arg(long = "bind", required = true)]
+        binds: Vec<String>,
+        /// Wake command template. Placeholders: {participant_id}
+        /// {session_namespace} {session_ref} {delivery_id} {marker_id}
+        /// {payload_ref} {mode}.
+        #[arg(long = "wake-command", required = true)]
+        wake_command: String,
+        /// Per-await server-side wait in milliseconds (default 30000, max 300000).
+        #[arg(long, default_value_t = 30_000)]
+        await_timeout_ms: u64,
+        /// Run a single await cycle per binding and exit (smoke/test mode).
+        #[arg(long)]
+        once: bool,
     },
 }
 
@@ -972,6 +992,25 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
+        Command::Watch {
+            binds,
+            wake_command,
+            await_timeout_ms,
+            once,
+        } => {
+            let mut parsed = Vec::new();
+            for spec in &binds {
+                match watch::parse_binding(spec) {
+                    Ok(b) => parsed.push(b),
+                    Err(e) => {
+                        eprintln!("error: {e}");
+                        return ExitCode::from(2);
+                    }
+                }
+            }
+            let timeout = await_timeout_ms.clamp(1, 300_000);
+            watch::run(&ep, parsed, &wake_command, timeout, once)
+        }
     }
 }
 
