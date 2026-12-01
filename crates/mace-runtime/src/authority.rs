@@ -775,6 +775,87 @@ mod tests {
         assert!(res["delivery"].is_null());
     }
 
+    /// External-event wake contract: a blocked `delivery.await` must return
+    /// promptly when another connection submits a matching delivery, not
+    /// only on its own poll boundary or timeout (#110 wait leg).
+    #[test]
+    fn await_wakes_on_concurrent_submit() {
+        let (store, mid) = store_with_marker();
+        let store = std::sync::Arc::new(store);
+        let pid = ParticipantId::new().to_string();
+        let waiter = {
+            let store = std::sync::Arc::clone(&store);
+            let pid = pid.clone();
+            std::thread::spawn(move || {
+                call(
+                    &store,
+                    methods::method::DELIVERY_AWAIT,
+                    serde_json::json!({
+                        "participant_id": pid,
+                        "timeout_ms": 10_000
+                    }),
+                )
+            })
+        };
+        // Ensure the waiter is parked inside await before submitting.
+        std::thread::sleep(std::time::Duration::from_millis(400));
+        let did = submit(&store, mid, &pid);
+        let res = waiter.join().unwrap().unwrap();
+        assert_eq!(res["timed_out"], false);
+        assert_eq!(res["delivery"]["delivery_id"], did.to_string());
+    }
+
+    /// Duplicate-submit contract: two racing submits of the same
+    /// `delivery_id` must not double-insert or overwrite progressed state;
+    /// exactly one reports `replayed: false` and the store keeps one
+    /// record (#110 idempotency / 障害注入).
+    #[test]
+    fn concurrent_submit_same_delivery_id_is_idempotent() {
+        let (store, mid) = store_with_marker();
+        let store = std::sync::Arc::new(store);
+        let did = DeliveryId::new();
+        let pid = ParticipantId::new().to_string();
+        let delivery_json = serde_json::json!({"delivery": {
+            "delivery_id": did,
+            "marker_id": mid,
+            "execution_id": ExecutionId::new(),
+            "expected_generation": 0,
+            "address": {"kind": "participant", "participant_id": pid},
+            "mode": "normal",
+            "payload_ref": "test/task",
+            "payload_digest": format!("sha256:{}", "0".repeat(64))
+        }});
+        let submit_once = |store: &SqliteStore| {
+            call(
+                store,
+                methods::method::DELIVERY_SUBMIT,
+                delivery_json.clone(),
+            )
+        };
+        let (r1, r2) = std::thread::scope(|s| {
+            let t1 = s.spawn(|| submit_once(&store));
+            let t2 = s.spawn(|| submit_once(&store));
+            (t1.join().unwrap(), t2.join().unwrap())
+        });
+        let r1 = r1.unwrap();
+        let r2 = r2.unwrap();
+        let replays = [&r1["replayed"], &r2["replayed"]]
+            .iter()
+            .filter(|v| v.as_bool() == Some(true))
+            .count();
+        assert_eq!(replays, 1, "exactly one submit must report replayed");
+        let got = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": did}),
+        )
+        .unwrap();
+        assert_eq!(got["delivery"]["delivery_id"], did.to_string());
+        // The record must sit at the post-submit host-accepted state,
+        // not a duplicated or regressed one.
+        assert_eq!(got["delivery"]["state"], "host_accepted");
+    }
+
     #[test]
     fn submit_auto_advances_to_host_accepted() {
         let (store, mid) = store_with_marker();
