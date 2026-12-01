@@ -1160,6 +1160,60 @@ mod tests {
         );
     }
 
+    /// Originator-side reply wait (#110 reply leg): `delivery.await` with
+    /// `reply_to` + `states:["consumed"]` must block until the native_reply
+    /// delivery is completed, and must not match the still-open task or an
+    /// unconsumed reply.
+    #[test]
+    fn reply_wait_returns_consumed_native_reply() {
+        let (store, mid) = store_with_marker();
+        let task = submit(&store, mid, &ParticipantId::new().to_string());
+        let reply = submit_reply(&store, mid, Some(task)).unwrap();
+        let reply_id: DeliveryId = serde_json::from_value(reply["delivery_id"].clone()).unwrap();
+        // Before completion the reply is host_accepted: a consumed-only
+        // wait must time out rather than return it early.
+        let early = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({
+                "reply_to": task,
+                "states": ["consumed"],
+                "timeout_ms": 100
+            }),
+        )
+        .unwrap();
+        assert_eq!(early["timed_out"], true);
+        // Drive the reply through native_accepted -> consumed.
+        call(
+            &store,
+            methods::method::DELIVERY_TRANSITION,
+            serde_json::json!({"delivery_id": reply_id, "event": {"event": "native_accepted"}, "actor": "test"}),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::DELIVERY_COMPLETE,
+            serde_json::json!({"delivery_id": reply_id, "result_ref": "reply:42", "actor": "responder"}),
+        )
+        .unwrap();
+        let res = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({
+                "reply_to": task,
+                "states": ["consumed"],
+                "timeout_ms": 1000
+            }),
+        )
+        .unwrap();
+        assert_eq!(res["timed_out"], false);
+        assert_eq!(
+            res["delivery"]["delivery_id"].as_str().unwrap(),
+            reply_id.to_string()
+        );
+        assert_eq!(res["delivery"]["state"], "consumed");
+    }
+
     #[test]
     fn session_bind_and_get_roundtrip() {
         let (store, _mid) = store_with_marker();
