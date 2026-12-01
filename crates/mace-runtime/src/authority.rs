@@ -9,7 +9,6 @@ use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::time::Timestamp;
-use mace_core::traits::TransitionRecord;
 use mace_core::types::*;
 use mace_protocol::error::ErrorCode;
 use mace_protocol::jsonrpc::{JsonRpcError, JsonRpcRequest};
@@ -522,33 +521,12 @@ fn transition_delivery(
     result_ref: Option<&str>,
     result_digest: Option<&str>,
 ) -> Result<(DeliveryId, DeliveryState), JsonRpcError> {
-    let mut d = store
-        .get_delivery(delivery_id)
-        .map_err(store_err)?
-        .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
-    let from = d.state;
-    d.state = mace_core::delivery::apply_delivery(from, &event)
-        .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
-    if result_ref.is_some() || result_digest.is_some() {
-        d.result_ref = result_ref.map(str::to_string);
-        d.result_digest = result_digest.map(str::to_string);
-    }
-    store.upsert_delivery(&d).map_err(store_err)?;
+    // Atomic read→validate→persist→audit in one store transaction (#227):
+    // concurrent transitions cannot interleave a stale read into an
+    // overwrite, and the audit row cannot be lost after the record write.
     store
-        .record_transition(&TransitionRecord {
-            marker_id: Some(d.marker_id),
-            entity: "delivery".into(),
-            entity_id: d.delivery_id.to_string(),
-            from_state: Some(format!("{from:?}")),
-            to_state: format!("{:?}", d.state),
-            at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
-            detail: serde_json::json!({
-                "event": serde_json::to_value(&event).unwrap_or(Value::Null),
-                "actor": actor,
-            }),
-        })
-        .map_err(store_err)?;
-    Ok((d.delivery_id, d.state))
+        .apply_delivery_event(delivery_id, &event, actor, result_ref, result_digest)
+        .map_err(store_err)
 }
 
 fn wire_to_verification(w: WireVerificationResult) -> Result<VerificationResult, JsonRpcError> {
