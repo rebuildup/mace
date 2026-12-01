@@ -1,0 +1,221 @@
+//! End-to-end contract test for `mace watch` (#216): a binding-side
+//! watcher must dispatch the configured wake command when an external
+//! event (a submitted delivery) arrives — without any model-initiated
+//! tool call or operator resume.
+//!
+//! Also covers the fault-injection-lite acceptance criterion: with no
+//! reachable authority the watcher handles the failure and exits cleanly
+//! in `--once` mode instead of panicking.
+
+use serde_json::Value;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+const MACE: &str = env!("CARGO_BIN_EXE_mace");
+const PARTICIPANT_ID: &str = "33333333-3333-4333-8333-333333333333";
+
+struct Scratch {
+    dir: PathBuf,
+}
+
+impl Scratch {
+    fn new(name: &str) -> Self {
+        let dir =
+            std::env::temp_dir().join(format!("mace-watch-e2e-{}-{}", name, std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self { dir }
+    }
+
+    fn path(&self, name: &str) -> PathBuf {
+        self.dir.join(name)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+fn mace(args: &[&str]) -> std::process::Output {
+    Command::new(MACE)
+        .args(args)
+        .output()
+        .expect("failed to spawn mace")
+}
+
+fn mace_json(args: &[&str]) -> Value {
+    let out = mace(args);
+    assert!(
+        out.status.success(),
+        "mace {args:?} failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    serde_json::from_slice(&out.stdout).expect("mace output is not JSON")
+}
+
+fn wait_for(path: &Path, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if path.exists() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    false
+}
+
+fn wait_for_content(path: &Path, needle: &str, timeout: Duration) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if let Ok(s) = std::fs::read_to_string(path) {
+            if s.contains(needle) {
+                return true;
+            }
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    false
+}
+
+struct Guard(Option<Child>);
+
+impl Guard {
+    fn spawn(child: Child) -> Self {
+        Self(Some(child))
+    }
+}
+
+impl Drop for Guard {
+    fn drop(&mut self) {
+        if let Some(mut c) = self.0.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
+#[test]
+fn watch_dispatches_wake_on_delivery_arrival() {
+    let s = Scratch::new("wake");
+    let db = s.path("authority.db");
+    let ep = s.path("authority.json");
+    let ep_arg = format!("--endpoint={}", ep.display());
+
+    // 1. Authority up.
+    let authority = Guard::spawn(
+        Command::new(MACE)
+            .args([
+                "authority",
+                "serve",
+                "--db",
+                db.to_str().unwrap(),
+                "--endpoint",
+                ep.to_str().unwrap(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn authority"),
+    );
+    assert!(
+        wait_for(&ep, Duration::from_secs(15)),
+        "authority endpoint file never appeared"
+    );
+
+    // 2. Participant + marker.
+    let participant_file = s.path("participant.json");
+    std::fs::write(
+        &participant_file,
+        format!(
+            r#"{{"participant_id":"{PARTICIPANT_ID}","binding_kinds":["test"],"wait_refs":[],"capability_profile_ref":"test","status":"registered"}}"#
+        ),
+    )
+    .unwrap();
+    mace_json(&[
+        &ep_arg,
+        "participant",
+        "register",
+        participant_file.to_str().unwrap(),
+        "--json",
+    ]);
+    let marker = mace_json(&[&ep_arg, "marker", "create", "--policy", "smoke", "--json"]);
+    let marker_id = marker["marker_id"].as_str().unwrap().to_string();
+
+    // 3. Watcher: binding declares participant→session; wake command
+    //    records the delivery id. Forward slashes keep the path valid
+    //    inside `cmd /C` on Windows.
+    let wake_file = s.path("wake.txt");
+    let wake_path = wake_file.to_string_lossy().replace('\\', "/");
+    let watch = Guard::spawn(
+        Command::new(MACE)
+            .args([
+                &ep_arg,
+                "watch",
+                "--bind",
+                &format!("{PARTICIPANT_ID}:smoke:ses_e2e"),
+                "--wake-command",
+                &format!("echo WAKE {{delivery_id}} >> {wake_path}"),
+                "--await-timeout-ms",
+                "2000",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn watch"),
+    );
+    // Give the watcher time to enter its first await.
+    std::thread::sleep(Duration::from_millis(700));
+
+    // 4. External event: submit a delivery addressed to the participant.
+    let delivery = mace_json(&[
+        &ep_arg,
+        "delivery",
+        "send",
+        "--marker",
+        &marker_id,
+        "--participant",
+        PARTICIPANT_ID,
+        "--payload-ref",
+        "e2e/task",
+        "--json",
+    ]);
+    let delivery_id = delivery["delivery_id"].as_str().unwrap().to_string();
+
+    // 5. The watcher must wake without any further interaction.
+    assert!(
+        wait_for_content(&wake_file, &delivery_id, Duration::from_secs(20)),
+        "wake command never recorded delivery {delivery_id}; wake file: {:?}",
+        std::fs::read_to_string(&wake_file)
+    );
+
+    drop(watch);
+    drop(authority);
+}
+
+#[test]
+fn watch_once_handles_missing_authority() {
+    let s = Scratch::new("no-authority");
+    let ep = s.path("missing.json");
+    let ep_arg = format!("--endpoint={}", ep.display());
+
+    // No authority is running and the endpoint file does not exist.
+    // `--once` must surface the failure and exit cleanly (code 0), not
+    // panic or hang.
+    let out = mace(&[
+        &ep_arg,
+        "watch",
+        "--bind",
+        &format!("{PARTICIPANT_ID}:smoke:ses_x"),
+        "--wake-command",
+        "echo never",
+        "--once",
+    ]);
+    assert!(
+        out.status.success(),
+        "watch --once against missing authority failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
