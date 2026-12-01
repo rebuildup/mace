@@ -123,6 +123,7 @@ fn watch_binding(
         let params = json!({
             "participant_id": b.participant_id,
             "timeout_ms": await_timeout_ms,
+            "exclude_delivery_ids": woken.iter().collect::<Vec<_>>(),
         });
         let read_timeout = Duration::from_millis(await_timeout_ms + 15_000);
         match net::rpc_failover(
