@@ -298,6 +298,25 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 );
             Ok(serde_json::to_value(AdminSessionGetResult { binding }).unwrap())
         }
+        methods::method::ADMIN_SESSION_FIND => {
+            let p: AdminSessionFindParams = parse(params)?;
+            let bindings = store
+                .sessions_for_participant(p.participant_id)
+                .map_err(store_err)?
+                .into_iter()
+                .map(
+                    |(binding_id, session_namespace, session_ref, execution_id)| {
+                        SessionBindingInfo {
+                            binding_id,
+                            session_namespace,
+                            session_ref,
+                            execution_id,
+                        }
+                    },
+                )
+                .collect();
+            Ok(serde_json::to_value(AdminSessionFindResult { bindings }).unwrap())
+        }
         other => Err(err(
             ErrorCode::MethodNotFound,
             format!("unknown method: {other}"),
@@ -1270,6 +1289,59 @@ mod tests {
         )
         .unwrap();
         assert!(none["binding"].is_null());
+    }
+
+    /// `admin.session.find` resolves a participant's active session
+    /// bindings via executions.participant_id → session_bindings (#234).
+    #[test]
+    fn session_find_resolves_participant_bindings() {
+        let (store, _mid) = store_with_marker();
+        let pid = ParticipantId::new();
+        let exec = Execution {
+            execution_id: ExecutionId::new(),
+            marker_id: MarkerId::new(),
+            participant_id: pid,
+            target_id: TargetId::new(),
+            native_ref: None,
+            native_invocation_ref: None,
+            initiated_generation: 0,
+            state: ExecutionState::Running,
+            connectivity: ConnectivityState::Connected,
+            current_grant_id: None,
+            last_observed_at: None,
+        };
+        store.upsert_execution(&exec).unwrap();
+
+        call(
+            &store,
+            methods::method::ADMIN_SESSION_BIND,
+            serde_json::json!({
+                "session_namespace": "opencode",
+                "session_ref": "ses_find_1",
+                "execution_id": exec.execution_id,
+            }),
+        )
+        .unwrap();
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_SESSION_FIND,
+            serde_json::json!({"participant_id": pid}),
+        )
+        .unwrap();
+        let bindings = res["bindings"].as_array().unwrap();
+        assert_eq!(bindings.len(), 1);
+        assert_eq!(bindings[0]["session_ref"], "ses_find_1");
+        assert_eq!(bindings[0]["execution_id"], exec.execution_id.to_string());
+
+        // A participant with no executions resolves to an empty list.
+        let empty = call(
+            &store,
+            methods::method::ADMIN_SESSION_FIND,
+            serde_json::json!({"participant_id": ParticipantId::new()}),
+        )
+        .unwrap();
+        assert_eq!(empty["bindings"].as_array().unwrap().len(), 0);
     }
 
     #[test]

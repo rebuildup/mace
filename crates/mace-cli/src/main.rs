@@ -99,9 +99,14 @@ enum Command {
     /// binding and dispatch a wake command on arrival (#216).
     Watch {
         /// Wake target: <participant_id>:<namespace>:<session_ref>.
-        /// Repeatable; at least one required.
-        #[arg(long = "bind", required = true)]
+        /// Repeatable.
+        #[arg(long = "bind")]
         binds: Vec<String>,
+        /// Participant whose active session bindings are resolved via
+        /// admin.session.find at startup and added to the watch set.
+        /// Repeatable. At least one of --bind/--auto-bind is required.
+        #[arg(long = "auto-bind")]
+        auto_binds: Vec<String>,
         /// Wake command template. Placeholders: {participant_id}
         /// {session_namespace} {session_ref} {delivery_id} {marker_id}
         /// {payload_ref} {mode}.
@@ -360,6 +365,12 @@ enum SessionCmd {
         /// Execution UUID.
         #[arg(long)]
         execution: String,
+    },
+    /// Resolve active session bindings for a participant (#234).
+    Find {
+        /// Participant ID (e.g. pid-xxx).
+        #[arg(long)]
+        participant: String,
     },
 }
 
@@ -990,6 +1001,17 @@ fn main() -> ExitCode {
                     Err(c) => c,
                 }
             }
+            SessionCmd::Find { participant } => match rpc(
+                &ep,
+                methods::method::ADMIN_SESSION_FIND,
+                json!({"participant_id": participant}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    let n = v["bindings"].as_array().map_or(0, |a| a.len());
+                    format!("{n} active session binding(s) for {participant}")
+                }),
+                Err(c) => c,
+            },
         },
         Command::Doctor => doctor(&ep, json_out),
         Command::Hook { cmd } => {
@@ -1004,10 +1026,15 @@ fn main() -> ExitCode {
         Command::Mcp => mcp::serve(),
         Command::Watch {
             binds,
+            auto_binds,
             wake_command,
             await_timeout_ms,
             once,
         } => {
+            if binds.is_empty() && auto_binds.is_empty() {
+                eprintln!("error: at least one of --bind or --auto-bind is required");
+                return ExitCode::from(2);
+            }
             let mut parsed = Vec::new();
             for spec in &binds {
                 match watch::parse_binding(spec) {
@@ -1017,6 +1044,35 @@ fn main() -> ExitCode {
                         return ExitCode::from(2);
                     }
                 }
+            }
+            for pid in &auto_binds {
+                match rpc(
+                    &ep,
+                    methods::method::ADMIN_SESSION_FIND,
+                    json!({"participant_id": pid}),
+                ) {
+                    Ok(r) => {
+                        let found = r["bindings"].as_array().cloned().unwrap_or_default();
+                        if found.is_empty() {
+                            eprintln!("warning: no active session binding for {pid}");
+                        }
+                        for b in found {
+                            parsed.push(watch::WatchBinding {
+                                participant_id: pid.clone(),
+                                session_namespace: b["session_namespace"]
+                                    .as_str()
+                                    .unwrap_or("")
+                                    .to_string(),
+                                session_ref: b["session_ref"].as_str().unwrap_or("").to_string(),
+                            });
+                        }
+                    }
+                    Err(c) => return c,
+                }
+            }
+            if parsed.is_empty() {
+                eprintln!("error: no watch bindings resolved");
+                return ExitCode::from(2);
             }
             let timeout = await_timeout_ms.clamp(1, 300_000);
             watch::run(&ep, parsed, &wake_command, timeout, once)

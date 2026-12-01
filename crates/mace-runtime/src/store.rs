@@ -807,6 +807,49 @@ impl SqliteStore {
         }
     }
 
+    /// Active session bindings for a participant, resolved via
+    /// `executions.participant_id → session_bindings` (#234).
+    /// Returns (binding_id, session_namespace, session_ref, execution_id)
+    /// newest first; released bindings are excluded.
+    pub fn sessions_for_participant(
+        &self,
+        participant_id: ParticipantId,
+    ) -> Result<Vec<(SessionBindingId, String, String, ExecutionId)>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare(
+                "SELECT sb.binding_id, sb.session_namespace, sb.session_ref, sb.execution_id
+                 FROM session_bindings sb
+                 JOIN executions e ON e.execution_id = sb.execution_id
+                 WHERE e.participant_id = ?1 AND sb.released_at IS NULL
+                 ORDER BY sb.created_at DESC",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![participant_id.to_string()], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.into_iter()
+            .map(|(b, ns, sr, e)| {
+                Ok((
+                    SessionBindingId::from_str(&b)
+                        .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                    ns,
+                    sr,
+                    ExecutionId::from_str(&e).map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                ))
+            })
+            .collect()
+    }
+
     // ---------- evidence ----------
 
     pub fn record_evidence(&self, e: &VerificationResult) -> Result<bool, StoreError> {
@@ -1261,6 +1304,72 @@ mod tests {
         store
             .reserve_session(SessionBindingId::new(), "cli", "sess-1", exec, "t1")
             .unwrap();
+    }
+
+    #[test]
+    fn sessions_for_participant_resolves_and_excludes_released() {
+        let store = SqliteStore::in_memory().unwrap();
+        let pid = ParticipantId::new();
+        let other = ParticipantId::new();
+        let mk_exec = |participant_id| Execution {
+            execution_id: ExecutionId::new(),
+            marker_id: MarkerId::new(),
+            participant_id,
+            target_id: TargetId::new(),
+            native_ref: None,
+            native_invocation_ref: None,
+            initiated_generation: 0,
+            state: ExecutionState::Running,
+            connectivity: ConnectivityState::Connected,
+            current_grant_id: None,
+            last_observed_at: None,
+        };
+        let e1 = mk_exec(pid);
+        let e2 = mk_exec(pid);
+        let e_other = mk_exec(other);
+        store.upsert_execution(&e1).unwrap();
+        store.upsert_execution(&e2).unwrap();
+        store.upsert_execution(&e_other).unwrap();
+
+        let b1 = SessionBindingId::new();
+        let b2 = SessionBindingId::new();
+        let b_other = SessionBindingId::new();
+        store
+            .reserve_session(b1, "opencode", "ses-1", e1.execution_id, "t0")
+            .unwrap();
+        store
+            .reserve_session(b2, "cli", "sess-2", e2.execution_id, "t1")
+            .unwrap();
+        store
+            .reserve_session(b_other, "cli", "sess-3", e_other.execution_id, "t1")
+            .unwrap();
+
+        let found = store.sessions_for_participant(pid).unwrap();
+        assert_eq!(found.len(), 2);
+        assert!(
+            found
+                .iter()
+                .any(|(id, ns, sr, _)| { *id == b1 && ns == "opencode" && sr == "ses-1" })
+        );
+        assert!(
+            found
+                .iter()
+                .any(|(id, ns, sr, _)| { *id == b2 && ns == "cli" && sr == "sess-2" })
+        );
+
+        // Released bindings are excluded.
+        store.release_session(b1).unwrap();
+        let found = store.sessions_for_participant(pid).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, b2);
+
+        // Unknown participant resolves to empty.
+        assert!(
+            store
+                .sessions_for_participant(ParticipantId::new())
+                .unwrap()
+                .is_empty()
+        );
     }
 
     #[test]
