@@ -106,3 +106,17 @@ mace delivery submit ...                                  # mailbox 配送
 - **未対応能力**: receiver 側の reply_to 自動照合・notify 選択精度、
   execution-scoped membership（M1+）、bearer execution の実体登録、
   transfer 判断の自動化。
+
+## 8. v0.0.2 plugin 更新検証（2026-12-01, Windows, release-0-0-2 + #172）
+
+- crates.io `mace-cli 0.0.1` を別 root に install し、claude-code / codex /
+  opencode に 0.0.1 plugin を導入 → 現行 HEAD build で `plugin install`
+  再実行。claude `mace@mace` と codex `mace-codex@mace` が 0.0.1→0.0.2 に
+  更新され、opencode `mace.ts` が現行 asset と一致することを確認
+  （`docs/release/v0.0.2-verification.md` §プラグイン導入・更新・解除）。
+- codex `plugin add` は同一版数でも cache を marketplace source から
+  再 materialize することを tamper 実験で確認。自動 refresh は未確認の
+  ため版数更新を upgrade 経路の正本とする。
+- **教訓**: `plugin install` は実行バイナリに embed された asset を書き込む。
+  asset が旧版の binary で install すると bundle が旧版に戻るため、
+  install/検証には対象 SHA から build した `mace` を使う。

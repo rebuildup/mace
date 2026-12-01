@@ -316,9 +316,10 @@ fn err(code: ErrorCode, msg: impl Into<String>) -> JsonRpcError {
 fn store_err(e: mace_core::traits::StoreError) -> JsonRpcError {
     match e {
         mace_core::traits::StoreError::NotFound => err(ErrorCode::InvalidArgument, "not found"),
-        mace_core::traits::StoreError::CasConflict { .. } => {
-            err(ErrorCode::StaleGeneration, "CAS conflict")
-        }
+        mace_core::traits::StoreError::CasConflict { expected, actual } => err(
+            ErrorCode::StaleGeneration,
+            format!("cas conflict: expected {expected}, actual {actual}"),
+        ),
         mace_core::traits::StoreError::ConstraintViolation(m) => {
             err(ErrorCode::PreconditionFailed, m)
         }
