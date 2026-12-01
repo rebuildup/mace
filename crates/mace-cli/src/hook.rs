@@ -27,7 +27,12 @@ fn read_stdin() -> Value {
 
 /// Best-effort authority query; `None` when unreachable.
 fn try_rpc(method: &str, params: Value) -> Option<Value> {
-    net::rpc(&endpoint(), &JsonRpcRequest::new(method, params)).ok()
+    net::rpc_failover(
+        &endpoint(),
+        &JsonRpcRequest::new(method, params),
+        std::time::Duration::from_secs(30),
+    )
+    .ok()
 }
 
 /// Marker summary for context injection: counts by status.

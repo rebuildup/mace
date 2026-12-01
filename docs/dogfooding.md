@@ -40,7 +40,8 @@ mace plugin remove --harness <name>         # 解除（mace 管理ファイル�
   が MCP tools として登録される。codex は `~/.codex/config.toml` の
   `[mcp_servers.mace]` に `command = "mace"`, `args = ["mcp"]` を手動追加する
   （plugin 同梱の自動導入経路は未実装）。MCP server は `MACE_ENDPOINT` /
-  `MACE_STATE_DIR` / `.mace/authority.json` の順で endpoint を解決する。
+  `MACE_STATE_DIR` / `.mace/authority.json` / `~/.local/share/mace/` の順で
+  endpoint を解決し、connect 失敗時は後続候補へ failover する（#174）。
 
 ## 3. hook の動作
 
@@ -145,12 +146,16 @@ mace delivery submit ...                                  # mailbox 配送
     endpoint は `<cwd>/.mace/authority.json` fallback で解決されるため、
     repo root に `.mace/authority.json` を置くか、`~/.codex/config.toml`
     の `[mcp_servers.mace.env]` で明示する。
-  - **authority 再起動時の注意（XH-13 で判明）**: `authority serve` は
-    ephemeral port を再割当するため、再起動すると `authority.json` の
-    port が変わる。`.mace/authority.json` 等の endpoint copy は
-    **手動で再同期が必要**（stale のままだと接続拒否になる）。
-    `authority serve --port <PORT>` で固定 port を指定すれば再起動後も
-    endpoint copy が有効なまま（#170）。
+  - **authority 再起動時の注意（XH-13 で判明 → #174 で解消）**:
+    `authority serve` は ephemeral port を再割当するため、再起動で
+    port が変わる。旧版では `.mace/authority.json` 等の endpoint copy
+    が stale になり手動再同期が必要だった。現在は `serve` が
+    endpoint を全 canonical 位置（`--endpoint` 指定先・
+    `$MACE_STATE_DIR`・`<cwd>/.mace`・`~/.local/share/mace/`）へ
+    publish し、client 側 RPC は connect 失敗時に他候補へ
+    failover するため、再起動後も自動で追従する。
+    `authority serve --port <PORT>`（#170）で固定 port を指定すれば
+    さらに安定する。
 - **`mace mcp` await-ack（#166）**: `mace_await` が `host_accepted` を
   返した際に `native_accepted` を自動報告（opencode plugin の notify
   経路と同等）。JSON-RPC smoke + XH-12 で実測済み。

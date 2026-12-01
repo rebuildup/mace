@@ -42,7 +42,7 @@ fn rpc(method: &str, params: Value) -> Result<Value, String> {
     } else {
         Duration::from_secs(30)
     };
-    net::rpc_timeout(
+    net::rpc_failover(
         &endpoint(),
         &JsonRpcRequest::new(method, params),
         read_timeout,

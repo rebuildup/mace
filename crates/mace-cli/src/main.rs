@@ -371,7 +371,7 @@ fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     } else {
         std::time::Duration::from_secs(30)
     };
-    net::rpc_timeout(ep, &req, read_timeout).map_err(|e| {
+    net::rpc_failover(ep, &req, read_timeout).map_err(|e| {
         eprintln!("error: {e}");
         match e {
             net::RpcError::Connect(_) => ExitCode::from(3),
