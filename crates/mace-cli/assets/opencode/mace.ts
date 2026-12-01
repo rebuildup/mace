@@ -103,7 +103,15 @@ async function deliveryNotify(): Promise<string | null> {
         if (d?.delivery_id) mine.add(d.delivery_id)
       }
     } catch { /* correlation is best-effort */ }
-    for (const d of actionable) {
+    // Acknowledge only the deliveries actually shown (top 10, unacked
+    // first): acking the whole actionable backlog would mark records the
+    // harness never displayed, and a backlog could starve unseen
+    // host_accepted deliveries out of the context window.
+    const ordered = [...actionable].sort(
+      (a, b) => (a.state === "host_accepted" ? 0 : 1) - (b.state === "host_accepted" ? 0 : 1),
+    )
+    const shownItems = ordered.slice(0, 10)
+    for (const d of shownItems) {
       if (d.state === "host_accepted" && d.delivery_id) {
         await rpc("delivery.transition", {
           delivery_id: d.delivery_id,
@@ -112,8 +120,7 @@ async function deliveryNotify(): Promise<string | null> {
         }, 5000).catch(() => {})
       }
     }
-    const shown = actionable
-      .slice(0, 10)
+    const shown = shownItems
       .map((d) => {
         const label = `${d.delivery_id}(${d.mode},${d.payload_ref})`
         return d.reply_to && mine.has(d.reply_to)
@@ -121,7 +128,7 @@ async function deliveryNotify(): Promise<string | null> {
           : label
       })
       .join(", ")
-    const more = actionable.length > 10 ? ` +${actionable.length - 10} more` : ""
+    const more = actionable.length > shownItems.length ? ` +${actionable.length - shownItems.length} more` : ""
     return `Mace deliveries for ${pid}: ${actionable.length} actionable — ${shown}${more}. Reply via mace_complete; wait via mace_await.`
   } catch {
     return null
@@ -179,13 +186,17 @@ export default Plugin.define({
         },
         output: { type: "string" },
         async execute(args: any) {
-          const self = args?.participant_id ?? process.env.MACE_PARTICIPANT_ID
+          // Search scope (arg ?? session participant) is separate from the
+          // binding identity used for auto-ack: only the env participant may
+          // acknowledge, so awaiting someone else's inbox stays read-only.
+          const self = process.env.MACE_PARTICIPANT_ID
+          const scope = args?.participant_id ?? self
           const timeout = Math.min(args?.timeout_ms ?? 120000, 300000)
           try {
             const params: any = { timeout_ms: timeout }
             // Inbox waits default to the session participant; a specific
             // delivery_id wait stays unscoped so any record can be awaited.
-            if (self && !args?.delivery_id) params.participant_id = self
+            if (scope && !args?.delivery_id) params.participant_id = scope
             if (args?.delivery_id) params.delivery_id = args.delivery_id
             if (args?.states) params.states = String(args.states).split(",").map((s: string) => s.trim())
             const res: any = await rpc("delivery.await", params, timeout + 15000)
@@ -198,10 +209,11 @@ export default Plugin.define({
             // report native_accepted (host_accepted -> delivered). Only
             // deliveries addressed to this participant are acknowledged —
             // an unscoped await can return another participant's record
-            // and acknowledging it would steal the delivery.
+            // and acknowledging it would steal the delivery. UUIDs compare
+            // case-insensitively (the authority normalizes to lowercase).
             const addressedToSelf = !!self &&
               delivery?.address?.kind === "participant" &&
-              delivery?.address?.participant_id === self
+              delivery?.address?.participant_id?.toLowerCase() === self.toLowerCase()
             if (delivery?.delivery_id && delivery?.state === "host_accepted" && addressedToSelf) {
               // Awaited so a follow-up mace_complete sees `delivered`.
               await rpc("delivery.transition", {
