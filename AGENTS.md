@@ -81,6 +81,7 @@ GitHub Issue 番号のみの branch → 最初の meaningful commit → 直ち�
 
 - 正本は `docs/README.md` の参照に従う。各IssueからFR/NFR/INV/F/AC、契約、テストID、証跡へ追跡する。`docs/delivery/traceability.yaml` を更新し、未実施をPASSにしない。
 - M0-07、M1-14、M3-07の明示的な人間Sign-offはマイルストーンの成立判定のみ。通常ticket PRは採用済みquality gate後に自律landingする。release PRの承認は別。
+- #8（M0-07）のsign-offは製品 Binding の正式接続と Evidence Gate 判定に限定し、M1-01 以降の独立実装を一律に止めない。
 - M1-01 Domain＋境界Trait → M1-06 wire型を固定し、その後に依存実装を並列化する。
 - A-02は専用CLI/MCPをシステムプロンプトで誘導しただけ、非公開内部ファイルの改変、文字列横取り・擬似状態でPASSとしない。必要な正式境界を実測する。
 - 正本の受入条件・Conceptを局所実装の都合で縮小しない。未確定はEvidence Gateとして明示する。
