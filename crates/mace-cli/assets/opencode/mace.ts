@@ -165,13 +165,17 @@ export default Plugin.define({
         },
         output: { type: "string" },
         async execute(args: any) {
-          const self = args?.participant_id ?? process.env.MACE_PARTICIPANT_ID
+          // Search scope (arg ?? session participant) is separate from the
+          // binding identity used for auto-ack: only the env participant may
+          // acknowledge, so awaiting someone else's inbox stays read-only.
+          const self = process.env.MACE_PARTICIPANT_ID
+          const scope = args?.participant_id ?? self
           const timeout = Math.min(args?.timeout_ms ?? 120000, 300000)
           try {
             const params: any = { timeout_ms: timeout }
             // Inbox waits default to the session participant; a specific
             // delivery_id wait stays unscoped so any record can be awaited.
-            if (self && !args?.delivery_id) params.participant_id = self
+            if (scope && !args?.delivery_id) params.participant_id = scope
             if (args?.delivery_id) params.delivery_id = args.delivery_id
             if (args?.states) params.states = String(args.states).split(",").map((s: string) => s.trim())
             const res: any = await rpc("delivery.await", params, timeout + 15000)
@@ -181,10 +185,11 @@ export default Plugin.define({
             // report native_accepted (host_accepted -> delivered). Only
             // deliveries addressed to this participant are acknowledged —
             // an unscoped await can return another participant's record
-            // and acknowledging it would steal the delivery.
+            // and acknowledging it would steal the delivery. UUIDs compare
+            // case-insensitively (the authority normalizes to lowercase).
             const addressedToSelf = !!self &&
               delivery?.address?.kind === "participant" &&
-              delivery?.address?.participant_id === self
+              delivery?.address?.participant_id?.toLowerCase() === self.toLowerCase()
             if (delivery?.delivery_id && delivery?.state === "host_accepted" && addressedToSelf) {
               // Awaited so a follow-up mace_complete sees `delivered`.
               await rpc("delivery.transition", {

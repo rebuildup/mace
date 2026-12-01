@@ -30,6 +30,11 @@ fn try_rpc(method: &str, params: Value) -> Option<Value> {
     net::rpc(&endpoint(), &JsonRpcRequest::new(method, params)).ok()
 }
 
+/// Best-effort authority query with an explicit read timeout.
+fn try_rpc_timeout(method: &str, params: Value, timeout: std::time::Duration) -> Option<Value> {
+    net::rpc_timeout(&endpoint(), &JsonRpcRequest::new(method, params), timeout).ok()
+}
+
 /// Marker summary for context injection: counts by status.
 fn marker_summary() -> Option<String> {
     let markers = try_rpc(methods::method::ADMIN_MARKER_LIST, json!({}))?;
@@ -73,6 +78,12 @@ fn is_actionable(state: Option<&str>) -> bool {
 /// native-side transition). Only `host_accepted` records can take this event;
 /// anything else is left for the operator/await path.
 fn ack_deliveries(deliveries: &[Value]) {
+    // Hooks run under a harness-enforced timeout (10s in the bundled
+    // hooks.json). Acknowledging must not be able to push the process past
+    // it: each transition gets at most 2s and the whole phase a 6s budget.
+    // Deliveries skipped here stay `host_accepted` and resurface on the
+    // next hook event.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
     for d in deliveries {
         if d["state"].as_str() != Some("host_accepted") {
             continue;
@@ -80,13 +91,18 @@ fn ack_deliveries(deliveries: &[Value]) {
         let Some(id) = d["delivery_id"].as_str() else {
             continue;
         };
-        let _ = try_rpc(
+        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let _ = try_rpc_timeout(
             methods::method::DELIVERY_TRANSITION,
             json!({
                 "delivery_id": id,
                 "event": {"event": "native_accepted"},
                 "actor": "mace-hook",
             }),
+            remaining.min(std::time::Duration::from_secs(2)),
         );
     }
 }
