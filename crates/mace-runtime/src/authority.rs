@@ -4,7 +4,7 @@
 //! `admin.*` management surface. Full execution.*/invocation.*/advisory.*
 //! methods are M1 scope and return METHOD_NOT_FOUND here.
 
-use crate::store::SqliteStore;
+use crate::store::{DeliveryCreate, SqliteStore};
 use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
@@ -418,33 +418,43 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
         result_ref: None,
         result_digest: None,
     };
-    store.upsert_delivery(&delivery).map_err(store_err)?;
     // v0.0.x colocates the authority and host durable store (`Host::open`
     // shares this `SqliteStore`), so the host-side prefix of the TD 8.5
-    // machine is driven here: persist dispatch, then host durable receipt.
-    // The binding still reports `native_accepted` when the delivery is
-    // surfaced into the harness (ADR-0009).
-    let mut state = delivery.state;
-    for ev in [
-        mace_core::delivery::DeliveryEvent::DispatchPersisted,
-        mace_core::delivery::DeliveryEvent::HostDurableReceipt,
-    ] {
-        state = transition_delivery(
-            store,
-            delivery.delivery_id,
-            ev,
+    // machine is driven atomically with the insert: a crash before commit
+    // leaves no record (a replayed submit redoes the whole sequence), and
+    // a committed record always reports its persisted state. The binding
+    // still reports `native_accepted` when the delivery is surfaced into
+    // the harness (ADR-0009). The replay check and the state-machine
+    // steps run inside one store transaction so concurrent submits of the
+    // same delivery_id cannot interleave into an illegal transition
+    // (#225).
+    let steps = [
+        (
+            mace_core::delivery::DeliveryEvent::DispatchPersisted,
             Some("authority.submit"),
-            None,
-            None,
-        )?
-        .1;
+        ),
+        (
+            mace_core::delivery::DeliveryEvent::HostDurableReceipt,
+            Some("authority.submit"),
+        ),
+    ];
+    match store
+        .create_delivery(&delivery, &steps)
+        .map_err(store_err)?
+    {
+        DeliveryCreate::Existing(existing) => Ok(serde_json::to_value(DeliverySubmitResult {
+            delivery_id: existing.delivery_id,
+            state: existing.state,
+            replayed: true,
+        })
+        .unwrap()),
+        DeliveryCreate::Created(d) => Ok(serde_json::to_value(DeliverySubmitResult {
+            delivery_id: d.delivery_id,
+            state: d.state,
+            replayed: false,
+        })
+        .unwrap()),
     }
-    Ok(serde_json::to_value(DeliverySubmitResult {
-        delivery_id: delivery.delivery_id,
-        state,
-        replayed: false,
-    })
-    .unwrap())
 }
 
 /// Server-side long-poll: blocks the connection thread (one thread per
