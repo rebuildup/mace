@@ -82,6 +82,10 @@ mace watch \
 ```
 
 - `--bind` は繰返し指定可。wake 対象の participant→session 対応は deployment 宣言。
+- `--auto-bind <participant_id>`（繰返し、#234）を使うと、起動時に authority の
+  `admin.session.find`（`mace session find --participant <id>` でも確認可）で
+  その participant の active session binding を自動解決し watch 対象に加える。
+  released 済み binding は対象外。`--bind` と併用可。
 - `--wake-command` の placeholder: `{participant_id}` `{session_namespace}`
   `{session_ref}` `{delivery_id}` `{marker_id}` `{payload_ref}` `{mode}`。
   harness 固有の resume/notify コマンドは deployment が指定する。
