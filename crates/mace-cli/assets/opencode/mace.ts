@@ -179,11 +179,13 @@ export default Plugin.define({
         },
         output: { type: "string" },
         async execute(args: any) {
-          const pid = args?.participant_id
+          const self = args?.participant_id ?? process.env.MACE_PARTICIPANT_ID
           const timeout = Math.min(args?.timeout_ms ?? 120000, 300000)
           try {
             const params: any = { timeout_ms: timeout }
-            if (pid) params.participant_id = pid
+            // Inbox waits default to the session participant; a specific
+            // delivery_id wait stays unscoped so any record can be awaited.
+            if (self && !args?.delivery_id) params.participant_id = self
             if (args?.delivery_id) params.delivery_id = args.delivery_id
             if (args?.states) params.states = String(args.states).split(",").map((s: string) => s.trim())
             const res: any = await rpc("delivery.await", params, timeout + 15000)
@@ -193,9 +195,14 @@ export default Plugin.define({
               lastAwaited = { id: delivery.delivery_id, originator: delivery.originator }
             }
             // Binding-side notify: the delivery reached this harness, so
-            // report native_accepted (host_accepted -> delivered). Best
-            // effort; already-delivered or terminal records are ignored.
-            if (delivery?.delivery_id && delivery?.state === "host_accepted") {
+            // report native_accepted (host_accepted -> delivered). Only
+            // deliveries addressed to this participant are acknowledged —
+            // an unscoped await can return another participant's record
+            // and acknowledging it would steal the delivery.
+            const addressedToSelf = !!self &&
+              delivery?.address?.kind === "participant" &&
+              delivery?.address?.participant_id === self
+            if (delivery?.delivery_id && delivery?.state === "host_accepted" && addressedToSelf) {
               // Awaited so a follow-up mace_complete sees `delivered`.
               await rpc("delivery.transition", {
                 delivery_id: delivery.delivery_id,
