@@ -60,6 +60,35 @@ mace participant register <file.json>                     # participant 登録
 mace delivery submit ...                                  # mailbox 配送
 ```
 
+### 外部イベント起点の wake（`mace watch`, #216）
+
+binding 側に常駐 watcher を置き、delivery 到着（= 外部イベントによる待機解除）を
+検出したら宣言済み native session へ wake command を dispatch する。モデルの
+自発的 tool 呼出や operator の手動 resume に依存しない経路。
+
+```sh
+mace watch \
+  --bind <participant_id>:<namespace>:<session_ref> \
+  --wake-command 'opencode run --session {session_ref} "delivery {delivery_id} arrived"' \
+  --await-timeout-ms 30000
+```
+
+- `--bind` は繰返し指定可。wake 対象の participant→session 対応は deployment 宣言。
+- `--auto-bind <participant_id>`（繰返し、#234）を使うと、起動時に authority の
+  `admin.session.find`（`mace session find --participant <id>` でも確認可）で
+  その participant の active session binding を自動解決し watch 対象に加える。
+  released 済み binding は対象外。`--bind` と併用可。
+- `session.find` は `session_bindings.participant_id`（`mace session bind
+  --participant <id>` で記録、#240）または executions join で解決する。
+  executions 行が未作成の段階では `--participant` 付きで bind すること。
+- `--wake-command` の placeholder: `{participant_id}` `{session_namespace}`
+  `{session_ref}` `{delivery_id}` `{marker_id}` `{payload_ref}` `{mode}`。
+  harness 固有の resume/notify コマンドは deployment が指定する。
+- wake 済み delivery は `delivery.await` の `exclude_delivery_ids` で除外され、
+  未消費でも再接続 churn や後続 delivery の遮断（shadowing）が起きない。
+- await 失敗時は 5s backoff で再試行、spawn 失敗は stderr 記録して継続。
+- `--once` で単一 await サイクルのみ実行（smoke 用）。
+
 ## 5. 検証済み証跡（2026-11-29, Windows）
 
 - claude-code: `claude plugin list` に `mace@mace`。`--debug` ログで
@@ -73,6 +102,18 @@ mace delivery submit ...                                  # mailbox 配送
 - opencode: `~/.config/opencode/plugins/mace.ts` 配置後、opencode ログで
   plugin ロード成功（エラーなし）。`tools.mace_status()` がエージェントから
   呼び出されることを確認（tool 登録済み）。
+- mace watch（#216, 2026-12-01）: 実 authority + `delivery send` 2件で wake
+  command dispatch を確認。`exclude_delivery_ids` 導入後は個別 wake・
+  long-poll 維持・TIME_WAIT 収束を再確認。
+- mace watch --auto-bind（#234/#240, 2026-12-01）: `session bind --participant`
+  → `session find` → auto-bind 解決 → `delivery send` で、実 opencode session
+  （`ses_dd84…`）への `opencode run --session` resume dispatch とモデル応答
+  （delivery id を含む ack）を確認。モデル自発的 tool 呼出・operator resume
+  なし。詳細は Issue #110 のコメント参照。
+- 同経路の全 loop（#110, 2026-12-01）: wake された opencode session が
+  `delivery transition --event native_accepted` → `delivery complete` を
+  自律実行し、delivery `807bf7f6…` が `host_accepted` → `delivered` →
+  `consumed` まで人手なしで収束することを確認（wake exit=0）。
 
 ## 6. 既知の制約
 
@@ -81,3 +122,78 @@ mace delivery submit ...                                  # mailbox 配送
 - codex hook の context 注入形式は install 時の互換フィールドに依存
   （未対応フィールドはハーネス側で無視される）。
 - authority は loopback TCP のみ。リモートハーネスからの直接接続は v0.0.1 範囲外。
+
+## 7. v0.0.2 dogfooding 記録（2026-11-30, Windows, release-0-0-2 head）
+
+- **導入**: `cargo install --path crates/mace-cli --debug --force` で
+  `mace 0.0.1`（workspace version）を `~/.local/share/mise/cargo/bin` に導入。
+  crates.io 公開は release tag 時の `release.yml` が担当（未公開）。
+- **配布契約 smoke**: `cargo package --list` 全 5 crate OK、
+  `cargo publish -p mace-core --dry-run` 成功（依存 crate は公開順序依存のため
+  dry-run は leaf のみ実施）。`mace plugin pack --harness all` が
+  claude-code/codex marketplace bundle + opencode `mace.ts` を生成、
+  `mace plugin doctor` が 3 harness 全て installed を報告。
+- **実利用**: XH-06/XH-07（`experiments/native-binding/results/2026-11-30/`）で
+  実 git repo を anchor に pin した marker 上、claude-code→opencode の
+  実タスク委譲（fib/multiply 実装・pytest・commit）→ consumed →
+  native_reply `reply_to` 相関 → session bind → resume 想起 → term 境界
+  transfer → generation fencing を実施。XH-07 は**部分実証**として扱う:
+  sender 側 worker が `native_accepted` を自己報告し、receiver 側 ack は
+  旧 reply の誤選択で失敗、プロンプト誘導も含まれる。非誘導（コマンド列・
+  ツール名なし）の一次証跡は release-0-1-0 系統の XH-08（同一 harness 間、
+  PR #153）のみで、異種×非誘導の組合せは #110 の残存条件。
+- **失敗と復旧の記録**: `admin.marker.create` が objective_anchor を破棄する
+  バグを XH-06 run-1 で検出 → #134 で修正。reply delivery の complete は
+  receiver 側 `native_accepted` 前提であり、sender 自己遷移が必要になる
+  運用上の罠を XH-06/07 で確認。`plugin doctor` は harness 検出に十数秒
+  要する（timeout ではない）。
+- **未対応能力**: receiver 側の reply_to 自動照合・notify 選択精度、
+  execution-scoped membership（M1+）、bearer execution の実体登録、
+  transfer 判断の自動化。
+
+## 8. v0.0.2 plugin 更新検証（2026-12-01, Windows, release-0-0-2 + #172）
+
+- crates.io `mace-cli 0.0.1` を別 root に install し、claude-code / codex /
+  opencode に 0.0.1 plugin を導入 → 現行 HEAD build で `plugin install`
+  再実行。claude `mace@mace` と codex `mace-codex@mace` が 0.0.1→0.0.2 に
+  更新され、opencode `mace.ts` が現行 asset と一致することを確認
+  （`docs/release/v0.0.2-verification.md` §プラグイン導入・更新・解除）。
+- codex `plugin add` は同一版数でも cache を marketplace source から
+  再 materialize することを tamper 実験で確認。自動 refresh は未確認の
+  ため版数更新を upgrade 経路の正本とする。
+- **教訓**: `plugin install` は実行バイナリに embed された asset を書き込む。
+  asset が旧版の binary で install すると bundle が旧版に戻るため、
+  install/検証には対象 SHA から build した `mace` を使う。
+
+## 9. v0.0.2 freeze build の別プロジェクト利用試行（2026-12-01, Windows, freeze `5252049`）
+
+crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同一コード
+（`5252049` + docs-only）から build した `mace 0.0.2` を、Mace repo では
+ない実 git プロジェクト（`Desktop/mace-dogfood/proj`、demo-utils）で利用した。
+
+- **環境構築**: `mace authority serve`（proj/.mace、doctor healthy）→
+  participant PA/PB 登録 → git ObjectiveAnchor（repo HEAD + acceptance_refs）
+  付き marker 作成 → `delivery send` で PA→PB task delivery
+  （`2c9bc6f9`、state=host_accepted）。
+- **plugin install**: opencode は `~/.config/opencode/plugins/mace.ts` を
+  出力、claude-code は `mace@mace 0.0.2` が enabled（`plugin list` で確認）。
+- **hook ack の実測**: claude-code `claude -p` 起動時の SessionStart hook が
+  `mace hook session-start` を実行し、delivery を context 注入した上で
+  `native_accepted` を報告 → delivery が `host_accepted → delivered` に遷移
+  することを `delivery inspect` で確認。**エージェント本体は OAuth 失効で
+  実行されなかったが、binding 側の notify/ack 機構は設計どおり動作した**。
+- **失敗と復旧**: 全 harness の agent 実行が認証/利用枠で停止
+  （opencode: OpenCode Console API key 期限切れ + MiniMax Token Plan 枯渇、
+  codex: usage limit（15:48 JST 解除予定）、claude: OAuth session 失効）。
+  delivery は `delivered`（= actionable、非終端）のまま残り、次の
+  hook/await で再提示されるため消失しないことを確認。
+- **未実施（要 quota/認証回復後）**: agent による task 実作業
+  （`src/fizzbuzz.py` 実装）→ `mace_complete` → `consumed` の完結。
+  再試行手順: codex usage limit 解除後に `Desktop/mace-dogfood/run-pb-codex.sh`
+  を実行（`codex exec --approve-for-me`、cwd=proj、
+  `MACE_PARTICIPANT_ID=PB`。MCP server は `<cwd>/.mace/authority.json` を
+  fallback 解決する）。
+- **記録上の注意**: 本試行は prompt が「Mace delivery を確認せよ」と
+  指示する guided 形であり、非誘導自発選択の証跡ではない（その証跡は
+  XH-08/11/12/14 を参照）。本記録の目的は配布版の導入・hook・状態遷移・
+  復旧性の確認である。
