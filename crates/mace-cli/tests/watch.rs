@@ -31,6 +31,20 @@ impl Scratch {
     fn path(&self, name: &str) -> PathBuf {
         self.dir.join(name)
     }
+
+    /// Point every spawned process at per-test HOME and cwd so the
+    /// endpoint failover candidates (`cwd/.mace/authority.json`,
+    /// `shared_endpoint_path()`) cannot cross-connect parallel tests to
+    /// each other's authority (#237).
+    fn isolate(&self, cmd: &mut Command) {
+        let home = self.path("home");
+        let cwd = self.path("cwd");
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&cwd).unwrap();
+        cmd.env("HOME", &home)
+            .env("USERPROFILE", &home)
+            .current_dir(&cwd);
+    }
 }
 
 impl Drop for Scratch {
@@ -39,15 +53,15 @@ impl Drop for Scratch {
     }
 }
 
-fn mace(args: &[&str]) -> std::process::Output {
-    Command::new(MACE)
-        .args(args)
-        .output()
-        .expect("failed to spawn mace")
+fn mace(s: &Scratch, args: &[&str]) -> std::process::Output {
+    let mut cmd = Command::new(MACE);
+    cmd.args(args);
+    s.isolate(&mut cmd);
+    cmd.output().expect("failed to spawn mace")
 }
 
-fn mace_json(args: &[&str]) -> Value {
-    let out = mace(args);
+fn mace_json(s: &Scratch, args: &[&str]) -> Value {
+    let out = mace(s, args);
     assert!(
         out.status.success(),
         "mace {args:?} failed: {}",
@@ -56,12 +70,19 @@ fn mace_json(args: &[&str]) -> Value {
     serde_json::from_slice(&out.stdout).expect("mace output is not JSON")
 }
 
+fn spawn(s: &Scratch, args: &[&str]) -> Child {
+    let mut cmd = Command::new(MACE);
+    cmd.args(args).stdout(Stdio::null()).stderr(Stdio::null());
+    s.isolate(&mut cmd);
+    cmd.spawn().expect("failed to spawn mace")
+}
+
 /// The endpoint file is written before the listener accepts connections;
 /// poll a cheap RPC until the authority actually answers.
-fn wait_for_authority(ep_arg: &str, timeout: Duration) {
+fn wait_for_authority(s: &Scratch, ep_arg: &str, timeout: Duration) {
     let deadline = Instant::now() + timeout;
     loop {
-        let out = mace(&[ep_arg, "marker", "list", "--json"]);
+        let out = mace(s, &[ep_arg, "marker", "list", "--json"]);
         if out.status.success() {
             return;
         }
@@ -123,26 +144,22 @@ fn watch_dispatches_wake_on_delivery_arrival() {
     let ep_arg = format!("--endpoint={}", ep.display());
 
     // 1. Authority up.
-    let authority = Guard::spawn(
-        Command::new(MACE)
-            .args([
-                "authority",
-                "serve",
-                "--db",
-                db.to_str().unwrap(),
-                "--endpoint",
-                ep.to_str().unwrap(),
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn authority"),
-    );
+    let authority = Guard::spawn(spawn(
+        &s,
+        &[
+            "authority",
+            "serve",
+            "--db",
+            db.to_str().unwrap(),
+            "--endpoint",
+            ep.to_str().unwrap(),
+        ],
+    ));
     assert!(
         wait_for(&ep, Duration::from_secs(15)),
         "authority endpoint file never appeared"
     );
-    wait_for_authority(&ep_arg, Duration::from_secs(15));
+    wait_for_authority(&s, &ep_arg, Duration::from_secs(15));
 
     // 2. Participant + marker.
     let participant_file = s.path("participant.json");
@@ -153,14 +170,20 @@ fn watch_dispatches_wake_on_delivery_arrival() {
         ),
     )
     .unwrap();
-    mace_json(&[
-        &ep_arg,
-        "participant",
-        "register",
-        participant_file.to_str().unwrap(),
-        "--json",
-    ]);
-    let marker = mace_json(&[&ep_arg, "marker", "create", "--policy", "smoke", "--json"]);
+    mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "participant",
+            "register",
+            participant_file.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let marker = mace_json(
+        &s,
+        &[&ep_arg, "marker", "create", "--policy", "smoke", "--json"],
+    );
     let marker_id = marker["marker_id"].as_str().unwrap().to_string();
 
     // 3. Watcher: binding declares participant→session; wake command
@@ -168,39 +191,38 @@ fn watch_dispatches_wake_on_delivery_arrival() {
     //    inside `cmd /C` on Windows.
     let wake_file = s.path("wake.txt");
     let wake_path = wake_file.to_string_lossy().replace('\\', "/");
-    let watch = Guard::spawn(
-        Command::new(MACE)
-            .args([
-                &ep_arg,
-                "watch",
-                "--bind",
-                &format!("{PARTICIPANT_ID}:smoke:ses_e2e"),
-                "--wake-command",
-                &format!("echo WAKE {{delivery_id}} >> {wake_path}"),
-                "--await-timeout-ms",
-                "2000",
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn watch"),
-    );
+    let watch = Guard::spawn(spawn(
+        &s,
+        &[
+            &ep_arg,
+            "watch",
+            "--bind",
+            &format!("{PARTICIPANT_ID}:smoke:ses_e2e"),
+            "--wake-command",
+            &format!("echo WAKE {{delivery_id}} >> {wake_path}"),
+            "--await-timeout-ms",
+            "2000",
+        ],
+    ));
     // Give the watcher time to enter its first await.
     std::thread::sleep(Duration::from_millis(700));
 
     // 4. External event: submit a delivery addressed to the participant.
-    let delivery = mace_json(&[
-        &ep_arg,
-        "delivery",
-        "send",
-        "--marker",
-        &marker_id,
-        "--participant",
-        PARTICIPANT_ID,
-        "--payload-ref",
-        "e2e/task",
-        "--json",
-    ]);
+    let delivery = mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "delivery",
+            "send",
+            "--marker",
+            &marker_id,
+            "--participant",
+            PARTICIPANT_ID,
+            "--payload-ref",
+            "e2e/task",
+            "--json",
+        ],
+    );
     let delivery_id = delivery["delivery_id"].as_str().unwrap().to_string();
 
     // 5. The watcher must wake without any further interaction.
@@ -224,23 +246,19 @@ fn watch_continues_after_wake_command_failure() {
     let ep = s.path("authority.json");
     let ep_arg = format!("--endpoint={}", ep.display());
 
-    let authority = Guard::spawn(
-        Command::new(MACE)
-            .args([
-                "authority",
-                "serve",
-                "--db",
-                db.to_str().unwrap(),
-                "--endpoint",
-                ep.to_str().unwrap(),
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn authority"),
-    );
+    let authority = Guard::spawn(spawn(
+        &s,
+        &[
+            "authority",
+            "serve",
+            "--db",
+            db.to_str().unwrap(),
+            "--endpoint",
+            ep.to_str().unwrap(),
+        ],
+    ));
     assert!(wait_for(&ep, Duration::from_secs(15)));
-    wait_for_authority(&ep_arg, Duration::from_secs(15));
+    wait_for_authority(&s, &ep_arg, Duration::from_secs(15));
 
     let participant_file = s.path("participant.json");
     std::fs::write(
@@ -250,52 +268,57 @@ fn watch_continues_after_wake_command_failure() {
         ),
     )
     .unwrap();
-    mace_json(&[
-        &ep_arg,
-        "participant",
-        "register",
-        participant_file.to_str().unwrap(),
-        "--json",
-    ]);
-    let marker = mace_json(&[&ep_arg, "marker", "create", "--policy", "smoke", "--json"]);
+    mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "participant",
+            "register",
+            participant_file.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let marker = mace_json(
+        &s,
+        &[&ep_arg, "marker", "create", "--policy", "smoke", "--json"],
+    );
     let marker_id = marker["marker_id"].as_str().unwrap().to_string();
 
     // Wake command records the attempt then exits non-zero. `&&` works
     // in both `cmd /C` (Windows) and `sh -c` (POSIX).
     let wake_file = s.path("wake.txt");
     let wake_path = wake_file.to_string_lossy().replace('\\', "/");
-    let watch = Guard::spawn(
-        Command::new(MACE)
-            .args([
-                &ep_arg,
-                "watch",
-                "--bind",
-                &format!("{PARTICIPANT_ID}:smoke:ses_fail"),
-                "--wake-command",
-                &format!("echo TRY {{delivery_id}} >> {wake_path} && exit 1"),
-                "--await-timeout-ms",
-                "2000",
-            ])
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .expect("spawn watch"),
-    );
+    let watch = Guard::spawn(spawn(
+        &s,
+        &[
+            &ep_arg,
+            "watch",
+            "--bind",
+            &format!("{PARTICIPANT_ID}:smoke:ses_fail"),
+            "--wake-command",
+            &format!("echo TRY {{delivery_id}} >> {wake_path} && exit 1"),
+            "--await-timeout-ms",
+            "2000",
+        ],
+    ));
     std::thread::sleep(Duration::from_millis(700));
 
     let send = |payload: &str| {
-        mace_json(&[
-            &ep_arg,
-            "delivery",
-            "send",
-            "--marker",
-            &marker_id,
-            "--participant",
-            PARTICIPANT_ID,
-            "--payload-ref",
-            payload,
-            "--json",
-        ])["delivery_id"]
+        mace_json(
+            &s,
+            &[
+                &ep_arg,
+                "delivery",
+                "send",
+                "--marker",
+                &marker_id,
+                "--participant",
+                PARTICIPANT_ID,
+                "--payload-ref",
+                payload,
+                "--json",
+            ],
+        )["delivery_id"]
             .as_str()
             .unwrap()
             .to_string()
@@ -332,15 +355,18 @@ fn watch_once_handles_missing_authority() {
     // No authority is running and the endpoint file does not exist.
     // `--once` must surface the failure and exit cleanly (code 0), not
     // panic or hang.
-    let out = mace(&[
-        &ep_arg,
-        "watch",
-        "--bind",
-        &format!("{PARTICIPANT_ID}:smoke:ses_x"),
-        "--wake-command",
-        "echo never",
-        "--once",
-    ]);
+    let out = mace(
+        &s,
+        &[
+            &ep_arg,
+            "watch",
+            "--bind",
+            &format!("{PARTICIPANT_ID}:smoke:ses_x"),
+            "--wake-command",
+            "echo never",
+            "--once",
+        ],
+    );
     assert!(
         out.status.success(),
         "watch --once against missing authority failed: {}",
