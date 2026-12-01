@@ -351,6 +351,10 @@ enum SessionCmd {
         /// Execution UUID the session belongs to.
         #[arg(long)]
         execution: String,
+        /// Participant ID for admin.session.find resolution when no
+        /// executions row exists yet (#240). Optional.
+        #[arg(long)]
+        participant: Option<String>,
     },
     /// Resolve the active native session for an execution.
     Get {
@@ -939,6 +943,7 @@ fn main() -> ExitCode {
                 namespace,
                 session_ref,
                 execution,
+                participant,
             } => {
                 let execution_id: ExecutionId = match execution.parse() {
                     Ok(id) => id,
@@ -947,6 +952,16 @@ fn main() -> ExitCode {
                         return ExitCode::from(2);
                     }
                 };
+                let participant_id = match participant {
+                    Some(p) => match p.parse::<mace_core::ids::ParticipantId>() {
+                        Ok(id) => Some(id),
+                        Err(e) => {
+                            eprintln!("error: invalid --participant: {e}");
+                            return ExitCode::from(2);
+                        }
+                    },
+                    None => None,
+                };
                 match rpc(
                     &ep,
                     methods::method::ADMIN_SESSION_BIND,
@@ -954,6 +969,7 @@ fn main() -> ExitCode {
                         "session_namespace": namespace,
                         "session_ref": session_ref,
                         "execution_id": execution_id,
+                        "participant_id": participant_id,
                     }),
                 ) {
                     Ok(r) => emit(json_out, &r, |v| {

@@ -277,6 +277,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                     &p.session_namespace,
                     &p.session_ref,
                     p.execution_id,
+                    p.participant_id,
                     &now,
                 )
                 .map_err(store_err)?;
@@ -1185,6 +1186,27 @@ mod tests {
         assert_eq!(bindings.len(), 1);
         assert_eq!(bindings[0]["session_ref"], "ses_find_1");
         assert_eq!(bindings[0]["execution_id"], exec.execution_id.to_string());
+
+        // Denormalized participant_id resolves bindings whose execution
+        // row does not exist yet (#240).
+        call(
+            &store,
+            methods::method::ADMIN_SESSION_BIND,
+            serde_json::json!({
+                "session_namespace": "cli",
+                "session_ref": "sess_noexec",
+                "execution_id": ExecutionId::new(),
+                "participant_id": pid,
+            }),
+        )
+        .unwrap();
+        let res = call(
+            &store,
+            methods::method::ADMIN_SESSION_FIND,
+            serde_json::json!({"participant_id": pid}),
+        )
+        .unwrap();
+        assert_eq!(res["bindings"].as_array().unwrap().len(), 2);
 
         // A participant with no executions resolves to an empty list.
         let empty = call(
