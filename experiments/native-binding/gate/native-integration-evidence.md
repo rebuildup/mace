@@ -44,9 +44,14 @@ capability probe とは別に、Mace 自身の delivery loop を介した claude
 
 判定は各 README を参照。receiver 側 `reply_to` 自動照合・execution-scoped membership（M1+）等の残存制約は conditional/known limitation として記録済み。
 
+## binding 所有の wake/resume 自動化（#216/#251）
+
+capability probe とは別に、delivery loop の外部イベント起点 wake/resume を `mace watch` で実装・実機検証した。binding 側 watcher が `delivery.await` を保持し、delivery 到着を検出すると `--wake-command`（harness resume/notify の deployment 宣言）を dispatch する。受理した wake dispatch に対しては watcher 自身が `native_accepted` を報告するため（#251 / PR #252）、resumed session が accept を報告するために Mace CLI を選ぶ必要はない。`consumed` への遷移は resumed session / plugin の binding 報告（`delivery.complete` / `mace_complete`）に委ね、operator 手動 CLI を正常経路の前提としない。auto-bind → 実 opencode session resume → `consumed` まで自律完結した smoke は `docs/dogfooding.md` と Issue #110 の記録を参照。
+
 ## 証跡対象 SHA
 
-- v0.0.2 RC freeze: `5252049`（release-0-0-2 の最終コード head、Release PR #141 head `a4b5d2f`、round-1〜4 review 反映後の freeze。PR #187 await scope/ack 分離、PR #191 hook 8s deadline を含む）
+- v0.0.2 RC freeze: `ab39097`（release-0-0-2 の最終コード head、PR #243 merge commit。Release PR #141 head `23afd0b` は freeze 以降が docs-only の evidence 追記のみ）
+- 旧 freeze pin `5252049` / PR #141 head `a4b5d2f` はその後の統合で `ab39097` へ更新済み。コード freeze の正本は release-0-0-2 の `docs/release/v0.0.2-verification.md`
 - 本 gate 文書の更新: release-0-1-0 系統（#8 branch）
 
 ## 独立レビュー・禁止抜け道確認
