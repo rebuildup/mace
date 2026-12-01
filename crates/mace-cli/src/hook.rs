@@ -10,7 +10,7 @@ use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
 use serde_json::{Value, json};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
 
 fn endpoint() -> PathBuf {
@@ -94,13 +94,11 @@ fn ack_deliveries(deliveries: &[Value]) {
 /// Pending/actionable delivery summary for context injection (ADR-0009:
 /// hooks surface inbound work so agents do not need to poll spontaneously).
 /// When `MACE_PARTICIPANT_ID` is set, deliveries addressed to that
-/// participant are listed individually and host-accepted ones are
-/// acknowledged automatically — but only the deliveries actually shown in
-/// the context, so the receipt record never claims deliveries the harness
-/// never saw. `ack` must be true only for events whose output reaches the
-/// harness as `additionalContext`; diagnostic-only events (Stop) pass
-/// false and leave state untouched.
-fn delivery_summary(ack: bool) -> Option<String> {
+/// participant are listed individually. Returns the context text plus the
+/// deliveries actually shown; the caller acknowledges them only after the
+/// context has been emitted, so a receipt never claims deliveries the
+/// harness did not see and a slow ack cannot race the hook timeout.
+fn delivery_summary() -> Option<(String, Vec<Value>)> {
     if let Some(pid) = self_participant() {
         let list = try_rpc(
             methods::method::DELIVERY_LIST,
@@ -123,9 +121,6 @@ fn delivery_summary(ack: bool) -> Option<String> {
             _ => 1,
         });
         let shown: Vec<Value> = actionable.iter().take(10).cloned().collect();
-        if ack {
-            ack_deliveries(&shown);
-        }
         let rendered: Vec<String> = shown
             .iter()
             .map(|d| {
@@ -147,11 +142,14 @@ fn delivery_summary(ack: bool) -> Option<String> {
         } else {
             String::new()
         };
-        return Some(format!(
-            "Mace deliveries for {pid}: {} actionable — {}{}. Reply via `mace delivery complete <id> --result-ref <ref>`; correlate replies with `--reply-to <task-delivery-id>`; wait via `mace delivery await --participant {pid}`.",
-            actionable.len(),
-            rendered.join(", "),
-            more
+        return Some((
+            format!(
+                "Mace deliveries for {pid}: {} actionable — {}{}. Reply via `mace delivery complete <id> --result-ref <ref>`; correlate replies with `--reply-to <task-delivery-id>`; wait via `mace delivery await --participant {pid}`.",
+                actionable.len(),
+                rendered.join(", "),
+                more
+            ),
+            shown,
         ));
     }
     let list = try_rpc(methods::method::DELIVERY_LIST, json!({}))?;
@@ -163,23 +161,33 @@ fn delivery_summary(ack: bool) -> Option<String> {
     if actionable == 0 {
         return None;
     }
-    Some(format!(
-        "Mace deliveries: {actionable} actionable (non-terminal). Set MACE_PARTICIPANT_ID for per-participant notify; use `mace delivery list` / `mace delivery await` to receive."
+    Some((
+        format!(
+            "Mace deliveries: {actionable} actionable (non-terminal). Set MACE_PARTICIPANT_ID for per-participant notify; use `mace delivery list` / `mace delivery await` to receive."
+        ),
+        Vec::new(),
     ))
 }
 
-fn context(ack: bool) -> Option<String> {
+/// `ack` selects whether the shown deliveries may be acknowledged after
+/// emission; diagnostic-only events (Stop) pass false and leave state
+/// untouched.
+fn context(ack: bool) -> Option<(String, Vec<Value>)> {
     let mut parts = Vec::new();
+    let mut shown = Vec::new();
     if let Some(s) = marker_summary() {
         parts.push(s);
     }
-    if let Some(s) = delivery_summary(ack) {
+    if let Some((s, d)) = delivery_summary() {
         parts.push(s);
+        if ack {
+            shown = d;
+        }
     }
     if parts.is_empty() {
         None
     } else {
-        Some(parts.join(" "))
+        Some((parts.join(" "), shown))
     }
 }
 
@@ -194,13 +202,17 @@ fn emit_context(event: &str, context: &str) {
         }
     });
     println!("{}", serde_json::to_string(&out).unwrap());
+    let _ = std::io::stdout().flush();
 }
 
 /// `mace hook session-start`
 pub fn session_start() {
     let _input = read_stdin();
     match context(true) {
-        Some(s) => emit_context("SessionStart", &s),
+        Some((s, shown)) => {
+            emit_context("SessionStart", &s);
+            ack_deliveries(&shown);
+        }
         None => println!("{{}}"),
     }
 }
@@ -229,7 +241,10 @@ pub fn prompt_submit() {
         return;
     }
     match context(true) {
-        Some(s) => emit_context("UserPromptSubmit", &s),
+        Some((s, shown)) => {
+            emit_context("UserPromptSubmit", &s);
+            ack_deliveries(&shown);
+        }
         None => println!("{{}}"),
     }
 }
@@ -240,7 +255,7 @@ pub fn prompt_submit() {
 /// into the harness context on this event.
 pub fn stop() {
     let _input = read_stdin();
-    if let Some(s) = context(false) {
+    if let Some((s, _)) = context(false) {
         eprintln!("[mace] {s}");
     }
     println!("{{}}");
