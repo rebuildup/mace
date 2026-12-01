@@ -46,7 +46,7 @@ codex の大半（A-02/03/06〜14）と acp の反復不足分は unverified/con
 ## 帰結
 
 - Binding 契約の対応関係が文書化され、M1 以降の製品 Binding 実装の入力となる。
-- human sign-off により #8 が PASS 確定した場合のみ製品 Binding 着工を解禁する。sign-off 前は M1 へ進まない。
+- human sign-off により #8 が PASS 確定するまで製品 Binding（M1-08/M1-09）の正式接続着工を保留する。M1-01 以降の Domain/wire/Runtime 等の独立実装は #8 非依存で進める。
 - codex 証跡の収束（#5）と acp の反復補完は #8 判定前の残課題。
 
 > **更新（2026-12-01）**: 上記残課題は解消済み。XH-01〜14 と #216 `mace watch` / #251 watcher-owned `native_accepted` により、claude-code↔opencode を含む異種協調と binding 所有の wake/resume・配送状態報告が v0.0.2 製品コード上で実機完結（#98/#110 close）。残るのは human sign-off と Binding 契約の最終確定のみ。
