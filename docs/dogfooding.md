@@ -159,6 +159,16 @@ mace delivery submit ...                                  # mailbox 配送
     failover するため、再起動後も自動で追従する。
     `authority serve --port <PORT>`（#170）で固定 port を指定すれば
     さらに安定する。
-- **`mace mcp` await-ack（#166）**: `mace_await` が `host_accepted` を
-  返した際に `native_accepted` を自動報告（opencode plugin の notify
-  経路と同等）。JSON-RPC smoke + XH-12 で実測済み。
+- **`mace mcp` await-ack（#166 → #204 で identity gate 追加）**:
+  `mace_await` が `host_accepted` を返した際に `native_accepted` を
+  自動報告するが、#204 以降は **delivery の address が
+  `MACE_PARTICIPANT_ID` で宣言した participant と一致する場合のみ**
+  ack する（await の `participant_id` 引数は検索フィルタであり
+  identity ではない。他参加者 inbox の await は read-only）。
+  codex は呼出側 env を MCP server spawn へ伝播しないため、
+  auto-ack を有効にするには `~/.codex/config.toml` の
+  `[mcp_servers.mace.env]` に `MACE_PARTICIPANT_ID` を明示する
+  （claude-code は `.mcp.json` の `env` で同様）。env 未設定の
+  session は auto-ack せず、受信した delivery の ack は
+  `mace_ack` tool（または CLI `mace delivery transition`）で
+  明示報告する。

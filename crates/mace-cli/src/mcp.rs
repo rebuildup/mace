@@ -31,6 +31,32 @@ fn endpoint() -> PathBuf {
         .unwrap_or_else(|_| net::default_endpoint_path())
 }
 
+/// True when `delivery` is addressed to `self_id`. UUIDs compare
+/// case-insensitively (the authority normalizes to lowercase). Only
+/// `participant`-kind addresses can match a declared participant identity;
+/// marker-mailbox and native-invocation addresses cannot be claimed by an
+/// MCP session (#204).
+fn delivery_addressed_to(delivery: &Value, self_id: &str) -> bool {
+    delivery.pointer("/address/kind").and_then(Value::as_str) == Some("participant")
+        && delivery
+            .pointer("/address/participant_id")
+            .and_then(Value::as_str)
+            .is_some_and(|id| id.eq_ignore_ascii_case(self_id.trim()))
+}
+
+/// True when `delivery` is addressed to the participant this session
+/// declared via `MACE_PARTICIPANT_ID`. Harnesses that do not propagate
+/// caller env to the MCP server spawn must set it through the server `env`
+/// config (e.g. codex `[mcp_servers.mace.env]`). Without a declared
+/// identity the session cannot prove which participant it serves and must
+/// not acknowledge deliveries (#204).
+fn addressed_to_self(delivery: &Value) -> bool {
+    match std::env::var("MACE_PARTICIPANT_ID") {
+        Ok(id) => delivery_addressed_to(delivery, &id),
+        Err(_) => false,
+    }
+}
+
 fn rpc(method: &str, params: Value) -> Result<Value, String> {
     let read_timeout = if method == methods::method::DELIVERY_AWAIT {
         let wait_ms = params
@@ -96,6 +122,17 @@ fn tools_list() -> Value {
                     "states": { "type": "string", "description": "Optional comma-separated states to wait for" },
                     "timeout_ms": { "type": "number", "description": "Max wait ms (default 120000, max 300000)" }
                 }
+            }
+        },
+        {
+            "name": "mace_ack",
+            "description": "Acknowledge a Mace delivery addressed to this session's participant (host_accepted -> delivered). Explicit fallback when MACE_PARTICIPANT_ID auto-ack is not configured; only ack deliveries you actually received.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "delivery_id": { "type": "string", "description": "Delivery UUID to acknowledge" }
+                },
+                "required": ["delivery_id"]
             }
         },
         {
@@ -280,9 +317,14 @@ fn call_await(args: &Value) -> Result<Value, String> {
     }
     // Binding-side notify parity with the opencode plugin: a delivery that
     // reached this harness via await is reported native_accepted so the
-    // record advances host_accepted -> delivered. Best effort.
+    // record advances host_accepted -> delivered. Only deliveries addressed
+    // to the participant this session declared are acknowledged — the await
+    // `participant_id` argument is a search filter, not an identity, so an
+    // unscoped or foreign-inbox wait must stay read-only (#204). Sessions
+    // without `MACE_PARTICIPANT_ID` never auto-ack; they can still report
+    // receipts explicitly via `mace_ack`.
     if let Some(d) = res.get("delivery") {
-        if d.get("state").and_then(Value::as_str) == Some("host_accepted") {
+        if d.get("state").and_then(Value::as_str) == Some("host_accepted") && addressed_to_self(d) {
             if let Some(did) = d.get("delivery_id").and_then(Value::as_str) {
                 let _ = rpc(
                     methods::method::DELIVERY_TRANSITION,
@@ -296,6 +338,28 @@ fn call_await(args: &Value) -> Result<Value, String> {
         }
     }
     Ok(res)
+}
+
+/// Explicit `native_accepted` report for sessions that cannot prove their
+/// participant identity to the auto-ack path (no `MACE_PARTICIPANT_ID`).
+/// Same trust level as `mace delivery transition` on the CLI: the caller
+/// asserts the delivery reached this harness. Only ack deliveries actually
+/// received — acking another participant's record steals the `delivered`
+/// transition from the real receiver (#204).
+fn call_ack(args: &Value) -> Result<Value, String> {
+    let delivery_id = args
+        .get("delivery_id")
+        .and_then(Value::as_str)
+        .ok_or("delivery_id required")?;
+    DeliveryId::from_str(delivery_id).map_err(|e| format!("invalid delivery_id: {e}"))?;
+    rpc(
+        methods::method::DELIVERY_TRANSITION,
+        json!({
+            "delivery_id": delivery_id,
+            "event": { "event": "native_accepted" },
+            "actor": "mace-mcp:mace_ack",
+        }),
+    )
 }
 
 fn call_complete(args: &Value) -> Result<Value, String> {
@@ -319,6 +383,7 @@ fn call_tool(name: &str, args: &Value) -> Value {
         "mace_status" => call_status(),
         "mace_send" => call_send(args),
         "mace_await" => call_await(args),
+        "mace_ack" => call_ack(args),
         "mace_complete" => call_complete(args),
         other => return err_result(&format!("unknown tool: {other}")),
     };
@@ -394,4 +459,60 @@ pub fn serve() -> std::process::ExitCode {
         }
     }
     std::process::ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn delivery(address: Value) -> Value {
+        json!({ "delivery_id": "d", "address": address, "state": "host_accepted" })
+    }
+
+    #[test]
+    fn addressed_to_self_matches_participant_case_insensitive() {
+        let d = delivery(json!({
+            "kind": "participant",
+            "participant_id": "AAAAAAAA-0000-4000-8000-0000000000A1"
+        }));
+        assert!(delivery_addressed_to(
+            &d,
+            "aaaaaaaa-0000-4000-8000-0000000000a1"
+        ));
+    }
+
+    #[test]
+    fn addressed_to_self_rejects_other_participant() {
+        let d = delivery(json!({
+            "kind": "participant",
+            "participant_id": "bbbbbbbb-0000-4000-8000-0000000000b2"
+        }));
+        assert!(!delivery_addressed_to(
+            &d,
+            "aaaaaaaa-0000-4000-8000-0000000000a1"
+        ));
+    }
+
+    #[test]
+    fn addressed_to_self_rejects_non_participant_addresses() {
+        for address in [
+            json!({ "kind": "marker" }),
+            json!({ "kind": "native_invocation", "invocation_id": "i-1" }),
+        ] {
+            let d = delivery(address);
+            assert!(!delivery_addressed_to(
+                &d,
+                "aaaaaaaa-0000-4000-8000-0000000000a1"
+            ));
+        }
+    }
+
+    #[test]
+    fn addressed_to_self_rejects_missing_address() {
+        let d = json!({ "delivery_id": "d", "state": "host_accepted" });
+        assert!(!delivery_addressed_to(
+            &d,
+            "aaaaaaaa-0000-4000-8000-0000000000a1"
+        ));
+    }
 }
