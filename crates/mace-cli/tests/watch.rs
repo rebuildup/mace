@@ -195,6 +195,114 @@ fn watch_dispatches_wake_on_delivery_arrival() {
     drop(authority);
 }
 
+/// Waker failure must not kill the watcher: a wake command exiting
+/// non-zero is logged and the loop continues, and the failed delivery
+/// is still deduplicated (no repeat wake on later awaits).
+#[test]
+fn watch_continues_after_wake_command_failure() {
+    let s = Scratch::new("waker-fail");
+    let db = s.path("authority.db");
+    let ep = s.path("authority.json");
+    let ep_arg = format!("--endpoint={}", ep.display());
+
+    let authority = Guard::spawn(
+        Command::new(MACE)
+            .args([
+                "authority",
+                "serve",
+                "--db",
+                db.to_str().unwrap(),
+                "--endpoint",
+                ep.to_str().unwrap(),
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn authority"),
+    );
+    assert!(wait_for(&ep, Duration::from_secs(15)));
+
+    let participant_file = s.path("participant.json");
+    std::fs::write(
+        &participant_file,
+        format!(
+            r#"{{"participant_id":"{PARTICIPANT_ID}","binding_kinds":["test"],"wait_refs":[],"capability_profile_ref":"test","status":"registered"}}"#
+        ),
+    )
+    .unwrap();
+    mace_json(&[
+        &ep_arg,
+        "participant",
+        "register",
+        participant_file.to_str().unwrap(),
+        "--json",
+    ]);
+    let marker = mace_json(&[&ep_arg, "marker", "create", "--policy", "smoke", "--json"]);
+    let marker_id = marker["marker_id"].as_str().unwrap().to_string();
+
+    // Wake command records the attempt then exits non-zero. `&&` works
+    // in both `cmd /C` (Windows) and `sh -c` (POSIX).
+    let wake_file = s.path("wake.txt");
+    let wake_path = wake_file.to_string_lossy().replace('\\', "/");
+    let watch = Guard::spawn(
+        Command::new(MACE)
+            .args([
+                &ep_arg,
+                "watch",
+                "--bind",
+                &format!("{PARTICIPANT_ID}:smoke:ses_fail"),
+                "--wake-command",
+                &format!("echo TRY {{delivery_id}} >> {wake_path} && exit 1"),
+                "--await-timeout-ms",
+                "2000",
+            ])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn watch"),
+    );
+    std::thread::sleep(Duration::from_millis(700));
+
+    let send = |payload: &str| {
+        mace_json(&[
+            &ep_arg,
+            "delivery",
+            "send",
+            "--marker",
+            &marker_id,
+            "--participant",
+            PARTICIPANT_ID,
+            "--payload-ref",
+            payload,
+            "--json",
+        ])["delivery_id"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    let d1 = send("fail/task-1");
+    assert!(wait_for_content(&wake_file, &d1, Duration::from_secs(20)));
+
+    // The watcher must still be alive: a second delivery wakes again.
+    let d2 = send("fail/task-2");
+    assert!(wait_for_content(&wake_file, &d2, Duration::from_secs(20)));
+
+    // Let a few await cycles elapse, then verify each delivery was
+    // dispatched exactly once despite the failures.
+    std::thread::sleep(Duration::from_secs(5));
+    let log = std::fs::read_to_string(&wake_file).unwrap_or_default();
+    for d in [&d1, &d2] {
+        assert_eq!(
+            log.matches(d.as_str()).count(),
+            1,
+            "delivery {d} must wake exactly once; log: {log}"
+        );
+    }
+
+    drop(watch);
+    drop(authority);
+}
+
 #[test]
 fn watch_once_handles_missing_authority() {
     let s = Scratch::new("no-authority");
