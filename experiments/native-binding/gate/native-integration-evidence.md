@@ -46,7 +46,7 @@ capability probe とは別に、Mace 自身の delivery loop を介した claude
 
 ## 証跡対象 SHA
 
-- v0.0.2 RC freeze: `10601f4`（release-0-0-2 head、Release PR #141、round-2 review 反映後の最終 freeze）
+- v0.0.2 RC freeze: `5252049`（release-0-0-2 の最終コード head、Release PR #141 head `a4b5d2f`、round-1〜4 review 反映後の freeze。PR #187 await scope/ack 分離、PR #191 hook 8s deadline を含む）
 - 本 gate 文書の更新: release-0-1-0 系統（#8 branch）
 
 ## 独立レビュー・禁止抜け道確認
