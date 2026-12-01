@@ -59,70 +59,96 @@ function rpc(method: string, params: unknown, timeoutMs = 5000): Promise<unknown
   })
 }
 
-async function markerSummary(): Promise<string> {
-  try {
-    const res: any = await rpc("admin.marker.list", {})
-    const ids: string[] = res?.markers ?? []
-    if (ids.length === 0) return "Mace: no markers registered."
-    let active = 0, unowned = 0, other = 0
-    for (const id of ids.slice(0, 50)) {
-      try {
-        const m: any = await rpc("admin.marker.get", { marker_id: id })
-        const s = m?.marker?.status
-        if (s === "active") active++
-        else if (s === "unowned") unowned++
-        else other++
-      } catch { /* skip */ }
-    }
-    return `Mace authority: ${ids.length} marker(s) — active=${active} unowned=${unowned} other=${other}.`
-  } catch {
+// Session-context budget, mirroring `mace hook` (hook.rs): the harness may
+// discard late hook output, so every authority call shares one deadline.
+const CONTEXT_BUDGET_MS = 8000
+// Per-RPC cap for context queries: one slow authority response must not
+// consume the whole budget.
+const CONTEXT_RPC_CAP_MS = 3000
+// Per-RPC cap for acknowledgements: tighter because acks run after the
+// context is composed and only have the leftover budget.
+const ACK_RPC_CAP_MS = 2000
+
+// Deadline-bounded best-effort query: never waits past `deadline`, and never
+// past `capMs` for a single call. Resolves null on timeout/error/expired
+// budget so callers can degrade instead of blocking the hook.
+function boundedRpc(method: string, params: unknown, deadline: number, capMs: number): Promise<any> {
+  const remaining = deadline - Date.now()
+  if (remaining <= 0) return Promise.resolve(null)
+  return rpc(method, params, Math.min(remaining, capMs)).catch(() => null)
+}
+
+async function markerSummary(deadline: number): Promise<string> {
+  const res: any = await boundedRpc("admin.marker.list", {}, deadline, CONTEXT_RPC_CAP_MS)
+  if (res === null) {
     return "Mace authority unreachable (is `mace authority serve` running?)."
   }
+  const ids: string[] = res?.markers ?? []
+  if (ids.length === 0) return "Mace: no markers registered."
+  let active = 0, unowned = 0, other = 0
+  for (const id of ids.slice(0, 50)) {
+    if (Date.now() >= deadline) break
+    const m: any = await boundedRpc("admin.marker.get", { marker_id: id }, deadline, CONTEXT_RPC_CAP_MS)
+    if (m) {
+      const s = m?.marker?.status
+      if (s === "active") active++
+      else if (s === "unowned") unowned++
+      else other++
+    }
+  }
+  return `Mace authority: ${ids.length} marker(s) — active=${active} unowned=${unowned} other=${other}.`
 }
 
 // Participant-aware delivery notify (ADR-0009): surfaces actionable
-// deliveries into the session context and acknowledges host_accepted
-// records on behalf of the binding (native_accepted -> delivered).
-async function deliveryNotify(): Promise<string | null> {
+// deliveries into the session context. Acknowledgement is a separate step
+// (`ackShown`) so the context text is composed before any transition runs.
+async function deliveryNotify(deadline: number): Promise<{ text: string | null; shown: any[] }> {
   const pid = process.env.MACE_PARTICIPANT_ID
-  if (!pid) return null
-  try {
-    const res: any = await rpc("delivery.list", { participant_id: pid })
-    const deliveries: any[] = res?.deliveries ?? []
-    const actionable = deliveries.filter(
-      (d) => d.state !== "consumed" && d.state !== "failed",
-    )
-    if (actionable.length === 0) return null
-    // Surface unacknowledged deliveries first and acknowledge only what is
-    // shown, so a backlog cannot starve unseen host_accepted records.
-    const ordered = [...actionable].sort(
-      (a, b) => (a.state === "host_accepted" ? 0 : 1) - (b.state === "host_accepted" ? 0 : 1),
-    )
-    const shownItems = ordered.slice(0, 10)
-    for (const d of shownItems) {
-      if (d.state === "host_accepted" && d.delivery_id) {
-        await rpc("delivery.transition", {
-          delivery_id: d.delivery_id,
-          event: { event: "native_accepted" },
-          actor: "opencode-plugin:notify",
-        }, 5000).catch(() => {})
-      }
-    }
-    const shown = shownItems
-      .map((d) => `${d.delivery_id}(${d.mode},${d.payload_ref})`)
-      .join(", ")
-    const more = actionable.length > 10 ? ` +${actionable.length - 10} more` : ""
-    return `Mace deliveries for ${pid}: ${actionable.length} actionable — ${shown}${more}. Reply via mace_complete; wait via mace_await.`
-  } catch {
-    return null
+  if (!pid) return { text: null, shown: [] }
+  const res: any = await boundedRpc("delivery.list", { participant_id: pid }, deadline, CONTEXT_RPC_CAP_MS)
+  if (res === null) return { text: null, shown: [] }
+  const deliveries: any[] = res?.deliveries ?? []
+  const actionable = deliveries.filter(
+    (d) => d.state !== "consumed" && d.state !== "failed",
+  )
+  if (actionable.length === 0) return { text: null, shown: [] }
+  // Surface unacknowledged deliveries first so a backlog cannot starve
+  // unseen host_accepted records.
+  const ordered = [...actionable].sort(
+    (a, b) => (a.state === "host_accepted" ? 0 : 1) - (b.state === "host_accepted" ? 0 : 1),
+  )
+  const shownItems = ordered.slice(0, 10)
+  const shown = shownItems
+    .map((d) => `${d.delivery_id}(${d.mode},${d.payload_ref})`)
+    .join(", ")
+  const more = actionable.length > 10 ? ` +${actionable.length - 10} more` : ""
+  const text = `Mace deliveries for ${pid}: ${actionable.length} actionable — ${shown}${more}. Reply via mace_complete; wait via mace_await.`
+  return { text, shown: shownItems }
+}
+
+// Reports `native_accepted` for the deliveries actually shown in the emitted
+// context (ADR-0009: the binding, not the agent, drives the native-side
+// transition). Runs after the context is composed and shares the same
+// deadline: each transition gets at most ACK_RPC_CAP_MS and whatever budget
+// remains, and nothing runs once the deadline is exhausted. Deliveries not
+// reached stay `host_accepted` and resurface on the next hook/tool event.
+async function ackShown(shown: any[], deadline: number): Promise<void> {
+  for (const d of shown) {
+    if (Date.now() >= deadline) break
+    if (d.state !== "host_accepted" || !d.delivery_id) continue
+    await boundedRpc("delivery.transition", {
+      delivery_id: d.delivery_id,
+      event: { event: "native_accepted" },
+      actor: "opencode-plugin:notify",
+    }, deadline, ACK_RPC_CAP_MS)
   }
 }
 
-async function sessionContext(): Promise<string> {
-  const parts = [await markerSummary()]
-  const dn = await deliveryNotify()
-  if (dn) parts.push(dn)
-  return parts.join(" ")
+async function sessionContext(deadline: number): Promise<{ text: string; shown: any[] }> {
+  const parts = [await markerSummary(deadline)]
+  const dn = await deliveryNotify(deadline)
+  if (dn.text) parts.push(dn.text)
+  return { text: parts.join(" "), shown: dn.shown }
 }
 
 export default Plugin.define({
@@ -136,13 +162,18 @@ export default Plugin.define({
         input: { type: "object", properties: {} },
         output: { type: "string" },
         async execute() {
-          const summary = await sessionContext()
+          const deadline = Date.now() + CONTEXT_BUDGET_MS
+          const { text, shown } = await sessionContext(deadline)
           let streams = ""
           try {
             const s: any = await rpc("streams.list", {})
             streams = ` Streams: ${(s?.streams ?? []).map((x: any) => `${x.stream_id}(${x.kind},latest=${x.latest_seq})`).join(", ") || "none"}.`
           } catch { /* ignore */ }
-          return { output: summary + streams }
+          // The tool output is the emission: acknowledge the shown
+          // deliveries only after it is composed, bounded by the same
+          // deadline (mirrors `mace hook` emit-then-ack).
+          void ackShown(shown, deadline).catch(() => {})
+          return { output: text + streams }
         },
       })
     })
@@ -238,7 +269,15 @@ export default Plugin.define({
     try {
       const hooks = (ctx as any).hook
       if (hooks?.session?.start) {
-        hooks.session.start(async () => ({ context: await sessionContext() }))
+        hooks.session.start(async () => {
+          const deadline = Date.now() + CONTEXT_BUDGET_MS
+          const { text, shown } = await sessionContext(deadline)
+          // Returning the context is the emission: acknowledge the shown
+          // deliveries only after it is composed, bounded by the same
+          // deadline (mirrors `mace hook` emit-then-ack).
+          void ackShown(shown, deadline).catch(() => {})
+          return { context: text }
+        })
       }
     } catch { /* hook API shape may differ by version; tool still works */ }
     return () => {}
