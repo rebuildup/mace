@@ -12,6 +12,7 @@ use mace_runtime::net;
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 fn endpoint() -> PathBuf {
     std::env::var("MACE_ENDPOINT")
@@ -25,19 +26,40 @@ fn read_stdin() -> Value {
     serde_json::from_str(&buf).unwrap_or(Value::Null)
 }
 
-/// Best-effort authority query; `None` when unreachable.
-fn try_rpc(method: &str, params: Value) -> Option<Value> {
-    net::rpc(&endpoint(), &JsonRpcRequest::new(method, params)).ok()
-}
+/// Whole-hook budget: the bundled hooks.json sets a 10s timeout and the
+/// harness discards hook output on expiry, so every authority call must
+/// finish well inside it. 8s leaves margin for process startup and I/O.
+const HOOK_BUDGET: Duration = Duration::from_secs(8);
+/// Per-RPC cap for context queries: one slow authority response must not
+/// consume the whole hook budget.
+const HOOK_RPC_CAP: Duration = Duration::from_secs(3);
+/// Per-RPC cap for acknowledgements: tighter because acks run after
+/// emission and only have the leftover budget.
+const HOOK_ACK_RPC_CAP: Duration = Duration::from_secs(2);
 
-/// Best-effort authority query with an explicit read timeout.
-fn try_rpc_timeout(method: &str, params: Value, timeout: std::time::Duration) -> Option<Value> {
-    net::rpc_timeout(&endpoint(), &JsonRpcRequest::new(method, params), timeout).ok()
+/// Best-effort authority query bounded by the hook deadline and `cap`;
+/// `None` when unreachable or out of budget.
+fn try_rpc(method: &str, params: Value, deadline: Instant, cap: Duration) -> Option<Value> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return None;
+    }
+    net::rpc_timeout(
+        &endpoint(),
+        &JsonRpcRequest::new(method, params),
+        remaining.min(cap),
+    )
+    .ok()
 }
 
 /// Marker summary for context injection: counts by status.
-fn marker_summary() -> Option<String> {
-    let markers = try_rpc(methods::method::ADMIN_MARKER_LIST, json!({}))?;
+fn marker_summary(deadline: Instant) -> Option<String> {
+    let markers = try_rpc(
+        methods::method::ADMIN_MARKER_LIST,
+        json!({}),
+        deadline,
+        HOOK_RPC_CAP,
+    )?;
     let ids = markers["markers"].as_array()?;
     if ids.is_empty() {
         return Some("Mace: no markers registered.".into());
@@ -46,7 +68,15 @@ fn marker_summary() -> Option<String> {
     let mut unowned = 0;
     let mut other = 0;
     for id in ids.iter().filter_map(Value::as_str).take(50) {
-        if let Some(m) = try_rpc(methods::method::ADMIN_MARKER_GET, json!({"marker_id": id})) {
+        if Instant::now() >= deadline {
+            break;
+        }
+        if let Some(m) = try_rpc(
+            methods::method::ADMIN_MARKER_GET,
+            json!({"marker_id": id}),
+            deadline,
+            HOOK_RPC_CAP,
+        ) {
             match m["marker"]["status"].as_str() {
                 Some("active") => active += 1,
                 Some("unowned") => unowned += 1,
@@ -77,13 +107,11 @@ fn is_actionable(state: Option<&str>) -> bool {
 /// the harness context (ADR-0009: the binding, not the agent, drives the
 /// native-side transition). Only `host_accepted` records can take this event;
 /// anything else is left for the operator/await path.
-fn ack_deliveries(deliveries: &[Value]) {
-    // Hooks run under a harness-enforced timeout (10s in the bundled
-    // hooks.json). Acknowledging must not be able to push the process past
-    // it: each transition gets at most 2s and the whole phase a 6s budget.
-    // Deliveries skipped here stay `host_accepted` and resurface on the
-    // next hook event.
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(6);
+fn ack_deliveries(deliveries: &[Value], deadline: Instant) {
+    // Acknowledging runs after context emission and shares the hook
+    // deadline: each transition gets at most 2s and whatever budget
+    // remains. Deliveries skipped here stay `host_accepted` and resurface
+    // on the next hook event.
     for d in deliveries {
         if d["state"].as_str() != Some("host_accepted") {
             continue;
@@ -91,18 +119,19 @@ fn ack_deliveries(deliveries: &[Value]) {
         let Some(id) = d["delivery_id"].as_str() else {
             continue;
         };
-        let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+        let remaining = deadline.saturating_duration_since(Instant::now());
         if remaining.is_zero() {
             break;
         }
-        let _ = try_rpc_timeout(
+        let _ = try_rpc(
             methods::method::DELIVERY_TRANSITION,
             json!({
                 "delivery_id": id,
                 "event": {"event": "native_accepted"},
                 "actor": "mace-hook",
             }),
-            remaining.min(std::time::Duration::from_secs(2)),
+            deadline,
+            HOOK_ACK_RPC_CAP,
         );
     }
 }
@@ -114,11 +143,13 @@ fn ack_deliveries(deliveries: &[Value]) {
 /// deliveries actually shown; the caller acknowledges them only after the
 /// context has been emitted, so a receipt never claims deliveries the
 /// harness did not see and a slow ack cannot race the hook timeout.
-fn delivery_summary() -> Option<(String, Vec<Value>)> {
+fn delivery_summary(deadline: Instant) -> Option<(String, Vec<Value>)> {
     if let Some(pid) = self_participant() {
         let list = try_rpc(
             methods::method::DELIVERY_LIST,
             json!({"participant_id": pid.to_string()}),
+            deadline,
+            HOOK_RPC_CAP,
         )?;
         let deliveries = list["deliveries"].as_array()?;
         let mut actionable: Vec<Value> = deliveries
@@ -168,7 +199,12 @@ fn delivery_summary() -> Option<(String, Vec<Value>)> {
             shown,
         ));
     }
-    let list = try_rpc(methods::method::DELIVERY_LIST, json!({}))?;
+    let list = try_rpc(
+        methods::method::DELIVERY_LIST,
+        json!({}),
+        deadline,
+        HOOK_RPC_CAP,
+    )?;
     let deliveries = list["deliveries"].as_array()?;
     let actionable = deliveries
         .iter()
@@ -188,13 +224,13 @@ fn delivery_summary() -> Option<(String, Vec<Value>)> {
 /// `ack` selects whether the shown deliveries may be acknowledged after
 /// emission; diagnostic-only events (Stop) pass false and leave state
 /// untouched.
-fn context(ack: bool) -> Option<(String, Vec<Value>)> {
+fn context(deadline: Instant, ack: bool) -> Option<(String, Vec<Value>)> {
     let mut parts = Vec::new();
     let mut shown = Vec::new();
-    if let Some(s) = marker_summary() {
+    if let Some(s) = marker_summary(deadline) {
         parts.push(s);
     }
-    if let Some((s, d)) = delivery_summary() {
+    if let Some((s, d)) = delivery_summary(deadline) {
         parts.push(s);
         if ack {
             shown = d;
@@ -224,10 +260,11 @@ fn emit_context(event: &str, context: &str) {
 /// `mace hook session-start`
 pub fn session_start() {
     let _input = read_stdin();
-    match context(true) {
+    let deadline = Instant::now() + HOOK_BUDGET;
+    match context(deadline, true) {
         Some((s, shown)) => {
             emit_context("SessionStart", &s);
-            ack_deliveries(&shown);
+            ack_deliveries(&shown, deadline);
         }
         None => println!("{{}}"),
     }
@@ -256,10 +293,11 @@ pub fn prompt_submit() {
         println!("{{}}");
         return;
     }
-    match context(true) {
+    let deadline = Instant::now() + HOOK_BUDGET;
+    match context(deadline, true) {
         Some((s, shown)) => {
             emit_context("UserPromptSubmit", &s);
-            ack_deliveries(&shown);
+            ack_deliveries(&shown, deadline);
         }
         None => println!("{{}}"),
     }
@@ -271,7 +309,8 @@ pub fn prompt_submit() {
 /// into the harness context on this event.
 pub fn stop() {
     let _input = read_stdin();
-    if let Some((s, _)) = context(false) {
+    let deadline = Instant::now() + HOOK_BUDGET;
+    if let Some((s, _)) = context(deadline, false) {
         eprintln!("[mace] {s}");
     }
     println!("{{}}");
