@@ -113,6 +113,11 @@ mace watch \
 - mace watch（#216, 2026-12-01）: 実 authority + `delivery send` 2件で wake
   command dispatch を確認。`exclude_delivery_ids` 導入後は個別 wake・
   long-poll 維持・TIME_WAIT 収束を再確認。
+- mace watch --auto-bind（#234/#240, 2026-12-01）: `session bind --participant`
+  → `session find` → auto-bind 解決 → `delivery send` で、実 opencode session
+  （`ses_dd84…`）への `opencode run --session` resume dispatch とモデル応答
+  （delivery id を含む ack）を確認。モデル自発的 tool 呼出・operator resume
+  なし。詳細は Issue #110 のコメント参照。
 
 ## 6. 既知の制約
 
