@@ -39,6 +39,7 @@ pub mod method {
     pub const ADMIN_TARGET_GET: &str = "admin.target.get";
     pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
     pub const ADMIN_SESSION_GET: &str = "admin.session.get";
+    pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
 }
@@ -468,6 +469,19 @@ pub struct AdminSessionBindResult {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminSessionGetParams {
     pub execution_id: ExecutionId,
+}
+
+/// `admin.session.find` — resolve active session bindings for a
+/// participant via `executions.participant_id → session_bindings`
+/// (#234). Returns all unreleased bindings, newest first.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionFindParams {
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionFindResult {
+    pub bindings: Vec<SessionBindingInfo>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
