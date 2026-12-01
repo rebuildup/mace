@@ -16,7 +16,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -149,6 +149,12 @@ const MIGRATIONS: &[&str] = &[
         at TEXT NOT NULL,
         detail TEXT NOT NULL
     );
+    ",
+    // v2: denormalized participant on session bindings so
+    // admin.session.find can resolve bindings whose execution row does
+    // not exist yet (executions are only populated by M1 paths, #240).
+    "
+    ALTER TABLE session_bindings ADD COLUMN participant_id TEXT;
     ",
 ];
 
@@ -741,18 +747,20 @@ impl SqliteStore {
         namespace: &str,
         session_ref: &str,
         execution_id: ExecutionId,
+        participant_id: Option<ParticipantId>,
         now: &str,
     ) -> Result<(), StoreError> {
         let c = self.lock()?;
         c.execute(
             "INSERT INTO session_bindings
-                (binding_id, session_namespace, session_ref, execution_id, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+                (binding_id, session_namespace, session_ref, execution_id, participant_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 binding_id.to_string(),
                 namespace,
                 session_ref,
                 execution_id.to_string(),
+                participant_id.map(|p| p.to_string()),
                 now
             ],
         )
@@ -807,8 +815,9 @@ impl SqliteStore {
         }
     }
 
-    /// Active session bindings for a participant, resolved via
-    /// `executions.participant_id → session_bindings` (#234).
+    /// Active session bindings for a participant (#234): matched via the
+    /// denormalized `session_bindings.participant_id` or the
+    /// `executions.participant_id` join (#240).
     /// Returns (binding_id, session_namespace, session_ref, execution_id)
     /// newest first; released bindings are excluded.
     pub fn sessions_for_participant(
@@ -820,8 +829,9 @@ impl SqliteStore {
             .prepare(
                 "SELECT sb.binding_id, sb.session_namespace, sb.session_ref, sb.execution_id
                  FROM session_bindings sb
-                 JOIN executions e ON e.execution_id = sb.execution_id
-                 WHERE e.participant_id = ?1 AND sb.released_at IS NULL
+                 LEFT JOIN executions e ON e.execution_id = sb.execution_id
+                 WHERE sb.released_at IS NULL
+                   AND (sb.participant_id = ?1 OR e.participant_id = ?1)
                  ORDER BY sb.created_at DESC",
             )
             .map_err(db_err)?;
@@ -1293,16 +1303,16 @@ mod tests {
         let store = SqliteStore::in_memory().unwrap();
         let exec = ExecutionId::new();
         store
-            .reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, "t0")
+            .reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, None, "t0")
             .unwrap();
         // Second reservation of same (namespace, ref) must conflict.
         assert!(matches!(
-            store.reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, "t1"),
+            store.reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, None, "t1"),
             Err(StoreError::ConstraintViolation(_))
         ));
         // Different namespace is allowed.
         store
-            .reserve_session(SessionBindingId::new(), "cli", "sess-1", exec, "t1")
+            .reserve_session(SessionBindingId::new(), "cli", "sess-1", exec, None, "t1")
             .unwrap();
     }
 
@@ -1335,13 +1345,13 @@ mod tests {
         let b2 = SessionBindingId::new();
         let b_other = SessionBindingId::new();
         store
-            .reserve_session(b1, "opencode", "ses-1", e1.execution_id, "t0")
+            .reserve_session(b1, "opencode", "ses-1", e1.execution_id, None, "t0")
             .unwrap();
         store
-            .reserve_session(b2, "cli", "sess-2", e2.execution_id, "t1")
+            .reserve_session(b2, "cli", "sess-2", e2.execution_id, None, "t1")
             .unwrap();
         store
-            .reserve_session(b_other, "cli", "sess-3", e_other.execution_id, "t1")
+            .reserve_session(b_other, "cli", "sess-3", e_other.execution_id, None, "t1")
             .unwrap();
 
         let found = store.sessions_for_participant(pid).unwrap();

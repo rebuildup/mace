@@ -460,6 +460,10 @@ pub struct AdminSessionBindParams {
     pub session_namespace: String,
     pub session_ref: String,
     pub execution_id: ExecutionId,
+    /// Optional denormalized participant for `admin.session.find`
+    /// resolution when no executions row exists yet (#240).
+    #[serde(default)]
+    pub participant_id: Option<ParticipantId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
