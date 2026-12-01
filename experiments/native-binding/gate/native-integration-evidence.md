@@ -34,12 +34,19 @@ capability probe とは別に、Mace 自身の delivery loop を介した claude
 | XH-05 | 2026-11-30 | native session resume 連携 | `../results/2026-11-30/XH-05/` |
 | XH-06 | 2026-11-30 | Git ObjectiveAnchor 保持の実タスク異種協調 | `../results/2026-11-30/XH-06/` |
 | XH-07 | 2026-11-30 | submit→wait→notify→reply→resume 単一 run 統合（#110 受入） | `../results/2026-11-30/XH-07/` |
+| XH-08 | 2026-11-30 | 非誘導ネイティブ協調ループ再検証（コマンド列・ツール名なしプロンプト） | `../results/2026-11-30/XH-08/` |
+| XH-09 | 2026-11-30 | plugin-native submit を含む非誘導協調ループ（#156 `mace_send`） | `../results/2026-11-30/XH-09/` |
+| XH-10 | 2026-11-30 | native_reply 相関返却の非誘導検証 | `../results/2026-11-30/XH-10/` |
+| XH-11 | 2026-12-01 | 異種ハーネス × 非誘導協調（codex PA / opencode PB、CLI 経路） | `../results/2026-12-01/XH-11/` |
+| XH-12 | 2026-12-01 | 異種ハーネス × 非誘導 × 両側 native tool のみ（codex MCP ↔ opencode plugin） | `../results/2026-12-01/XH-12/` |
+| XH-13 | 2026-12-01 | resume 後の非誘導 inbox 照合（transport は CLI fallback、endpoint stale が原因） | `../results/2026-12-01/XH-13/` |
+| XH-14 | 2026-12-01 | resume leg の MCP-native 再検証（endpoint failover #175 適用、stale copy 条件で再現） | `../results/2026-12-01/XH-14/` |
 
 判定は各 README を参照。receiver 側 `reply_to` 自動照合・execution-scoped membership（M1+）等の残存制約は conditional/known limitation として記録済み。
 
 ## 証跡対象 SHA
 
-- v0.0.2 RC freeze: `554774d`（release-0-0-2 head、Release PR #141）
+- v0.0.2 RC freeze: `10601f4`（release-0-0-2 head、Release PR #141、round-2 review 反映後の最終 freeze）
 - 本 gate 文書の更新: release-0-1-0 系統（#8 branch）
 
 ## 独立レビュー・禁止抜け道確認
