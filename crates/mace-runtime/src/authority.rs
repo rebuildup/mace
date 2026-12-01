@@ -484,6 +484,10 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
                         )
                     })
                     && p.reply_to.is_none_or(|rt| d.reply_to == Some(rt))
+                    && !p
+                        .exclude_delivery_ids
+                        .as_ref()
+                        .is_some_and(|ex| ex.contains(&d.delivery_id))
                     && states.contains(&d.state)
             });
         if let Some(d) = found {
@@ -765,6 +769,39 @@ mod tests {
             &store,
             methods::method::DELIVERY_AWAIT,
             serde_json::json!({"timeout_ms": 50}),
+        )
+        .unwrap();
+        assert_eq!(res["timed_out"], true);
+        assert!(res["delivery"].is_null());
+    }
+
+    #[test]
+    fn await_exclude_delivery_ids_skips_known() {
+        // #216: a watcher excludes already-woken deliveries so a lingering
+        // actionable record neither shadows newer deliveries nor is
+        // returned instantly on every poll.
+        let (store, mid) = store_with_marker();
+        let pid = ParticipantId::new().to_string();
+        let first = submit(&store, mid, &pid);
+        let second = submit(&store, mid, &pid);
+        let res = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({
+                "timeout_ms": 1000,
+                "exclude_delivery_ids": [first.to_string()]
+            }),
+        )
+        .unwrap();
+        assert_eq!(res["timed_out"], false);
+        assert_eq!(res["delivery"]["delivery_id"], second.to_string());
+        let res = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({
+                "timeout_ms": 50,
+                "exclude_delivery_ids": [first.to_string(), second.to_string()]
+            }),
         )
         .unwrap();
         assert_eq!(res["timed_out"], true);
