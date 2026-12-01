@@ -609,6 +609,65 @@ impl SqliteStore {
         Ok(DeliveryCreate::Created(rec))
     }
 
+    /// Atomically applies one delivery event: reads the stored record,
+    /// validates the transition, persists the updated record and the
+    /// audit row in a single transaction, so a stale reader cannot
+    /// overwrite a concurrently completed delivery and the audit row
+    /// cannot be lost after the record write.
+    pub fn apply_delivery_event(
+        &self,
+        delivery_id: DeliveryId,
+        event: &DeliveryEvent,
+        actor: Option<&str>,
+        result_ref: Option<&str>,
+        result_digest: Option<&str>,
+    ) -> Result<(DeliveryId, DeliveryState), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let s: Option<String> = tx
+            .query_row(
+                "SELECT record FROM deliveries WHERE delivery_id=?1",
+                params![delivery_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let mut d: Delivery = s
+            .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .transpose()?
+            .ok_or(StoreError::NotFound)?;
+        let from = d.state;
+        d.state = apply_delivery(from, event)
+            .map_err(|e| StoreError::ConstraintViolation(e.to_string()))?;
+        if result_ref.is_some() || result_digest.is_some() {
+            d.result_ref = result_ref.map(str::to_string);
+            d.result_digest = result_digest.map(str::to_string);
+        }
+        let record = serde_json::to_string(&d).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "UPDATE deliveries SET record=?2 WHERE delivery_id=?1",
+            params![delivery_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Self::record_transition_tx(
+            &tx,
+            &TransitionRecord {
+                marker_id: Some(d.marker_id),
+                entity: "delivery".into(),
+                entity_id: d.delivery_id.to_string(),
+                from_state: Some(format!("{from:?}")),
+                to_state: format!("{:?}", d.state),
+                at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+                detail: serde_json::json!({
+                    "event": serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
+                    "actor": actor,
+                }),
+            },
+        )?;
+        tx.commit().map_err(db_err)?;
+        Ok((d.delivery_id, d.state))
+    }
+
     pub fn upsert_delivery(&self, d: &Delivery) -> Result<(), StoreError> {
         let c = self.lock()?;
         let record = serde_json::to_string(d).map_err(|e| StoreError::Corrupt(e.to_string()))?;
@@ -1045,6 +1104,89 @@ mod tests {
             committed_transfer_id: None,
             revision: 0,
         }
+    }
+
+    fn sample_delivery(marker_id: MarkerId) -> Delivery {
+        Delivery {
+            delivery_id: DeliveryId::new(),
+            marker_id,
+            execution_id: ExecutionId::new(),
+            expected_generation: 0,
+            address: mace_core::delivery::DeliveryAddress::Marker,
+            mode: mace_core::delivery::DeliveryMode::Normal,
+            payload_ref: "test/task".into(),
+            payload_digest: format!("sha256:{}", "0".repeat(64)),
+            state: mace_core::types::DeliveryState::Pending,
+            attempt: 0,
+            originator: None,
+            reply_to: None,
+            result_ref: None,
+            result_digest: None,
+        }
+    }
+
+    #[test]
+    fn create_delivery_is_atomic_and_replay_safe() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
+        let steps = [
+            (DeliveryEvent::DispatchPersisted, Some("test")),
+            (DeliveryEvent::HostDurableReceipt, Some("test")),
+        ];
+        match store.create_delivery(&d, &steps).unwrap() {
+            DeliveryCreate::Created(rec) => {
+                assert_eq!(rec.state, mace_core::types::DeliveryState::HostAccepted)
+            }
+            DeliveryCreate::Existing(_) => panic!("first insert must create"),
+        }
+        // Replay with a fresh Pending record must not regress the stored
+        // state (concurrent/replayed submit safety).
+        match store.create_delivery(&d, &steps).unwrap() {
+            DeliveryCreate::Existing(rec) => {
+                assert_eq!(rec.state, mace_core::types::DeliveryState::HostAccepted)
+            }
+            DeliveryCreate::Created(_) => panic!("replay must not recreate"),
+        }
+    }
+
+    #[test]
+    fn apply_delivery_event_is_atomic_with_audit() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
+        store
+            .create_delivery(&d, &[(DeliveryEvent::DispatchPersisted, None)])
+            .unwrap();
+        let (id, state) = store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::HostDurableReceipt,
+                Some("test"),
+                None,
+                None,
+            )
+            .unwrap();
+        assert_eq!(id, d.delivery_id);
+        assert_eq!(state, mace_core::types::DeliveryState::HostAccepted);
+        // Illegal transition from the new state is rejected and the
+        // record is unchanged.
+        assert!(matches!(
+            store.apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::DispatchPersisted,
+                None,
+                None,
+                None,
+            ),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert_eq!(
+            store.get_delivery(d.delivery_id).unwrap().unwrap().state,
+            mace_core::types::DeliveryState::HostAccepted
+        );
     }
 
     #[test]
