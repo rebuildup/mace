@@ -4,8 +4,12 @@
 //! binding. When an actionable delivery arrives (the external event that
 //! releases the wait), the watcher renders the configured wake command
 //! template and spawns it — typically a harness resume/notify invocation.
-//! The model never has to poll spontaneously and no operator has to resume
-//! the session by hand: detection, dedup, and dispatch are binding-owned.
+//! An accepted wake command is reported as `native_accepted` so the delivery
+//! reaches `delivered` without the resumed session issuing a binding-side
+//! transition itself; completion stays with the native session. The model
+//! never has to poll spontaneously and no operator has to resume the
+//! session by hand: detection, dedup, dispatch, and accept reporting are
+//! binding-owned.
 //!
 //! Wake commands are deployment configuration: Mace owns the trigger,
 //! the harness-specific resume/notify command is supplied via
@@ -19,7 +23,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command as Proc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One declared wake target: deliveries addressed to `participant_id`
 /// wake the native session `namespace`/`session_ref`.
@@ -107,6 +111,53 @@ pub fn wake_decision(woken: &HashSet<String>, d: &Value) -> Option<String> {
     Some(did)
 }
 
+/// Reports `native_accepted` for a delivery whose wake command was
+/// accepted. Best-effort: an already-advanced or terminal delivery is
+/// rejected by the authority and left alone.
+fn report_native_accepted(endpoint: &Path, b: &WatchBinding, delivery_id: &str) {
+    let params = json!({
+        "delivery_id": delivery_id,
+        "event": { "event": "native_accepted" },
+        "actor": format!("mace-watch:{}:{}", b.session_namespace, b.session_ref),
+    });
+    let request = JsonRpcRequest::new(methods::method::DELIVERY_TRANSITION, params);
+    match net::rpc_failover(endpoint, &request, Duration::from_secs(10)) {
+        Ok(res) => eprintln!(
+            "[mace-watch] native_accepted delivery={} state={}",
+            delivery_id,
+            res.get("state").and_then(Value::as_str).unwrap_or("?")
+        ),
+        Err(net::RpcError::Remote {
+            mace_code: Some(code),
+            ..
+        }) if code.as_str() == "PreconditionFailed" => {}
+        Err(e) => {
+            eprintln!("[mace-watch] native_accepted report failed delivery={delivery_id}: {e}")
+        }
+    }
+}
+
+/// A wake command counts as accepted once it survives a short launch
+/// window: quick non-zero exits are dispatch failures, while commands
+/// still running (resume/run invocations) have been handed to the native
+/// side and may complete the delivery before they exit.
+fn wake_launch_accepted(child: &mut std::process::Child) -> bool {
+    const LAUNCH_GRACE: Duration = Duration::from_millis(500);
+    let deadline = Instant::now() + LAUNCH_GRACE;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => {
+                if Instant::now() >= deadline {
+                    return true;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(_) => return false,
+        }
+    }
+}
+
 /// One await→wake cycle for a binding. Returns the number of wakes fired.
 /// `once` mode performs a single await; otherwise loops until await errors
 /// are exhausted by the caller's retry policy (connect errors re-poll after
@@ -156,19 +207,29 @@ fn watch_binding(
                     "[mace-watch] wake participant={} session={}:{} delivery={} -> {cmd}",
                     b.participant_id, b.session_namespace, b.session_ref, did
                 );
-                let status = if cfg!(windows) {
-                    Proc::new("cmd").args(["/C", &cmd]).status()
+                let spawned = if cfg!(windows) {
+                    Proc::new("cmd").args(["/C", &cmd]).spawn()
                 } else {
-                    Proc::new("sh").args(["-c", &cmd]).status()
+                    Proc::new("sh").args(["-c", &cmd]).spawn()
                 };
-                match status {
-                    Ok(s) => eprintln!(
-                        "[mace-watch] wake exit={} delivery={}",
-                        s.code()
-                            .map(|c| c.to_string())
-                            .unwrap_or_else(|| "signal".into()),
-                        did
-                    ),
+                match spawned {
+                    Ok(mut child) => {
+                        if wake_launch_accepted(&mut child) {
+                            report_native_accepted(endpoint, &b, &did);
+                        }
+                        match child.wait() {
+                            Ok(s) => eprintln!(
+                                "[mace-watch] wake exit={} delivery={}",
+                                s.code()
+                                    .map(|c| c.to_string())
+                                    .unwrap_or_else(|| "signal".into()),
+                                did
+                            ),
+                            Err(e) => {
+                                eprintln!("[mace-watch] wake wait failed delivery={did}: {e}")
+                            }
+                        }
+                    }
                     Err(e) => eprintln!("[mace-watch] wake spawn failed delivery={did}: {e}"),
                 }
                 if once {

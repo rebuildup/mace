@@ -119,6 +119,76 @@ fn wait_for_content(path: &Path, needle: &str, timeout: Duration) -> bool {
     false
 }
 
+fn delivery_state(s: &Scratch, ep_arg: &str, delivery_id: &str) -> String {
+    mace_json(s, &[ep_arg, "delivery", "get", delivery_id, "--json"])["delivery"]["state"]
+        .as_str()
+        .unwrap_or("")
+        .to_string()
+}
+
+fn wait_for_delivery_state(
+    s: &Scratch,
+    ep_arg: &str,
+    delivery_id: &str,
+    want: &str,
+    timeout: Duration,
+) -> bool {
+    let deadline = Instant::now() + timeout;
+    while Instant::now() < deadline {
+        if delivery_state(s, ep_arg, delivery_id) == want {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    false
+}
+
+/// A wake command that records the delivery, then blocks until the test
+/// releases it. Used to prove `native_accepted` is reported once the wake
+/// command is accepted, not after it exits.
+fn blocking_wake(s: &Scratch) -> (String, PathBuf, PathBuf, PathBuf) {
+    let wake_file = s.path("wake-blocking.txt");
+    let release_file = s.path("wake-release");
+    let end_file = s.path("wake-end.txt");
+    if cfg!(windows) {
+        let script = s.path("wake-blocking.cmd");
+        std::fs::write(
+            &script,
+            format!(
+                "@echo off\r\necho WAKE %~1>> \"{}\"\r\npowershell -NoProfile -Command \"for ($i=0; $i -lt 300 -and -not (Test-Path -LiteralPath '{}'); $i++) {{ Start-Sleep -Milliseconds 100 }}\"\r\necho END>> \"{}\"\r\n",
+                wake_file.display(),
+                release_file.display(),
+                end_file.display()
+            ),
+        )
+        .unwrap();
+        (
+            format!("{} {{delivery_id}}", script.display()),
+            wake_file,
+            release_file,
+            end_file,
+        )
+    } else {
+        let script = s.path("wake-blocking.sh");
+        std::fs::write(
+            &script,
+            format!(
+                "#!/bin/sh\necho \"WAKE $1\" >> \"{}\"\ni=0\nwhile [ ! -f \"{}\" ] && [ $i -lt 300 ]; do sleep 0.1; i=$((i+1)); done\necho END >> \"{}\"\n",
+                wake_file.display(),
+                release_file.display(),
+                end_file.display()
+            ),
+        )
+        .unwrap();
+        (
+            format!("sh {} {{delivery_id}}", script.display()),
+            wake_file,
+            release_file,
+            end_file,
+        )
+    }
+}
+
 struct Guard(Option<Child>);
 
 impl Guard {
@@ -225,11 +295,133 @@ fn watch_dispatches_wake_on_delivery_arrival() {
     );
     let delivery_id = delivery["delivery_id"].as_str().unwrap().to_string();
 
-    // 5. The watcher must wake without any further interaction.
+    // 5. The watcher must wake without any further interaction, and the
+    //    successful spawn must report native_accepted itself (#251).
     assert!(
         wait_for_content(&wake_file, &delivery_id, Duration::from_secs(20)),
         "wake command never recorded delivery {delivery_id}; wake file: {:?}",
         std::fs::read_to_string(&wake_file)
+    );
+    assert!(
+        wait_for_delivery_state(
+            &s,
+            &ep_arg,
+            &delivery_id,
+            "delivered",
+            Duration::from_secs(10)
+        ),
+        "delivery {delivery_id} did not reach delivered via watcher report"
+    );
+
+    drop(watch);
+    drop(authority);
+}
+
+/// `native_accepted` must be reported when the wake command is spawned, not
+/// after it exits: a resumed session has to be able to complete the delivery
+/// while the wake process is still running (#251).
+#[test]
+fn watch_reports_native_accepted_while_wake_command_runs() {
+    let s = Scratch::new("wake-ack-running");
+    let db = s.path("authority.db");
+    let ep = s.path("authority.json");
+    let ep_arg = format!("--endpoint={}", ep.display());
+
+    let authority = Guard::spawn(spawn(
+        &s,
+        &[
+            "authority",
+            "serve",
+            "--db",
+            db.to_str().unwrap(),
+            "--endpoint",
+            ep.to_str().unwrap(),
+        ],
+    ));
+    assert!(wait_for(&ep, Duration::from_secs(15)));
+    wait_for_authority(&s, &ep_arg, Duration::from_secs(15));
+
+    let participant_file = s.path("participant.json");
+    std::fs::write(
+        &participant_file,
+        format!(
+            r#"{{"participant_id":"{PARTICIPANT_ID}","binding_kinds":["test"],"wait_refs":[],"capability_profile_ref":"test","status":"registered"}}"#
+        ),
+    )
+    .unwrap();
+    mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "participant",
+            "register",
+            participant_file.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let marker = mace_json(
+        &s,
+        &[&ep_arg, "marker", "create", "--policy", "smoke", "--json"],
+    );
+    let marker_id = marker["marker_id"].as_str().unwrap().to_string();
+
+    let (wake_cmd, wake_file, release_file, end_file) = blocking_wake(&s);
+    let watch = Guard::spawn(spawn(
+        &s,
+        &[
+            &ep_arg,
+            "watch",
+            "--bind",
+            &format!("{PARTICIPANT_ID}:smoke:ses_blocking"),
+            "--wake-command",
+            &wake_cmd,
+            "--await-timeout-ms",
+            "2000",
+        ],
+    ));
+    std::thread::sleep(Duration::from_millis(700));
+
+    let delivery = mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "delivery",
+            "send",
+            "--marker",
+            &marker_id,
+            "--participant",
+            PARTICIPANT_ID,
+            "--payload-ref",
+            "blocking/task",
+            "--json",
+        ],
+    );
+    let delivery_id = delivery["delivery_id"].as_str().unwrap().to_string();
+
+    assert!(
+        wait_for_content(&wake_file, &delivery_id, Duration::from_secs(20)),
+        "blocking wake command never started; wake file: {:?}",
+        std::fs::read_to_string(&wake_file)
+    );
+    assert!(
+        wait_for_delivery_state(
+            &s,
+            &ep_arg,
+            &delivery_id,
+            "delivered",
+            Duration::from_secs(10)
+        ),
+        "delivery {delivery_id} was not delivered while wake command was still running"
+    );
+    assert!(
+        !end_file.exists(),
+        "wake command finished before the test released it"
+    );
+
+    std::fs::write(&release_file, "go").unwrap();
+    assert!(
+        wait_for(&end_file, Duration::from_secs(10)),
+        "released wake command never finished"
     );
 
     drop(watch);
@@ -339,6 +531,11 @@ fn watch_continues_after_wake_command_failure() {
             log.matches(d.as_str()).count(),
             1,
             "delivery {d} must wake exactly once; log: {log}"
+        );
+        assert_eq!(
+            delivery_state(&s, &ep_arg, d),
+            "host_accepted",
+            "quick non-zero wake exit must not report native_accepted"
         );
     }
 
