@@ -95,6 +95,18 @@ fn is_terminal(state: Option<&str>) -> bool {
     matches!(state, Some("consumed") | Some("failed") | Some("cancelled"))
 }
 
+/// Wake decision contract (#216 AC): fire at most once per
+/// (binding, delivery_id) and never for terminal deliveries.
+/// Returns the delivery_id to wake, or `None` to skip.
+pub fn wake_decision(woken: &HashSet<String>, d: &Value) -> Option<String> {
+    let did = d.get("delivery_id").and_then(Value::as_str)?.to_string();
+    if did.is_empty() || woken.contains(&did) || is_terminal(d.get("state").and_then(Value::as_str))
+    {
+        return None;
+    }
+    Some(did)
+}
+
 /// One await→wake cycle for a binding. Returns the number of wakes fired.
 /// `once` mode performs a single await; otherwise loops until await errors
 /// are exhausted by the caller's retry policy (connect errors re-poll after
@@ -131,20 +143,12 @@ fn watch_binding(
                     }
                     continue;
                 };
-                let did = d
-                    .get("delivery_id")
-                    .and_then(Value::as_str)
-                    .unwrap_or("")
-                    .to_string();
-                if did.is_empty()
-                    || woken.contains(&did)
-                    || is_terminal(d.get("state").and_then(Value::as_str))
-                {
+                let Some(did) = wake_decision(&woken, d) else {
                     if once {
                         return;
                     }
                     continue;
-                }
+                };
                 woken.insert(did.clone());
                 let cmd = render_wake_command(template, &b, d);
                 eprintln!(
@@ -245,6 +249,29 @@ mod tests {
             &d,
         );
         assert_eq!(cmd, "resume opencode:ses_1 for P re d1 m1 task.md normal");
+    }
+
+    #[test]
+    fn wake_decision_fires_once_per_delivery() {
+        let mut woken = HashSet::new();
+        let d = json!({"delivery_id": "d1", "state": "delivered"});
+        assert_eq!(wake_decision(&woken, &d).as_deref(), Some("d1"));
+        woken.insert("d1".to_string());
+        assert_eq!(wake_decision(&woken, &d), None);
+    }
+
+    #[test]
+    fn wake_decision_skips_terminal_and_missing_id() {
+        let woken = HashSet::new();
+        for state in ["consumed", "failed", "cancelled"] {
+            let d = json!({"delivery_id": "d1", "state": state});
+            assert_eq!(wake_decision(&woken, &d), None, "state={state}");
+        }
+        assert_eq!(wake_decision(&woken, &json!({"state": "delivered"})), None);
+        assert_eq!(
+            wake_decision(&woken, &json!({"delivery_id": "", "state": "delivered"})),
+            None
+        );
     }
 
     #[test]
