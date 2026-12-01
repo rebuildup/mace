@@ -373,3 +373,134 @@ fn watch_once_handles_missing_authority() {
         String::from_utf8_lossy(&out.stderr)
     );
 }
+
+/// `mace watch --auto-bind` must resolve the participant's session
+/// binding via `admin.session.find` at startup and dispatch the wake
+/// command on delivery arrival — no explicit `--bind` declaration and
+/// no executions row required (#234/#240).
+#[test]
+fn watch_auto_bind_resolves_session_and_dispatches() {
+    let s = Scratch::new("auto-bind");
+    let db = s.path("authority.db");
+    let ep = s.path("authority.json");
+    let ep_arg = format!("--endpoint={}", ep.display());
+
+    let authority = Guard::spawn(spawn(
+        &s,
+        &[
+            "authority",
+            "serve",
+            "--db",
+            db.to_str().unwrap(),
+            "--endpoint",
+            ep.to_str().unwrap(),
+        ],
+    ));
+    assert!(wait_for(&ep, Duration::from_secs(15)));
+    wait_for_authority(&s, &ep_arg, Duration::from_secs(15));
+
+    let participant_file = s.path("participant.json");
+    std::fs::write(
+        &participant_file,
+        format!(
+            r#"{{"participant_id":"{PARTICIPANT_ID}","binding_kinds":["test"],"wait_refs":[],"capability_profile_ref":"test","status":"registered"}}"#
+        ),
+    )
+    .unwrap();
+    mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "participant",
+            "register",
+            participant_file.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    let marker = mace_json(&s, &[&ep_arg, "marker", "create", "--policy", "smoke", "--json"]);
+    let marker_id = marker["marker_id"].as_str().unwrap().to_string();
+
+    // Session binding recorded with the denormalized participant; the
+    // execution UUID has no executions row (#240 path).
+    mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "session",
+            "bind",
+            "--namespace",
+            "smoke",
+            "--session-ref",
+            "ses_auto_e2e",
+            "--execution",
+            "55555555-5555-4555-8555-555555555555",
+            "--participant",
+            PARTICIPANT_ID,
+            "--json",
+        ],
+    );
+
+    // session find resolves it before any executions row exists.
+    let found = mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "session",
+            "find",
+            "--participant",
+            PARTICIPANT_ID,
+            "--json",
+        ],
+    );
+    let bindings = found["bindings"].as_array().unwrap();
+    assert_eq!(bindings.len(), 1);
+    assert_eq!(bindings[0]["session_ref"], "ses_auto_e2e");
+
+    let wake_file = s.path("wake.txt");
+    let wake_path = wake_file.to_string_lossy().replace('\\', "/");
+    let watch = Guard::spawn(spawn(
+        &s,
+        &[
+            &ep_arg,
+            "watch",
+            "--auto-bind",
+            PARTICIPANT_ID,
+            "--wake-command",
+            &format!("echo AUTO {{session_ref}} {{delivery_id}} >> {wake_path}"),
+            "--await-timeout-ms",
+            "2000",
+        ],
+    ));
+    std::thread::sleep(Duration::from_millis(700));
+
+    let delivery = mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "delivery",
+            "send",
+            "--marker",
+            &marker_id,
+            "--participant",
+            PARTICIPANT_ID,
+            "--payload-ref",
+            "auto/task",
+            "--json",
+        ],
+    );
+    let delivery_id = delivery["delivery_id"].as_str().unwrap().to_string();
+
+    assert!(
+        wait_for_content(&wake_file, &delivery_id, Duration::from_secs(20)),
+        "auto-bind wake never fired; wake file: {:?}",
+        std::fs::read_to_string(&wake_file)
+    );
+    let log = std::fs::read_to_string(&wake_file).unwrap();
+    assert!(
+        log.contains("ses_auto_e2e"),
+        "wake command must carry the resolved session_ref; log: {log}"
+    );
+
+    drop(watch);
+    drop(authority);
+}
