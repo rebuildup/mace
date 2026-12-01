@@ -104,8 +104,11 @@ mace delivery submit ...                                  # mailbox 配送
   実 git repo を anchor に pin した marker 上、claude-code→opencode の
   実タスク委譲（fib/multiply 実装・pytest・commit）→ consumed →
   native_reply `reply_to` 相関 → session bind → resume 想起 → term 境界
-  transfer → generation fencing を完結。手動介入は transfer 判断と
-  payload 送信のみ（agent が全配送・完了・照合を実施）。
+  transfer → generation fencing を実施。XH-07 は**部分実証**として扱う:
+  sender 側 worker が `native_accepted` を自己報告し、receiver 側 ack は
+  旧 reply の誤選択で失敗、プロンプト誘導も含まれる。非誘導の一次証跡は
+  XH-08（同一 harness）・XH-11/12（異種×非誘導×native tool）・
+  XH-13/14（resume 非誘導、`results/2026-12-01/`）。
 - **失敗と復旧の記録**: `admin.marker.create` が objective_anchor を破棄する
   バグを XH-06 run-1 で検出 → #134 で修正。reply delivery の complete は
   receiver 側 `native_accepted` 前提であり、sender 自己遷移が必要になる
