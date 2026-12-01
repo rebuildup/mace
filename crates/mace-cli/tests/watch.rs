@@ -56,6 +56,24 @@ fn mace_json(args: &[&str]) -> Value {
     serde_json::from_slice(&out.stdout).expect("mace output is not JSON")
 }
 
+/// The endpoint file is written before the listener accepts connections;
+/// poll a cheap RPC until the authority actually answers.
+fn wait_for_authority(ep_arg: &str, timeout: Duration) {
+    let deadline = Instant::now() + timeout;
+    loop {
+        let out = mace(&[ep_arg, "marker", "list", "--json"]);
+        if out.status.success() {
+            return;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "authority never became reachable: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
 fn wait_for(path: &Path, timeout: Duration) -> bool {
     let deadline = Instant::now() + timeout;
     while Instant::now() < deadline {
@@ -124,6 +142,7 @@ fn watch_dispatches_wake_on_delivery_arrival() {
         wait_for(&ep, Duration::from_secs(15)),
         "authority endpoint file never appeared"
     );
+    wait_for_authority(&ep_arg, Duration::from_secs(15));
 
     // 2. Participant + marker.
     let participant_file = s.path("participant.json");
@@ -221,6 +240,7 @@ fn watch_continues_after_wake_command_failure() {
             .expect("spawn authority"),
     );
     assert!(wait_for(&ep, Duration::from_secs(15)));
+    wait_for_authority(&ep_arg, Duration::from_secs(15));
 
     let participant_file = s.path("participant.json");
     std::fs::write(
