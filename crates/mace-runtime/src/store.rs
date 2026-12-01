@@ -6,8 +6,9 @@
 //! is a CAS on (revision, generation) with the audit record in the same
 //! transaction (INV-11).
 
-use mace_core::delivery::Delivery;
+use mace_core::delivery::{Delivery, DeliveryEvent, apply_delivery};
 use mace_core::ids::*;
+use mace_core::time::Timestamp;
 use mace_core::traits::{AuthorityStore, StoreError, TransitionRecord};
 use mace_core::types::*;
 use rusqlite::{Connection, OptionalExtension, params};
@@ -154,6 +155,15 @@ const MIGRATIONS: &[&str] = &[
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
 pub struct SqliteStore {
     conn: Mutex<Connection>,
+}
+
+/// Result of `SqliteStore::create_delivery`.
+pub enum DeliveryCreate {
+    /// New record inserted and driven through the requested steps.
+    Created(Delivery),
+    /// `delivery_id` already existed; the stored record is returned
+    /// untouched (idempotent replay).
+    Existing(Delivery),
 }
 
 impl SqliteStore {
@@ -503,6 +513,101 @@ impl SqliteStore {
     }
 
     // ---------- deliveries ----------
+
+    /// Atomically inserts `delivery` and drives it through `steps`
+    /// (state-machine events applied in order), writing one audit row per
+    /// step, all in a single transaction. If a row with the same
+    /// `delivery_id` already exists nothing is written and the stored
+    /// record is returned, so a concurrent or replayed submit cannot
+    /// overwrite a progressed delivery and a crash before commit leaves
+    /// no partial record for replay to trip over.
+    pub fn create_delivery(
+        &self,
+        delivery: &Delivery,
+        steps: &[(DeliveryEvent, Option<&str>)],
+    ) -> Result<DeliveryCreate, StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT record FROM deliveries WHERE delivery_id=?1",
+                params![delivery.delivery_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        if let Some(s) = existing {
+            let d: Delivery =
+                serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            return Ok(DeliveryCreate::Existing(d));
+        }
+
+        // INV-03 generation fencing is re-validated inside this
+        // transaction: the marker must exist, be non-terminal, and sit at
+        // the generation the submitter pinned. A concurrent marker commit
+        // between the caller's pre-check and this insert cannot slip a
+        // stale delivery through.
+        let (status_json, generation): (String, i64) = tx
+            .query_row(
+                "SELECT status, current_generation FROM markers WHERE marker_id=?1",
+                params![delivery.marker_id.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db_err)?
+            .ok_or(StoreError::NotFound)?;
+        let status: MarkerStatus =
+            serde_json::from_str(&status_json).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        if status.is_terminal() {
+            return Err(StoreError::ConstraintViolation("marker is terminal".into()));
+        }
+        if generation as u64 != delivery.expected_generation {
+            return Err(StoreError::CasConflict {
+                expected: delivery.expected_generation,
+                actual: generation as u64,
+            });
+        }
+
+        let mut rec = delivery.clone();
+        let mut audits = Vec::with_capacity(steps.len());
+        for (event, actor) in steps {
+            let from = rec.state;
+            rec.state = apply_delivery(from, event)
+                .map_err(|e| StoreError::ConstraintViolation(e.to_string()))?;
+            audits.push(TransitionRecord {
+                marker_id: Some(rec.marker_id),
+                entity: "delivery".into(),
+                entity_id: rec.delivery_id.to_string(),
+                from_state: Some(format!("{from:?}")),
+                to_state: format!("{:?}", rec.state),
+                at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+                detail: serde_json::json!({
+                    "event": serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
+                    "actor": actor,
+                }),
+            });
+        }
+
+        let record = serde_json::to_string(&rec).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO deliveries (delivery_id, marker_id, operation_id, payload_digest, record)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                rec.delivery_id.to_string(),
+                rec.marker_id.to_string(),
+                rec.delivery_id.to_string(),
+                rec.payload_digest,
+                record
+            ],
+        )
+        .map_err(db_err)?;
+        for a in &audits {
+            Self::record_transition_tx(&tx, a)?;
+        }
+        tx.commit().map_err(db_err)?;
+        Ok(DeliveryCreate::Created(rec))
+    }
 
     pub fn upsert_delivery(&self, d: &Delivery) -> Result<(), StoreError> {
         let c = self.lock()?;
