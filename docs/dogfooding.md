@@ -118,6 +118,10 @@ mace watch \
   （`ses_dd84…`）への `opencode run --session` resume dispatch とモデル応答
   （delivery id を含む ack）を確認。モデル自発的 tool 呼出・operator resume
   なし。詳細は Issue #110 のコメント参照。
+- 同経路の全 loop（#110, 2026-12-01）: wake された opencode session が
+  `delivery transition --event native_accepted` → `delivery complete` を
+  自律実行し、delivery `807bf7f6…` が `host_accepted` → `delivered` →
+  `consumed` まで人手なしで収束することを確認（wake exit=0）。
 
 ## 6. 既知の制約
 
