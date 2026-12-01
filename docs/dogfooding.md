@@ -60,6 +60,28 @@ mace participant register <file.json>                     # participant 登録
 mace delivery submit ...                                  # mailbox 配送
 ```
 
+### 外部イベント起点の wake（`mace watch`, #216）
+
+binding 側に常駐 watcher を置き、delivery 到着（= 外部イベントによる待機解除）を
+検出したら宣言済み native session へ wake command を dispatch する。モデルの
+自発的 tool 呼出や operator の手動 resume に依存しない経路。
+
+```sh
+mace watch \
+  --bind <participant_id>:<namespace>:<session_ref> \
+  --wake-command 'opencode run --session {session_ref} "delivery {delivery_id} arrived"' \
+  --await-timeout-ms 30000
+```
+
+- `--bind` は繰返し指定可。wake 対象の participant→session 対応は deployment 宣言。
+- `--wake-command` の placeholder: `{participant_id}` `{session_namespace}`
+  `{session_ref}` `{delivery_id}` `{marker_id}` `{payload_ref}` `{mode}`。
+  harness 固有の resume/notify コマンドは deployment が指定する。
+- wake 済み delivery は `delivery.await` の `exclude_delivery_ids` で除外され、
+  未消費でも再接続 churn や後続 delivery の遮断（shadowing）が起きない。
+- await 失敗時は 5s backoff で再試行、spawn 失敗は stderr 記録して継続。
+- `--once` で単一 await サイクルのみ実行（smoke 用）。
+
 ## 5. 検証済み証跡（2026-11-29, Windows）
 
 - claude-code: `claude plugin list` に `mace@mace`。`--debug` ログで
@@ -73,6 +95,9 @@ mace delivery submit ...                                  # mailbox 配送
 - opencode: `~/.config/opencode/plugins/mace.ts` 配置後、opencode ログで
   plugin ロード成功（エラーなし）。`tools.mace_status()` がエージェントから
   呼び出されることを確認（tool 登録済み）。
+- mace watch（#216, 2026-12-01）: 実 authority + `delivery send` 2件で wake
+  command dispatch を確認。`exclude_delivery_ids` 導入後は個別 wake・
+  long-poll 維持・TIME_WAIT 収束を再確認。
 
 ## 6. 既知の制約
 
