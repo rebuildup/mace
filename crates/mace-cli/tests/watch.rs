@@ -417,7 +417,10 @@ fn watch_auto_bind_resolves_session_and_dispatches() {
             "--json",
         ],
     );
-    let marker = mace_json(&s, &[&ep_arg, "marker", "create", "--policy", "smoke", "--json"]);
+    let marker = mace_json(
+        &s,
+        &[&ep_arg, "marker", "create", "--policy", "smoke", "--json"],
+    );
     let marker_id = marker["marker_id"].as_str().unwrap().to_string();
 
     // Session binding recorded with the denormalized participant; the
