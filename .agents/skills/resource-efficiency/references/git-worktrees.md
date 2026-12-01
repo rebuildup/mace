@@ -30,7 +30,7 @@ worktreeの*操作*（作成・切替・frontend）は `worktree-workflow` が�
 - **適用条件**: worktree削除・リセット・cleanを検討するすべての場面。
 - **保護対象**: `git status` の modified/untracked、stash、LFS未pushオブジェクト、worktree固有の `.env` 等ローカルファイル。
 - **利用ツール**: `git status --porcelain`、`git stash list`、`git lfs` 状態確認。
-- **実行方法**: 削除前に必ず `git status` に加えて `git status --ignored`（または `git clean -ndX`）で ignored ファイルも列挙する。`.env` 等の ignore 対象ファイルは通常の status に出ないが `git worktree remove` で一緒に消えるため、必要なものは別場所へ退避してから進める。untrackedファイルは「本当に不要か」をファイル単位で確認する。
+- **実行方法**: 削除前に必ず worktree のルートをカレントにして（または `git -C <worktree-root>` で）`git status` に加え、ignored ファイルも列挙する。`git status --ignored` は ignored ディレクトリを中身なしで畳んで表示するため、`git status --ignored=traditional --untracked-files=all`（または `git clean -ndX` を worktree ルートで実行）で配下のファイルまで確認する。`.env` 等の ignore 対象ファイルは通常の status に出ないが `git worktree remove` で一緒に消えるため、必要なものは別場所へ退避してから進める。untrackedファイルは「本当に不要か」をファイル単位で確認する。
 - **副作用/再生成コスト**: 未追跡ファイルはVCS管理外なので消すと復旧不能。
 - **効果確認**: 削除後に必要なローカル状態が失われていないことの確認（ユーザーへの確認を含む）。
 - **適用禁止条件**: 「untrackedはたぶん生成物だろう」という推測での削除。判断がつかないものは残す。

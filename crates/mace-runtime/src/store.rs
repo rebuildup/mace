@@ -16,7 +16,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -148,6 +148,22 @@ const MIGRATIONS: &[&str] = &[
         to_state TEXT NOT NULL,
         at TEXT NOT NULL,
         detail TEXT NOT NULL
+    );
+    ",
+    // v2: databases written before `reserve_session` started superseding
+    // prior bindings can hold multiple unreleased bindings per execution.
+    // Keep the newest per execution (same ordering `active_session`
+    // resolves) and release the rest so the resume target stays
+    // unambiguous.
+    "
+    UPDATE session_bindings SET released_at='released'
+    WHERE released_at IS NULL AND EXISTS (
+        SELECT 1 FROM session_bindings newer
+        WHERE newer.execution_id = session_bindings.execution_id
+          AND newer.released_at IS NULL
+          AND (newer.created_at > session_bindings.created_at
+               OR (newer.created_at = session_bindings.created_at
+                   AND newer.binding_id > session_bindings.binding_id))
     );
     ",
 ];
@@ -541,6 +557,32 @@ impl SqliteStore {
             let d: Delivery =
                 serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?;
             return Ok(DeliveryCreate::Existing(d));
+        }
+
+        // INV-03 generation fencing is re-validated inside this
+        // transaction: the marker must exist, be non-terminal, and sit at
+        // the generation the submitter pinned. A concurrent marker commit
+        // between the caller's pre-check and this insert cannot slip a
+        // stale delivery through.
+        let (status_json, generation): (String, i64) = tx
+            .query_row(
+                "SELECT status, current_generation FROM markers WHERE marker_id=?1",
+                params![delivery.marker_id.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db_err)?
+            .ok_or(StoreError::NotFound)?;
+        let status: MarkerStatus =
+            serde_json::from_str(&status_json).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        if status.is_terminal() {
+            return Err(StoreError::ConstraintViolation("marker is terminal".into()));
+        }
+        if generation as u64 != delivery.expected_generation {
+            return Err(StoreError::CasConflict {
+                expected: delivery.expected_generation,
+                actual: generation as u64,
+            });
         }
 
         let mut rec = delivery.clone();
@@ -1156,10 +1198,10 @@ mod tests {
         assert_eq!(active.2, "sess-2");
     }
 
-    fn sample_delivery() -> Delivery {
+    fn sample_delivery(marker_id: MarkerId) -> Delivery {
         Delivery {
             delivery_id: DeliveryId::new(),
-            marker_id: MarkerId::new(),
+            marker_id,
             execution_id: ExecutionId::new(),
             expected_generation: 0,
             address: mace_core::delivery::DeliveryAddress::Marker,
@@ -1178,7 +1220,9 @@ mod tests {
     #[test]
     fn create_delivery_is_atomic_and_replay_safe() {
         let store = SqliteStore::in_memory().unwrap();
-        let d = sample_delivery();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
         let steps = [
             (DeliveryEvent::DispatchPersisted, Some("test")),
             (DeliveryEvent::HostDurableReceipt, Some("test")),
@@ -1202,7 +1246,9 @@ mod tests {
     #[test]
     fn apply_delivery_event_is_atomic_with_audit() {
         let store = SqliteStore::in_memory().unwrap();
-        let d = sample_delivery();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
         store
             .create_delivery(&d, &[(DeliveryEvent::DispatchPersisted, None)])
             .unwrap();
@@ -1250,6 +1296,100 @@ mod tests {
         // The superseded binding no longer resolves.
         let other = ExecutionId::new();
         assert!(store.active_session(other).unwrap().is_none());
+    }
+
+    #[test]
+    fn create_delivery_rejects_stale_generation_and_terminal_marker() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        // A delivery pinned to a generation the marker has not reached is
+        // rejected inside the insert transaction (INV-03).
+        let mut d = sample_delivery(m.marker_id);
+        d.expected_generation = 1;
+        assert!(matches!(
+            store.create_delivery(&d, &[]),
+            Err(StoreError::CasConflict {
+                expected: 1,
+                actual: 0
+            })
+        ));
+        assert!(store.get_delivery(d.delivery_id).unwrap().is_none());
+        // A terminal marker rejects new deliveries the same way.
+        let mut closed = m.clone();
+        closed.status = MarkerStatus::Closed;
+        closed.revision += 1;
+        store.cas_update_marker(&closed, 0, 0).unwrap();
+        let d2 = sample_delivery(m.marker_id);
+        assert!(matches!(
+            store.create_delivery(&d2, &[]),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // Replay of an existing delivery_id returns the recorded state
+        // without re-validating the marker (the existing-row check runs
+        // first inside the transaction).
+        let live = sample_marker();
+        store.insert_marker(&live).unwrap();
+        let mut d4 = sample_delivery(live.marker_id);
+        store
+            .create_delivery(&d4, &[(DeliveryEvent::DispatchPersisted, None)])
+            .unwrap();
+        d4.state = mace_core::types::DeliveryState::Pending;
+        match store.create_delivery(&d4, &[]).unwrap() {
+            DeliveryCreate::Existing(rec) => {
+                assert_eq!(rec.state, mace_core::types::DeliveryState::Dispatching)
+            }
+            DeliveryCreate::Created(_) => panic!("existing id must replay"),
+        }
+    }
+
+    #[test]
+    fn legacy_duplicate_active_bindings_collapse_on_open() {
+        let dir = std::env::temp_dir().join(format!("mace-test-dup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let exec = ExecutionId::new();
+        let old_id = SessionBindingId::new().to_string();
+        let new_id = SessionBindingId::new().to_string();
+        {
+            // Simulate a v1 database: apply only the initial schema, stamp
+            // version 1, then insert duplicate unreleased bindings that
+            // current `reserve_session` can no longer produce.
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(MIGRATIONS[0]).unwrap();
+            conn.execute("UPDATE schema_meta SET version=1", [])
+                .unwrap();
+            for (id, session_ref, created) in [
+                (old_id.as_str(), "ses-old", "t0"),
+                (new_id.as_str(), "ses-new", "t1"),
+            ] {
+                conn.execute(
+                    "INSERT INTO session_bindings
+                        (binding_id, session_namespace, session_ref,
+                         execution_id, created_at)
+                     VALUES (?1, 'opencode', ?2, ?3, ?4)",
+                    params![id, session_ref, exec.to_string(), created],
+                )
+                .unwrap();
+            }
+        }
+        let store = SqliteStore::open(&path).unwrap();
+        // Migration keeps the newest binding and releases the rest.
+        let active = store.active_session(exec).unwrap().unwrap();
+        assert_eq!(active.0.to_string(), new_id);
+        let c = store.conn.lock().unwrap();
+        let unreleased: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM session_bindings
+                 WHERE execution_id=?1 AND released_at IS NULL",
+                params![exec.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(unreleased, 1);
+        drop(c);
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
