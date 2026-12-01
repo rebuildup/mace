@@ -213,6 +213,11 @@ pub struct DeliveryAwaitParams {
     /// States considered actionable; defaults to all non-terminal states.
     #[serde(default)]
     pub states: Option<Vec<DeliveryState>>,
+    /// Deliveries to skip (e.g. already-woken ids for `mace watch`).
+    /// Prevents a lingering actionable delivery from shadowing later ones
+    /// and being returned instantly on every poll (#216).
+    #[serde(default)]
+    pub exclude_delivery_ids: Option<Vec<DeliveryId>>,
     /// Max wait in milliseconds; clamped to [1, 300_000]. Default 30_000.
     #[serde(default)]
     pub timeout_ms: Option<u64>,
