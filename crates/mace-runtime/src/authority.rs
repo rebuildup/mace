@@ -260,6 +260,14 @@ pub fn dispatch_with_clock(
             let p: ExecutionGrantParams = parse(params)?;
             execution_grant(store, p, clock)
         }
+        methods::method::EXECUTION_QUIESCE => {
+            let p: ExecutionQuiesceParams = parse(params)?;
+            execution_quiesce(store, p)
+        }
+        methods::method::EXECUTION_CANCEL => {
+            let p: ExecutionCancelParams = parse(params)?;
+            execution_cancel(store, p)
+        }
         methods::method::ADMIN_MARKER_CREATE => {
             let p: AdminMarkerCreateParams = parse(params)?;
             create_marker(store, p)
@@ -1045,6 +1053,95 @@ fn execution_grant(
         grant_id: w.grant_id,
         grant_seq: w.grant_seq,
         accepted: true,
+    })
+    .unwrap())
+}
+
+/// `execution.quiesce` (A→H, TD 15 step 1): verifies the request targets
+/// the transferring marker's bearer execution, then reports the safe
+/// boundary observed at the mock native boundary. `Idle` is the verified
+/// processing boundary; terminal executions can no longer perform owner
+/// operations so their boundary is trivially satisfied. `Unknown` is
+/// reported as `Unknown`, never guessed; in-flight states report
+/// `Pending` until a native observation lands (binding scope, M1-08/09).
+fn execution_quiesce(
+    store: &SqliteStore,
+    p: ExecutionQuiesceParams,
+) -> Result<Value, JsonRpcError> {
+    let e = store
+        .get_execution(p.execution_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "execution not found"))?;
+    let marker = store
+        .get_marker(e.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InternalError, "execution marker missing"))?;
+    if marker.status != MarkerStatus::Transferring
+        || marker.active_transfer_id != Some(p.transfer_id)
+    {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "quiesce requires the marker's active transfer",
+        ));
+    }
+    // Only the old bearer's execution freezes for ownership transfer;
+    // independent participants continue within their grants (TD 15.1).
+    if marker.bearer_execution_id != Some(e.execution_id) {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "only the transferring bearer's execution quiesces",
+        ));
+    }
+    let boundary = match e.state {
+        ExecutionState::Idle => QuiesceBoundary::Safe {
+            proof_ref: format!("proof://quiesce/{}/{}", e.execution_id, p.transfer_id),
+        },
+        s if s.is_terminal() => QuiesceBoundary::Safe {
+            proof_ref: format!("proof://quiesce/{}/{}", e.execution_id, p.transfer_id),
+        },
+        ExecutionState::Unknown => QuiesceBoundary::Unknown,
+        _ => QuiesceBoundary::Pending,
+    };
+    Ok(serde_json::to_value(ExecutionQuiesceResult {
+        execution_id: e.execution_id,
+        transfer_id: p.transfer_id,
+        boundary,
+    })
+    .unwrap())
+}
+
+/// `execution.cancel` (A→H): requests cancellation and reports the observed
+/// status. Running/Idle executions take `CancelRequested` (→ Cancelling)
+/// and report `Pending` until native confirmation; the mock boundary never
+/// confirms on its own. `Unknown` and non-cancellable pre-start states are
+/// reported honestly instead of guessing (INV-07).
+fn execution_cancel(store: &SqliteStore, p: ExecutionCancelParams) -> Result<Value, JsonRpcError> {
+    let mut e = store
+        .get_execution(p.execution_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "execution not found"))?;
+    let (observation, state) = match e.state {
+        ExecutionState::Running | ExecutionState::Idle => {
+            e.apply(mace_core::execution::ExecutionEvent::CancelRequested)
+                .map_err(|er| err(ErrorCode::PreconditionFailed, er.to_string()))?;
+            store.upsert_execution(&e).map_err(store_err)?;
+            (CancelObservation::Pending, Some(e.state))
+        }
+        ExecutionState::Cancelling => (CancelObservation::Pending, Some(e.state)),
+        ExecutionState::Unknown => (CancelObservation::Unknown, Some(e.state)),
+        ExecutionState::Cancelled => (CancelObservation::Confirmed, Some(e.state)),
+        s if s.is_terminal() => (CancelObservation::Unknown, Some(s)),
+        _ => {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                "execution is not in a cancellable state",
+            ));
+        }
+    };
+    Ok(serde_json::to_value(ExecutionCancelResult {
+        execution_id: e.execution_id,
+        observation,
+        state,
     })
     .unwrap())
 }
@@ -2471,6 +2568,204 @@ mod tests {
         .unwrap();
         assert_eq!(g["accepted"], true);
         assert_eq!(g["grant_seq"], 1);
+    }
+
+    /// Bearer execution on `mid` plus the marker driven to Transferring
+    /// with `transfer` active. Returns (execution_id, transfer_id).
+    fn transferring_fixture(
+        store: &SqliteStore,
+        mid: MarkerId,
+        state: ExecutionState,
+    ) -> (ExecutionId, TransferId) {
+        let exec_id = ExecutionId::new();
+        store
+            .upsert_execution(&Execution {
+                execution_id: exec_id,
+                marker_id: mid,
+                participant_id: ParticipantId::new(),
+                target_id: TargetId::new(),
+                native_ref: None,
+                native_invocation_ref: None,
+                initiated_generation: 0,
+                state,
+                connectivity: ConnectivityState::Connected,
+                current_grant_id: None,
+                last_observed_at: None,
+            })
+            .unwrap();
+        let transfer = TransferId::new();
+        let ev = |event: Value| {
+            call(
+                store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": exec_id}));
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": ExecutionId::new(),
+        }));
+        (exec_id, transfer)
+    }
+
+    fn set_execution_state(store: &SqliteStore, id: ExecutionId, state: ExecutionState) {
+        let mut e = store.get_execution(id).unwrap().unwrap();
+        e.state = state;
+        store.upsert_execution(&e).unwrap();
+    }
+
+    #[test]
+    fn execution_quiesce_boundary_reflects_state() {
+        let (store, mid) = store_with_marker();
+        let (exec_id, transfer) = transferring_fixture(&store, mid, ExecutionState::Running);
+        let quiesce = |state_exec: ExecutionId| {
+            call(
+                &store,
+                methods::method::EXECUTION_QUIESCE,
+                serde_json::json!({
+                    "execution_id": state_exec,
+                    "transfer_id": transfer,
+                    "deadline_ms": 30_000
+                }),
+            )
+            .unwrap()
+        };
+
+        // In-flight states cannot confirm a safe boundary yet.
+        assert_eq!(quiesce(exec_id)["boundary"]["kind"], "pending");
+        set_execution_state(&store, exec_id, ExecutionState::Unknown);
+        assert_eq!(quiesce(exec_id)["boundary"]["kind"], "unknown");
+        set_execution_state(&store, exec_id, ExecutionState::Idle);
+        let safe = quiesce(exec_id);
+        assert_eq!(safe["boundary"]["kind"], "safe");
+        assert!(
+            safe["boundary"]["proof_ref"]
+                .as_str()
+                .unwrap()
+                .starts_with("proof://quiesce/")
+        );
+        // A terminal bearer can no longer perform owner operations.
+        set_execution_state(&store, exec_id, ExecutionState::Completed);
+        assert_eq!(quiesce(exec_id)["boundary"]["kind"], "safe");
+    }
+
+    #[test]
+    fn execution_quiesce_requires_active_transfer_and_bearer() {
+        let (store, mid) = store_with_marker();
+        let exec_id = ExecutionId::new();
+        store
+            .upsert_execution(&Execution {
+                execution_id: exec_id,
+                marker_id: mid,
+                participant_id: ParticipantId::new(),
+                target_id: TargetId::new(),
+                native_ref: None,
+                native_invocation_ref: None,
+                initiated_generation: 0,
+                state: ExecutionState::Idle,
+                connectivity: ConnectivityState::Connected,
+                current_grant_id: None,
+                last_observed_at: None,
+            })
+            .unwrap();
+        let quiesce = |transfer: TransferId, exec: ExecutionId| {
+            call(
+                &store,
+                methods::method::EXECUTION_QUIESCE,
+                serde_json::json!({
+                    "execution_id": exec,
+                    "transfer_id": transfer,
+                    "deadline_ms": 30_000
+                }),
+            )
+        };
+        // No active transfer on the marker yet.
+        assert!(quiesce(TransferId::new(), exec_id).is_err());
+
+        let (bearer, transfer) = transferring_fixture(&store, mid, ExecutionState::Idle);
+        // Stale/unknown transfer id is rejected.
+        assert!(quiesce(TransferId::new(), bearer).is_err());
+        // A non-bearer execution on the same marker cannot quiesce.
+        assert!(quiesce(transfer, exec_id).is_err());
+        // The bearer itself succeeds.
+        assert_eq!(
+            quiesce(transfer, bearer).unwrap()["boundary"]["kind"],
+            "safe"
+        );
+    }
+
+    #[test]
+    fn execution_cancel_reports_observed_status() {
+        let (store, mid) = store_with_marker();
+        let exec_id = ExecutionId::new();
+        store
+            .upsert_execution(&Execution {
+                execution_id: exec_id,
+                marker_id: mid,
+                participant_id: ParticipantId::new(),
+                target_id: TargetId::new(),
+                native_ref: None,
+                native_invocation_ref: None,
+                initiated_generation: 0,
+                state: ExecutionState::Running,
+                connectivity: ConnectivityState::Connected,
+                current_grant_id: None,
+                last_observed_at: None,
+            })
+            .unwrap();
+        let cancel = || {
+            call(
+                &store,
+                methods::method::EXECUTION_CANCEL,
+                serde_json::json!({"execution_id": exec_id, "reason": "stop"}),
+            )
+            .unwrap()
+        };
+
+        // Running -> Cancelling, observation stays Pending until native
+        // confirmation (the mock boundary never confirms on its own).
+        let res = cancel();
+        assert_eq!(res["observation"], "pending");
+        assert_eq!(res["state"], "cancelling");
+        assert_eq!(
+            store.get_execution(exec_id).unwrap().unwrap().state,
+            ExecutionState::Cancelling
+        );
+        // Re-request while Cancelling is an idempotent Pending.
+        assert_eq!(cancel()["observation"], "pending");
+
+        // Authoritative observation of cancellation reports Confirmed.
+        set_execution_state(&store, exec_id, ExecutionState::Cancelled);
+        let res = cancel();
+        assert_eq!(res["observation"], "confirmed");
+        assert_eq!(res["state"], "cancelled");
+
+        // A terminal non-cancelled state cannot confirm cancellation.
+        set_execution_state(&store, exec_id, ExecutionState::Completed);
+        let res = cancel();
+        assert_eq!(res["observation"], "unknown");
+        assert_eq!(res["state"], "completed");
+
+        // Unknown state is reported, never guessed.
+        set_execution_state(&store, exec_id, ExecutionState::Unknown);
+        let res = cancel();
+        assert_eq!(res["observation"], "unknown");
+        assert_eq!(res["state"], "unknown");
+
+        // Pre-start states are not cancellable.
+        set_execution_state(&store, exec_id, ExecutionState::Preparing);
+        assert!(
+            call(
+                &store,
+                methods::method::EXECUTION_CANCEL,
+                serde_json::json!({"execution_id": exec_id, "reason": "stop"}),
+            )
+            .is_err()
+        );
     }
 
     // ---------- M1-03 ownership / lease / fencing ----------
