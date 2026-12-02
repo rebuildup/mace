@@ -106,8 +106,9 @@ impl From<WireTimestamp> for String {
 
 /// Non-negative counter used for generation/seq/revision on the wire.
 /// Wraparound is forbidden; checked arithmetic happens before encoding.
+/// Negative values are rejected at deserialization, not only by `new`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
-#[serde(transparent)]
+#[serde(try_from = "i64", into = "i64")]
 pub struct NonNegativeI64(pub i64);
 
 impl NonNegativeI64 {
@@ -126,6 +127,12 @@ impl TryFrom<i64> for NonNegativeI64 {
 
     fn try_from(v: i64) -> Result<Self, Self::Error> {
         Self::new(v)
+    }
+}
+
+impl From<NonNegativeI64> for i64 {
+    fn from(v: NonNegativeI64) -> i64 {
+        v.0
     }
 }
 

@@ -546,6 +546,15 @@ impl SqliteStore {
         if let Some(s) = existing {
             let d: Delivery =
                 serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            // Same operation ID with different content is an integrity
+            // violation (F-26 / TD 12.3), not a silent replay: only the
+            // immutable submit content is compared, since state/attempt
+            // legitimately advance after acceptance.
+            if !same_delivery_content(&d, delivery) {
+                return Err(StoreError::ConstraintViolation(
+                    "delivery id reused with different content".into(),
+                ));
+            }
             return Ok(DeliveryCreate::Existing(d));
         }
 
@@ -1087,6 +1096,21 @@ fn insert_marker_tx(tx: &Connection, m: &Marker) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// Compares the immutable submit content of two delivery records. Fields
+/// that legitimately change after acceptance (`state`, `attempt`,
+/// `result_*`) are excluded (F-26).
+fn same_delivery_content(a: &Delivery, b: &Delivery) -> bool {
+    a.marker_id == b.marker_id
+        && a.execution_id == b.execution_id
+        && a.expected_generation == b.expected_generation
+        && a.address == b.address
+        && a.mode == b.mode
+        && a.payload_ref == b.payload_ref
+        && a.payload_digest == b.payload_digest
+        && a.originator == b.originator
+        && a.reply_to == b.reply_to
+}
+
 fn db_err(e: rusqlite::Error) -> StoreError {
     StoreError::Unavailable(e.to_string())
 }
@@ -1201,6 +1225,35 @@ mod tests {
                 assert_eq!(rec.state, mace_core::types::DeliveryState::HostAccepted)
             }
             DeliveryCreate::Created(_) => panic!("replay must not recreate"),
+        }
+    }
+
+    #[test]
+    fn create_delivery_rejects_same_id_different_content() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
+        store
+            .create_delivery(&d, &[(DeliveryEvent::DispatchPersisted, None)])
+            .unwrap();
+        // Same delivery_id with different immutable content is an
+        // integrity violation (F-26), never a silent replay.
+        let mut different = d.clone();
+        different.payload_digest = format!("sha256:{}", "1".repeat(64));
+        assert!(matches!(
+            store.create_delivery(&different, &[(DeliveryEvent::DispatchPersisted, None)]),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // Identical content still replays to the recorded state.
+        match store
+            .create_delivery(&d, &[(DeliveryEvent::DispatchPersisted, None)])
+            .unwrap()
+        {
+            DeliveryCreate::Existing(rec) => {
+                assert_eq!(rec.state, mace_core::types::DeliveryState::Dispatching)
+            }
+            DeliveryCreate::Created(_) => panic!("identical replay must not recreate"),
         }
     }
 
