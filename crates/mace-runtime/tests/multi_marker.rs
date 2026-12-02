@@ -224,3 +224,131 @@ fn multi_marker_isolation_transfer_and_scoped_stop() {
         .is_err()
     );
 }
+
+fn register_participant(store: &SqliteStore) -> ParticipantId {
+    let id = ParticipantId::new();
+    call(
+        store,
+        methods::method::ADMIN_PARTICIPANT_REGISTER,
+        json!({"participant": {
+            "participant_id": id,
+            "binding_kinds": ["test"],
+            "wait_refs": [],
+            "capability_profile_ref": "test",
+            "status": "registered"
+        }}),
+    )
+    .unwrap();
+    id
+}
+
+#[test]
+fn native_reply_correlation_and_reconnect_resume() {
+    let store = SqliteStore::in_memory().unwrap();
+    let mid = create_marker(&store);
+    let responder = register_participant(&store);
+    let exec = ExecutionId::new();
+    register_execution(&store, mid, exec);
+    marker_event(
+        &store,
+        mid,
+        json!({"event": "ownership_acquired", "bearer_execution_id": exec}),
+    );
+
+    // A->B request: normal delivery addressed to the marker mailbox.
+    let req = submit_delivery(
+        &store,
+        "55555555-5555-4555-8555-555555555555",
+        mid,
+        exec,
+        1,
+        "req-a-to-b",
+    )
+    .unwrap();
+    assert_eq!(req["state"], "host_accepted");
+
+    // C result: native_reply correlated to the request via reply_to and
+    // attributed to the responder participant.
+    let result = call(
+        &store,
+        methods::method::DELIVERY_SUBMIT,
+        json!({"delivery": {
+            "delivery_id": "66666666-6666-4666-8666-666666666666",
+            "marker_id": mid,
+            "execution_id": exec,
+            "expected_generation": 1,
+            "address": {"kind": "marker"},
+            "mode": "native_reply",
+            "payload_ref": "result-c",
+            "payload_digest": format!("sha256:{}", "0".repeat(64)),
+            "originator": responder,
+            "reply_to": "55555555-5555-4555-8555-555555555555"
+        }}),
+    )
+    .unwrap();
+    assert_eq!(result["state"], "host_accepted");
+
+    // Requester-side wait: an unfiltered await surfaces the request first
+    // (insertion order); the reply_to filter surfaces only the C result.
+    let head = call(
+        &store,
+        methods::method::DELIVERY_AWAIT,
+        json!({"marker_id": mid, "timeout_ms": 1}),
+    )
+    .unwrap();
+    assert_eq!(
+        head["delivery"]["delivery_id"].as_str().unwrap(),
+        "55555555-5555-4555-8555-555555555555"
+    );
+    let reply = call(
+        &store,
+        methods::method::DELIVERY_AWAIT,
+        json!({
+            "reply_to": "55555555-5555-4555-8555-555555555555",
+            "timeout_ms": 1
+        }),
+    )
+    .unwrap();
+    assert_eq!(reply["timed_out"], false);
+    assert_eq!(
+        reply["delivery"]["delivery_id"].as_str().unwrap(),
+        "66666666-6666-4666-8666-666666666666"
+    );
+    assert_eq!(
+        reply["delivery"]["originator"].as_str().unwrap(),
+        responder.to_string()
+    );
+
+    // Reconnect/resume: await is stateless — a fresh await after a
+    // "disconnect" returns the same durable delivery immediately.
+    let resume = call(
+        &store,
+        methods::method::DELIVERY_AWAIT,
+        json!({"delivery_id": "66666666-6666-4666-8666-666666666666", "timeout_ms": 1}),
+    )
+    .unwrap();
+    assert_eq!(resume["timed_out"], false);
+    assert_eq!(
+        resume["delivery"]["delivery_id"].as_str().unwrap(),
+        "66666666-6666-4666-8666-666666666666"
+    );
+
+    // Cross-marker reply correlation is refused.
+    let other = create_marker(&store);
+    let cross = call(
+        &store,
+        methods::method::DELIVERY_SUBMIT,
+        json!({"delivery": {
+            "delivery_id": "77777777-7777-4777-8777-777777777777",
+            "marker_id": other,
+            "execution_id": exec,
+            "expected_generation": 0,
+            "address": {"kind": "marker"},
+            "mode": "native_reply",
+            "payload_ref": "cross",
+            "payload_digest": format!("sha256:{}", "0".repeat(64)),
+            "reply_to": "55555555-5555-4555-8555-555555555555"
+        }}),
+    );
+    assert!(cross.is_err());
+}
