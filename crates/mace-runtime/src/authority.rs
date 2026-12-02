@@ -4,7 +4,7 @@
 //! `admin.*` management surface. Full execution.*/invocation.*/advisory.*
 //! methods are M1 scope and return METHOD_NOT_FOUND here.
 
-use crate::store::{DeliveryCreate, SqliteStore};
+use crate::store::{AttachOutcome, DeliveryCreate, SqliteStore};
 use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
@@ -82,6 +82,10 @@ pub fn dispatch_with_clock(
                 ],
             })
             .unwrap())
+        }
+        methods::method::HOST_ATTACH => {
+            let p: HostAttachParams = parse(params)?;
+            host_attach(store, p, clock)
         }
         methods::method::HOST_STATUS => {
             let _p: HostStatusParams = parse(params)?;
@@ -1055,6 +1059,59 @@ fn execution_grant(
         accepted: true,
     })
     .unwrap())
+}
+
+/// `host.attach` (A→H, TD 12): records the attach and returns the new
+/// connection generation, fencing the previous attach. A stale presented
+/// generation is rejected (`STALE_CONNECTION`); an attach claiming a
+/// different authority/target for a recorded host instance is rejected
+/// (`IDENTITY_MISMATCH`) so a late foreign authority cannot take over.
+/// Transport-level enforcement that old connections stop being served is
+/// the connection-tracking slice; this records the durable fence.
+fn host_attach(
+    store: &SqliteStore,
+    p: HostAttachParams,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
+    if p.identity.protocol_version != mace_protocol::types::PROTOCOL_VERSION {
+        return Err(err(
+            ErrorCode::ProtocolMismatch,
+            format!(
+                "unsupported protocol_version {}",
+                p.identity.protocol_version
+            ),
+        ));
+    }
+    let now = time::OffsetDateTime::from_unix_timestamp(clock.now().0)
+        .ok()
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
+        .unwrap_or_else(|| clock.now().0.to_string());
+    match store
+        .attach_host_connection(
+            &p.identity.host_instance_id,
+            &p.identity.authority_id,
+            p.identity.target_id,
+            p.identity.connection_generation,
+            &now,
+        )
+        .map_err(store_err)?
+    {
+        AttachOutcome::Attached(generation) => Ok(serde_json::to_value(HostAttachResult {
+            connection_generation: generation,
+        })
+        .unwrap()),
+        AttachOutcome::Stale { current } => Err(err(
+            ErrorCode::StaleConnection,
+            format!("stale connection generation; current is {current}"),
+        )),
+        AttachOutcome::IdentityConflict => Err(err(
+            ErrorCode::IdentityMismatch,
+            "host instance is bound to a different authority/target",
+        )),
+    }
 }
 
 /// `execution.quiesce` (A→H, TD 15 step 1): verifies the request targets
@@ -2766,6 +2823,57 @@ mod tests {
             )
             .is_err()
         );
+    }
+
+    #[test]
+    fn host_attach_assigns_and_fences_generations() {
+        let (store, _mid) = store_with_marker();
+        let tid = TargetId::new();
+        let attach = |generation: u64, authority: &str, target: TargetId, host: &str| {
+            call(
+                &store,
+                methods::method::HOST_ATTACH,
+                serde_json::json!({"identity": {
+                    "authority_id": authority,
+                    "target_id": target,
+                    "host_instance_id": host,
+                    "connection_generation": generation,
+                    "protocol_version": 1
+                }}),
+            )
+        };
+
+        // First attach assigns presented + 1.
+        let res = attach(0, "auth-1", tid, "host-1").unwrap();
+        assert_eq!(res["connection_generation"], 1);
+        // Caught-up re-attach bumps again, fencing the previous connection.
+        let res = attach(1, "auth-1", tid, "host-1").unwrap();
+        assert_eq!(res["connection_generation"], 2);
+        // A stale presented generation is rejected, not silently fenced.
+        let stale = attach(1, "auth-1", tid, "host-1").unwrap_err();
+        assert_eq!(stale.mace_code, Some(ErrorCode::StaleConnection));
+        // A different authority cannot take over the recorded host instance.
+        let foreign = attach(2, "auth-2", tid, "host-1").unwrap_err();
+        assert_eq!(foreign.mace_code, Some(ErrorCode::IdentityMismatch));
+        let foreign_target = attach(2, "auth-1", TargetId::new(), "host-1").unwrap_err();
+        assert_eq!(foreign_target.mace_code, Some(ErrorCode::IdentityMismatch));
+        // A different host instance has an independent generation space.
+        let res = attach(0, "auth-1", tid, "host-2").unwrap();
+        assert_eq!(res["connection_generation"], 1);
+        // Unsupported protocol version is refused explicitly.
+        let bad = call(
+            &store,
+            methods::method::HOST_ATTACH,
+            serde_json::json!({"identity": {
+                "authority_id": "auth-1",
+                "target_id": tid,
+                "host_instance_id": "host-3",
+                "connection_generation": 0,
+                "protocol_version": 99
+            }}),
+        )
+        .unwrap_err();
+        assert_eq!(bad.mace_code, Some(ErrorCode::ProtocolMismatch));
     }
 
     // ---------- M1-03 ownership / lease / fencing ----------
