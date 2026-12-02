@@ -10,6 +10,7 @@ Issue #22（M1-14: Local Autonomy EvaluationとM1成立ゲート）の証跡置�
 | `tasks/` | LA-01〜LA-08 の task package。`task.md` / `task.yaml` / `acceptance.sh` と `run.sh` を持ち、初回 B0〜B3 実行前に freeze する。 |
 | `fixture/` | task が使う clean project と scenario variant。variant は clean project への overlay。 |
 | `scripts/collect-trial.sh` | B0〜B3 試行を assemble・実行・acceptance 判定し、`trial.json` とログを `results/` に記録する collector。 |
+| `scripts/self-test.sh` | collector の smoke test。一時 results root で LA-01/B0 と LA-08/B3 を記録し、必須ファイルと two-project workspace を確認する。 |
 | `results/` | loadcheck と B0〜B3 試行の証跡。 |
 
 ## 現在の状態
