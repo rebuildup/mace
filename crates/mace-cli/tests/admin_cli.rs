@@ -113,8 +113,8 @@ fn wait_for_authority(s: &Scratch, ep_arg: &str, timeout: Duration) {
     }
 }
 
-/// Boots an isolated authority and returns (scratch guard inputs).
-fn boot(s: &Scratch) -> (PathBuf, String) {
+/// Boots an isolated authority; the returned guard kills it on drop.
+fn boot(s: &Scratch) -> (Guard, PathBuf, String) {
     let db = s.path("authority.db");
     let ep = s.path("authority.json");
     let authority = Guard::spawn(spawn(
@@ -128,23 +128,19 @@ fn boot(s: &Scratch) -> (PathBuf, String) {
             ep.to_str().unwrap(),
         ],
     ));
-    // Leak the guard into a forgotten box: the test process exits anyway,
-    // and Scratch::drop removes files. Keeping the child alive for the
-    // test body is what matters.
-    std::mem::forget(authority);
     assert!(
         wait_for(&ep, Duration::from_secs(15)),
         "authority endpoint file never appeared"
     );
     let ep_arg = format!("--endpoint={}", ep.display());
     wait_for_authority(s, &ep_arg, Duration::from_secs(15));
-    (ep, ep_arg)
+    (authority, ep, ep_arg)
 }
 
 #[test]
 fn admin_cli_schema_exit_codes_and_scoped_stop() {
     let s = Scratch::new("admin");
-    let (_ep, ep_arg) = boot(&s);
+    let (_auth, _ep, ep_arg) = boot(&s);
 
     // Canonical JSON results for the management surface.
     let marker = mace_json(
@@ -242,6 +238,84 @@ fn admin_cli_schema_exit_codes_and_scoped_stop() {
     assert_eq!(stopped["status"], "closed");
     let still = mace_json(&s, &[&ep_arg, "marker", "inspect", &other_id, "--json"]);
     assert_ne!(still["marker"]["status"], "closed");
+}
+
+#[test]
+fn admin_cli_evidence_submission_path() {
+    let s = Scratch::new("evidence");
+    let (_auth, _ep, ep_arg) = boot(&s);
+
+    // Marker pinned to acceptance ref ac-1 with one registered verifier.
+    let anchor = r#"{"source_kind":"test","source_ref":"src","revision":"0","content_digest":"sha256:0000000000000000000000000000000000000000000000000000000000000000","acceptance_refs":["ac-1"]}"#;
+    let vp = r#"{"max_consecutive_failures":3,"verifiers":[{"acceptance_ref":"ac-1","verifier_id":"verifier-ok"}]}"#;
+    let marker = mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "marker",
+            "create",
+            "--policy",
+            "t",
+            "--anchor",
+            anchor,
+            "--verification-policy",
+            vp,
+            "--json",
+        ],
+    );
+    let mid = marker["marker_id"].as_str().unwrap().to_string();
+
+    let evidence = |verifier: &str, evid: &str, run: &str| {
+        let f = s.path(&format!("ev-{evid}-{verifier}.json"));
+        std::fs::write(
+            &f,
+            format!(
+                r#"{{"evidence_id":"55555555-5555-4555-8555-{evid}","marker_id":"{mid}","objective_revision":"0","acceptance_ref":"ac-1","verification_run_id":"{run}","verifier_id":"{verifier}","outcome":"pass","summary_ref":"sum://{run}","verified_at":"2025-01-01T00:00:00Z"}}"#
+            ),
+        )
+        .unwrap();
+        f
+    };
+
+    // Unauthorized verifier is rejected before persistence (INV-08).
+    let bad = mace(
+        &s,
+        &[
+            &ep_arg,
+            "evidence",
+            "record",
+            evidence("mallory", "000000000001", "run-1")
+                .to_str()
+                .unwrap(),
+        ],
+    );
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("unregistered verifier"));
+
+    // Registered verifier is accepted; identical replay is idempotent.
+    let ok_file = evidence("verifier-ok", "000000000002", "run-2");
+    let ok = mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "evidence",
+            "record",
+            ok_file.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert_eq!(ok["replayed"], false);
+    let replay = mace_json(
+        &s,
+        &[
+            &ep_arg,
+            "evidence",
+            "record",
+            ok_file.to_str().unwrap(),
+            "--json",
+        ],
+    );
+    assert_eq!(replay["replayed"], true);
 }
 
 #[test]

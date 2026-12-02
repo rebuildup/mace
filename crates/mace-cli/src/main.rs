@@ -173,6 +173,9 @@ enum MarkerCmd {
         /// Objective anchor JSON ({source_kind, source_ref, revision, content_digest, acceptance_refs}).
         #[arg(long)]
         anchor: Option<String>,
+        /// Verification policy JSON ({max_consecutive_failures, verifiers:[{acceptance_ref, verifier_id, artifact_ref?, commit_oid?}]}).
+        #[arg(long)]
+        verification_policy: Option<String>,
     },
     /// Inspect a marker.
     Inspect { marker_id: String },
@@ -1169,7 +1172,11 @@ fn main() -> ExitCode {
 
 fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
     match cmd {
-        MarkerCmd::Create { policy, anchor } => {
+        MarkerCmd::Create {
+            policy,
+            anchor,
+            verification_policy,
+        } => {
             let anchor_json = match anchor {
                 Some(a) => match serde_json::from_str(&a) {
                     Ok(v) => v,
@@ -1182,10 +1189,20 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                     json!({"source_kind": "unspecified", "source_ref": "", "revision": "0", "content_digest": format!("sha256:{}", "0".repeat(64)), "acceptance_refs": []})
                 }
             };
+            let vp_json = match verification_policy {
+                Some(vp) => match serde_json::from_str(&vp) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("error: invalid --verification-policy JSON: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                None => Value::Null,
+            };
             match rpc(
                 ep,
                 methods::method::ADMIN_MARKER_CREATE,
-                json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+                json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null, "verification_policy": vp_json}}),
             ) {
                 Ok(r) => emit(json_out, &r, |v| {
                     format!(
