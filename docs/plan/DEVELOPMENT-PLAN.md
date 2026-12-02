@@ -14,7 +14,7 @@
 
 ### G2 — v0.1.0: 本来の製品成立
 
-release-0-1-0 では基盤改善を還流し、#98 Stage 1 の実証と #8 の Evidence Gate を収束させる。外部実行、個別 Probe、CLI 協調はネイティブ異種委譲の代替証跡にしない。#8 の sign-off を M1〜M3 全体の着工条件にしない。Evidence Gate の成立条件は維持し、未確定のネイティブ能力に直接依存する製品 Binding の正式接続だけを #8 に紐付ける。独立した基盤改善・成立性実証・契約準備・Domain/wire/Runtime 実装は #8 非依存で進める。M1〜M3、AC-01〜15 を既存契約のまま満たし、異種・複数デバイス・複数 Marker・安全な復旧・実タスク比較による価値を確認する。v0.0.x は完成条件を縮小しない段階公開とする。
+release-0-1-0 では基盤改善を還流し、#98 Stage 1 の実証と #8 の Evidence Gate を収束させる。外部実行、個別 Probe、CLI 協調はネイティブ異種委譲の代替証跡にしない。#8 の sign-off を M1〜M3 全体の着工条件にしない。Evidence Gate は能力成立・正式サポート認定の境界であり、Issue/traceability では実装依存と受入依存を分離する（ADR-0011）。未確定のネイティブ能力に直接依存する製品 Binding の正式認定だけを #8 に紐付け、M1-08/M1-09 の候補Binding実装は実装依存の成立後に #8 sign-off を待たず進める。独立した基盤改善・成立性実証・契約準備・Domain/wire/Runtime 実装は #8 非依存で進める。M1〜M3、AC-01〜15 を既存契約のまま満たし、異種・複数デバイス・複数 Marker・安全な復旧・実タスク比較による価値を確認する。v0.0.x は完成条件を縮小しない段階公開とする。
 
 ### 実行と停止の規則
 
@@ -45,7 +45,7 @@ Concept v1.0 / Technical Design v1.0 Finalを参照する。v0.0.1 基盤リリ�
 |---|---|---|
 | M0-02 | [#1](https://github.com/rebuildup/mace/issues/1), [PR #2](https://github.com/rebuildup/mace/pull/2) | 正本と計画の統合 |
 | M0 | [#3–#8](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M0-), [#44](https://github.com/rebuildup/mace/issues/44) | fixture #3 → probes #4–#6 → Advisory #7 → Gate #8; #44で初期機械検証 |
-| M1 | [#9–#22](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M1-) | #9 Domain → #10 Wire → 依存実装（製品 Binding の正式接続のみ #8 待ち）→ #21統合 → #22比較ゲート |
+| M1 | [#9–#22](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M1-) | #9 Domain → #10 Wire → 依存実装（製品 Binding の正式認定のみ #8 待ち、候補実装は可）→ #21統合 → #22比較ゲート |
 | M2 | [#23–#34](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M2-) | #22 → SSH/Host/Outbox/Grant/Git/Transfer → #34実証 |
 | M3 | [#35–#42](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M3-) | #34 → 評価・検証・配布・文書 → #42 RC freeze |
 | Operations | [#43](https://github.com/rebuildup/mace/issues/43) | main保護・merge method・native dependency metadata・Linearのreconcile |

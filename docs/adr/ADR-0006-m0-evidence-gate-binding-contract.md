@@ -1,8 +1,8 @@
 # ADR-0006: M0 Evidence Gate の判定材料と Binding 契約の暫定対応 (M0-07 / #8)
 
-Status: Proposed（#8 の human sign-off 待ち）  
-Date: 2026-11-29  
-Related: ADR-0003, Technical Design v1.0 Final §5.4/§5.5/§6/§27, Issue #8。
+Status: Proposed（#8 の human sign-off 待ち。実装/受入境界は ADR-0011）
+Date: 2026-11-29
+Related: ADR-0003, ADR-0011, Technical Design v1.0 Final §5.4/§5.5/§6/§27, Issue #8。
 
 ## 背景
 
@@ -46,7 +46,9 @@ codex の大半（A-02/03/06〜14）と acp の反復不足分は unverified/con
 ## 帰結
 
 - Binding 契約の対応関係が文書化され、M1 以降の製品 Binding 実装の入力となる。
-- human sign-off により #8 が PASS 確定するまで製品 Binding（M1-08/M1-09）の正式接続着工を保留する。M1-01 以降の Domain/wire/Runtime 等の独立実装は #8 非依存で進める。
+- human sign-off により #8 が PASS 確定するまで製品 Binding（M1-08/M1-09）の正式サポート認定を保留する。候補Binding実装の着手可否と実装/受入依存の分離は ADR-0011 に従う。M1-01 以降の Domain/wire/Runtime 等の独立実装は #8 非依存で進める。
 - codex 証跡の収束（#5）と acp の反復補完は #8 判定前の残課題。
 
 > **更新（2026-12-01）**: 上記残課題は解消済み。XH-01〜14 と #216 `mace watch` / #251 watcher-owned `native_accepted` により、claude-code↔opencode を含む異種協調と binding 所有の wake/resume・配送状態報告が v0.0.2 製品コード上で実機完結（#98/#110 close）。残るのは human sign-off と Binding 契約の最終確定のみ。
+
+> **更新（2026-12-02）**: #8 を能力成立・正式サポート認定の境界として扱う方針を ADR-0011 で固定した。M1-08/M1-09 の候補Binding実装は #8 sign-off を待たず、正式認定のみを #8 に紐付ける。
