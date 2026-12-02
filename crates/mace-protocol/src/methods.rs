@@ -590,6 +590,12 @@ pub struct AdminMarkerEvaluateResult {
 pub struct AdminMarkerAdviseParams {
     pub marker_id: MarkerId,
     pub trigger: mace_core::advisory::AdvisoryTrigger,
+    /// When true, a proposed (or fallback) outcome that maps to a marker
+    /// event is applied through the same CAS-guarded path as
+    /// `admin.marker.event`. Transfer proposals produce
+    /// `transfer_selected`; finish stays evidence-gated.
+    #[serde(default)]
+    pub apply: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -613,6 +619,9 @@ pub struct AdminMarkerAdviseResult {
     pub candidate: Option<ExecutionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wait_ref: Option<String>,
+    /// True when `apply` was requested and a marker event was committed.
+    #[serde(default)]
+    pub applied: bool,
 }
 
 // ---------- TD 12.3 full surface (M1-06) ----------

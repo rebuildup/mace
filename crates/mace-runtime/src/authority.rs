@@ -62,7 +62,10 @@ pub fn dispatch_with_advisory(
         .map_err(|e| JsonRpcError::from_code(ErrorCode::InvalidRequest, e.to_string()))?;
     if req.method == methods::method::ADMIN_MARKER_ADVISE {
         if let Some(op) = req.operation_id {
-            let _ = op; // advise is read-only; operation_id is accepted but not journaled
+            // Each advise call is a distinct advisory cycle, so
+            // operation_id is accepted but not journaled; `apply` commits
+            // through the CAS-guarded event path instead.
+            let _ = op;
         }
         let p: AdminMarkerAdviseParams = parse(req.params.clone())?;
         return advise_marker(store, p, clock, advisory_runner);
@@ -926,17 +929,21 @@ fn stop_marker(
     .unwrap())
 }
 
-fn apply_marker_event(
+/// Commits one marker event through the authoritative CAS path shared by
+/// `admin.marker.event` and `admin.marker.advise` `apply`. Returns the
+/// post-commit marker.
+fn commit_marker_event(
     store: &SqliteStore,
-    p: AdminMarkerEventParams,
+    marker_id: MarkerId,
+    event: MarkerEvent,
     clock: &dyn Clock,
-) -> Result<Value, JsonRpcError> {
+) -> Result<Marker, JsonRpcError> {
     let mut marker = store
-        .get_marker(p.marker_id)
+        .get_marker(marker_id)
         .map_err(store_err)?
         .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
     reject_fenced_lease(&marker)?;
-    if p.event == MarkerEvent::FinishVerified {
+    if event == MarkerEvent::FinishVerified {
         // TD 7.7: Finish is only legal when every mandatory acceptance ref has
         // current Pass evidence; the state machine alone must not close on a
         // bare event.
@@ -951,9 +958,9 @@ fn apply_marker_event(
     let expected_rev = marker.revision;
     let expected_gen = marker.current_generation;
     let now = Timestamp(clock.now().0);
-    let is_acquire = matches!(p.event, MarkerEvent::OwnershipAcquired { .. });
+    let is_acquire = matches!(event, MarkerEvent::OwnershipAcquired { .. });
     let fx = marker
-        .apply(p.event, now, &mut || TermId::new())
+        .apply(event, now, &mut || TermId::new())
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
     if is_acquire {
         // Ownership acquisition also takes the technical exclusivity lease
@@ -965,6 +972,15 @@ fn apply_marker_event(
     store
         .cas_update_marker_with_term(&marker, expected_rev, expected_gen, fx.new_term.as_ref())
         .map_err(store_err)?;
+    Ok(marker)
+}
+
+fn apply_marker_event(
+    store: &SqliteStore,
+    p: AdminMarkerEventParams,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
+    let marker = commit_marker_event(store, p.marker_id, p.event, clock)?;
     Ok(serde_json::to_value(AdminMarkerEventResult {
         marker_id: marker.marker_id,
         status: marker.status,
@@ -1566,9 +1582,11 @@ fn gov_decision_kind(d: &governance::GovernanceDecision) -> &'static str {
     }
 }
 
-/// `admin.marker.advise` — one advisory cycle (TD 10). Read-only: the
-/// validated proposal or the deterministic fallback is reported; applying
-/// either stays on the marker event/commit paths.
+/// `admin.marker.advise` — one advisory cycle (TD 10). Read-only by
+/// default: the validated proposal or the deterministic fallback is
+/// reported. With `apply`, the outcome's marker event is committed
+/// through the same CAS-guarded path as `admin.marker.event`; outcomes
+/// with no marker-event equivalent report `applied = false`.
 fn advise_marker(
     store: &SqliteStore,
     p: AdminMarkerAdviseParams,
@@ -1576,7 +1594,22 @@ fn advise_marker(
     runner: Option<&dyn crate::advisory::AdvisoryRunner>,
 ) -> Result<Value, JsonRpcError> {
     let exec = crate::advisory::execute_advisory(store, clock, runner, p.marker_id, p.trigger)?;
-    let result = match exec {
+    // Resolve the committable event before consuming `exec` into the
+    // result. Fresh ids: the echoed term/transfer ids are correlation
+    // data, never reusable state identifiers.
+    let event = if p.apply {
+        match &exec {
+            crate::advisory::AdvisoryExecution::Proposed { response, .. } => Some(
+                crate::advisory::advisory_event(response, TermId::new(), TransferId::new()),
+            ),
+            crate::advisory::AdvisoryExecution::Fallback { decision, .. } => {
+                crate::advisory::fallback_marker_event(decision, TermId::new(), TransferId::new())
+            }
+        }
+    } else {
+        None
+    };
+    let mut result = match exec {
         crate::advisory::AdvisoryExecution::Proposed { response, attempts } => {
             let decision = serde_json::to_value(response.decision)
                 .ok()
@@ -1591,6 +1624,7 @@ fn advise_marker(
                 fallback_reason: None,
                 candidate: response.candidate,
                 wait_ref: response.wait_ref,
+                applied: false,
             }
         }
         crate::advisory::AdvisoryExecution::Fallback { reason, decision } => {
@@ -1603,9 +1637,14 @@ fn advise_marker(
                 fallback_reason: Some(reason),
                 candidate: None,
                 wait_ref: None,
+                applied: false,
             }
         }
     };
+    if let Some(event) = event {
+        commit_marker_event(store, p.marker_id, event, clock)?;
+        result.applied = true;
+    }
     Ok(serde_json::to_value(result).unwrap())
 }
 
@@ -3977,5 +4016,110 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
+    }
+
+    /// Drives a marker to `Evaluating` with a bearer (same shape as
+    /// `marker_advise_reports_fallback_without_runner`).
+    fn evaluating_marker(store: &SqliteStore, mid: MarkerId) {
+        call(
+            store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({"marker_id": mid, "event": {
+                "event": "ownership_acquired",
+                "bearer_execution_id": ExecutionId::new()
+            }}),
+        )
+        .unwrap();
+        call(
+            store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({"marker_id": mid, "event": {"event": "reevaluation_required"}}),
+        )
+        .unwrap();
+        assert_eq!(marker_get(store, mid).status, MarkerStatus::Evaluating);
+    }
+
+    #[test]
+    fn marker_advise_apply_commits_fallback_event() {
+        let (store, mid) = store_with_evidence_marker();
+        evaluating_marker(&store, mid);
+
+        // No runner: the deterministic fallback (block) is committed
+        // through the same CAS path as admin.marker.event.
+        let res = dispatch(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_ADVISE,
+                serde_json::json!({"marker_id": mid, "trigger": "undecidable", "apply": true}),
+            ),
+        )
+        .unwrap();
+        assert_eq!(res["outcome"], "fallback");
+        assert_eq!(res["decision"], "block");
+        assert_eq!(res["applied"], true);
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Blocked);
+
+        // Without apply the same cycle stays read-only.
+        let (store, mid) = store_with_evidence_marker();
+        evaluating_marker(&store, mid);
+        let res = dispatch(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_ADVISE,
+                serde_json::json!({"marker_id": mid, "trigger": "undecidable"}),
+            ),
+        )
+        .unwrap();
+        assert_eq!(res["applied"], false);
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Evaluating);
+    }
+
+    /// Advisory runner that echoes the request correlation ids and
+    /// proposes `renew` (always allowed while the renew budget holds).
+    struct RenewRunner;
+    impl crate::advisory::AdvisoryRunner for RenewRunner {
+        fn isolation(&self) -> crate::advisory::AdvisoryIsolation {
+            crate::advisory::AdvisoryIsolation::EnforcedReadOnly
+        }
+        fn advise(&self, payload: &Value, _deadline: Duration) -> crate::advisory::AdvisoryAttempt {
+            let req = &payload["request"];
+            crate::advisory::AdvisoryAttempt::Responded(serde_json::json!({
+                "request_id": req["request_id"],
+                "marker_id": req["marker_id"],
+                "generation": req["generation"],
+                "term_id": req["term_id"],
+                "decision": "renew",
+                "reason": "advisor renews the term",
+            }))
+        }
+    }
+
+    #[test]
+    fn marker_advise_apply_commits_proposed_renew() {
+        let (store, mid) = store_with_evidence_marker();
+        evaluating_marker(&store, mid);
+        let before = marker_get(&store, mid);
+        let terms_before = store.list_terms(mid).unwrap().len();
+
+        let res = dispatch_with_advisory(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_ADVISE,
+                serde_json::json!({"marker_id": mid, "trigger": "undecidable", "apply": true}),
+            ),
+            system_clock(),
+            Some(&RenewRunner),
+        )
+        .unwrap();
+        assert_eq!(res["outcome"], "proposed");
+        assert_eq!(res["decision"], "renew");
+        assert_eq!(res["applied"], true);
+
+        let after = marker_get(&store, mid);
+        assert_eq!(after.status, MarkerStatus::Active);
+        // The renewed term is a fresh row: the echoed term_id was only
+        // correlation data and must not be reused.
+        assert_ne!(after.current_term_id, before.current_term_id);
+        assert_eq!(store.list_terms(mid).unwrap().len(), terms_before + 1);
     }
 }
