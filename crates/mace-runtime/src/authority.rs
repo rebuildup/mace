@@ -37,6 +37,8 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
 
 /// Dispatch with an injected clock (TD 9.4: wall/monotonic time comes from
 /// the Clock boundary; tests drive lease/term deadlines deterministically).
+/// Requests carrying `operation_id` on a state-changing method go through
+/// the durable receipt journal first (TD 12.3).
 pub fn dispatch_with_clock(
     store: &SqliteStore,
     req: &JsonRpcRequest,
@@ -44,6 +46,125 @@ pub fn dispatch_with_clock(
 ) -> Result<Value, JsonRpcError> {
     req.validate()
         .map_err(|e| JsonRpcError::from_code(ErrorCode::InvalidRequest, e.to_string()))?;
+    if let Some(op) = req.operation_id {
+        if journaled_method(&req.method) {
+            return dispatch_journaled(store, req, op, clock);
+        }
+    }
+    dispatch_inner(store, req, clock)
+}
+
+/// State-changing methods whose `operation_id` is journaled (TD 12.3).
+/// Read-only queries are excluded: their results are not recorded state.
+fn journaled_method(method: &str) -> bool {
+    use methods::method as m;
+    matches!(
+        method,
+        m::DELIVERY_SUBMIT
+            | m::DELIVERY_TRANSITION
+            | m::DELIVERY_COMPLETE
+            | m::INVOCATION_REQUEST
+            | m::EXECUTION_PREPARE
+            | m::EXECUTION_START
+            | m::EXECUTION_QUIESCE
+            | m::EXECUTION_CANCEL
+            | m::EXECUTION_GRANT
+            | m::HOST_ATTACH
+            | m::ARTIFACT_VERIFY
+            | m::ADVISORY_REQUEST
+            | m::EVIDENCE_RECORD
+            | m::EVENTS_ACK
+            | m::ADMIN_MARKER_CREATE
+            | m::ADMIN_MARKER_STOP
+            | m::ADMIN_MARKER_EVENT
+            | m::ADMIN_MARKER_COMMIT
+            | m::ADMIN_SESSION_BIND
+            | m::ADMIN_PARTICIPANT_REGISTER
+            | m::ADMIN_TARGET_REGISTER
+    )
+}
+
+/// Digest over the canonical parsed params: key order and whitespace in
+/// the raw frame do not change it, but any content difference does (F-26).
+fn params_digest(params: &Value) -> String {
+    use sha2::Digest;
+    let bytes = serde_json::to_vec(params).unwrap_or_default();
+    let digest = sha2::Sha256::digest(&bytes);
+    format!("sha256:{}", hex_lower(&digest))
+}
+
+fn rfc3339_now(clock: &dyn Clock) -> String {
+    time::OffsetDateTime::from_unix_timestamp(clock.now().0)
+        .ok()
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
+        .unwrap_or_else(|| clock.now().0.to_string())
+}
+
+/// Operation journal (TD 12.3, TD 17 operation receipts):
+/// - completed receipt + same method/content -> recorded result replayed;
+/// - same operation_id with different method/content -> integrity
+///   violation, never a silent success (F-26);
+/// - in-flight receipt -> `STATE_UNKNOWN`; the outcome is reconciled via
+///   inspect methods, never re-executed blindly (INV-07);
+/// - clean handler error -> receipt aborted so a retry is not blocked.
+///
+/// The effect and the completion write are not one transaction; a crash
+/// in that window leaves an in-flight receipt, which fails safe.
+fn dispatch_journaled(
+    store: &SqliteStore,
+    req: &JsonRpcRequest,
+    operation_id: OperationId,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
+    let digest = params_digest(&req.params);
+    let now = rfc3339_now(clock);
+    if let Some(receipt) = store.operation_receipt(operation_id).map_err(store_err)? {
+        if receipt.method != req.method || receipt.params_digest != digest {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                "operation_id replayed with different content",
+            ));
+        }
+        return match receipt.state {
+            crate::store::ReceiptState::Completed => Ok(receipt.result.unwrap_or(Value::Null)),
+            crate::store::ReceiptState::InFlight => Err(err(
+                ErrorCode::StateUnknown,
+                "operation outcome unknown; reconcile before retry",
+            )),
+        };
+    }
+    if !store
+        .record_operation_receipt(operation_id, &req.method, &digest, &now)
+        .map_err(store_err)?
+    {
+        // Lost a concurrent insert race: apply replay rules to the
+        // winner's receipt instead of executing twice.
+        return dispatch_journaled(store, req, operation_id, clock);
+    }
+    match dispatch_inner(store, req, clock) {
+        Ok(result) => {
+            store
+                .complete_operation_receipt(operation_id, &result, &now)
+                .map_err(store_err)?;
+            Ok(result)
+        }
+        Err(e) => {
+            store
+                .abort_operation_receipt(operation_id)
+                .map_err(store_err)?;
+            Err(e)
+        }
+    }
+}
+
+fn dispatch_inner(
+    store: &SqliteStore,
+    req: &JsonRpcRequest,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
     let params = req.params.clone();
     match req.method.as_str() {
         methods::method::HOST_HELLO => {
@@ -3240,5 +3361,103 @@ mod tests {
         assert_eq!(err.mace_code, Some(ErrorCode::StaleGeneration));
         submit_gen(&store, mid, 1).unwrap();
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn journaled_submit_params(marker_id: MarkerId, pid: &str) -> Value {
+        serde_json::json!({"delivery": {
+            "delivery_id": DeliveryId::new(),
+            "marker_id": marker_id,
+            "execution_id": ExecutionId::new(),
+            "expected_generation": 0,
+            "address": {"kind": "participant", "participant_id": pid},
+            "mode": "normal",
+            "payload_ref": "test/task",
+            "payload_digest": format!("sha256:{}", "0".repeat(64))
+        }})
+    }
+
+    #[test]
+    fn operation_receipt_replays_completed_result() {
+        let (store, mid) = store_with_marker();
+        let pid = ParticipantId::new().to_string();
+        let op = OperationId::new();
+        let params = journaled_submit_params(mid, &pid);
+        let req = || {
+            JsonRpcRequest::new(methods::method::DELIVERY_SUBMIT, params.clone()).with_operation(op)
+        };
+        let first = dispatch(&store, &req()).unwrap();
+        let second = dispatch(&store, &req()).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(store.list_deliveries(Some(mid)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn operation_receipt_rejects_conflicting_replay() {
+        let (store, mid) = store_with_marker();
+        let pid = ParticipantId::new().to_string();
+        let op = OperationId::new();
+        let params = journaled_submit_params(mid, &pid);
+        dispatch(
+            &store,
+            &JsonRpcRequest::new(methods::method::DELIVERY_SUBMIT, params.clone())
+                .with_operation(op),
+        )
+        .unwrap();
+        let mut tampered = params.clone();
+        tampered["delivery"]["payload_ref"] = Value::from("test/other");
+        let err = dispatch(
+            &store,
+            &JsonRpcRequest::new(methods::method::DELIVERY_SUBMIT, tampered).with_operation(op),
+        )
+        .unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
+        assert_eq!(store.list_deliveries(Some(mid)).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn operation_receipt_in_flight_reports_state_unknown() {
+        let (store, mid) = store_with_marker();
+        let pid = ParticipantId::new().to_string();
+        let op = OperationId::new();
+        let params = journaled_submit_params(mid, &pid);
+        // Simulate a crash after the receipt was recorded but before the
+        // operation finished: the retry must fail safe, never re-execute.
+        store
+            .record_operation_receipt(
+                op,
+                methods::method::DELIVERY_SUBMIT,
+                &params_digest(&params),
+                "2024-01-01T00:00:00Z",
+            )
+            .unwrap();
+        let err = dispatch(
+            &store,
+            &JsonRpcRequest::new(methods::method::DELIVERY_SUBMIT, params).with_operation(op),
+        )
+        .unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::StateUnknown));
+        assert!(store.list_deliveries(Some(mid)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn operation_receipt_error_allows_retry() {
+        let (store, mid) = store_with_marker();
+        let pid = ParticipantId::new().to_string();
+        let op = OperationId::new();
+        let bad = JsonRpcRequest::new(
+            methods::method::DELIVERY_TRANSITION,
+            serde_json::json!({"delivery_id": DeliveryId::new()}),
+        )
+        .with_operation(op);
+        assert!(dispatch(&store, &bad).is_err());
+        // A clean handler error aborts the receipt, so a later request may
+        // reuse the operation id once the cause is fixed.
+        assert!(store.operation_receipt(op).unwrap().is_none());
+        let params = journaled_submit_params(mid, &pid);
+        dispatch(
+            &store,
+            &JsonRpcRequest::new(methods::method::DELIVERY_SUBMIT, params).with_operation(op),
+        )
+        .unwrap();
     }
 }
