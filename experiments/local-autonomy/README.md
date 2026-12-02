@@ -7,12 +7,14 @@ Issue #22（M1-14: Local Autonomy EvaluationとM1成立ゲート）の証跡置�
 | パス | 内容 |
 |---|---|
 | `evaluation-plan.md` | B0〜B3 比較を開始する前に固定した評価計画。閾値・task corpus・Kill criteria・証跡形式の正本。 |
-| `tasks/` | local screening scenario の task file。初回 B0〜B3 実行前に freeze する。 |
+| `tasks/` | LA-01〜LA-08 の task package。`task.md` / `task.yaml` / `acceptance.sh` と `run.sh` を持ち、初回 B0〜B3 実行前に freeze する。 |
+| `fixture/` | task が使う clean project と scenario variant。variant は clean project への overlay。 |
 | `results/` | loadcheck と B0〜B3 試行の証跡。 |
 
 ## 現在の状態
 
 - `evaluation-plan.md` は固定済み。比較結果を見て閾値・task・条件を変更しない。
+- LA-01〜LA-08 の task corpus を `tasks/` と `fixture/` に freeze した。各 scenario は clean project または variant から `tasks/run.sh` で workspace を組み立て、`acceptance.sh` で合否を判定する。
 - `loadcheck` による T3 simulated authority-store load の計測を `results/2026-12-02/` に保存した。release profile は全不変条件を満たし、total_ms 22,013 / db_bytes 1,740,800 / reopen_ms 33 / queries_ms 3。debug profile は診断用で total_ms 50,399 / db_bytes 1,744,896。
 - B0〜B3 の実タスク試行は `NOT RUN`。EG-09(local)、AC-14、AC-15 の coverage は `NOT RUN` のまま。
 - M1-14 の成立には、全試行の記録・閾値判定・Kill criteria 判定・独立レビュー・明示的な人間 Sign-off が必要。
