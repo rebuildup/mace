@@ -352,3 +352,58 @@ fn native_reply_correlation_and_reconnect_resume() {
     );
     assert!(cross.is_err());
 }
+
+#[test]
+fn undelivered_results_survive_authority_restart() {
+    // Pseudo transport loss / authority restart: durable deliveries and
+    // marker state must be re-awaitable from the reopened store (F-04/F-05).
+    let dir = std::env::temp_dir().join(format!("mace-m13-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("authority.db");
+
+    let mid;
+    {
+        let store = SqliteStore::open(&db).unwrap();
+        mid = create_marker(&store);
+        let exec = ExecutionId::new();
+        register_execution(&store, mid, exec);
+        marker_event(
+            &store,
+            mid,
+            json!({"event": "ownership_acquired", "bearer_execution_id": exec}),
+        );
+        submit_delivery(
+            &store,
+            "88888888-8888-4888-8888-888888888888",
+            mid,
+            exec,
+            1,
+            "payload-restart",
+        )
+        .unwrap();
+    }
+
+    {
+        let store = SqliteStore::open(&db).unwrap();
+        let resumed = call(
+            &store,
+            methods::method::DELIVERY_AWAIT,
+            json!({
+                "delivery_id": "88888888-8888-4888-8888-888888888888",
+                "timeout_ms": 1
+            }),
+        )
+        .unwrap();
+        assert_eq!(resumed["timed_out"], false);
+        assert_eq!(
+            resumed["delivery"]["payload_ref"].as_str().unwrap(),
+            "payload-restart"
+        );
+        // Marker ownership state also survives the restart.
+        let m = marker(&store, mid);
+        assert_eq!(m["status"], "active");
+    }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
