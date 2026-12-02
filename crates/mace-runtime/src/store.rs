@@ -1705,6 +1705,93 @@ impl SqliteStore {
         tx.commit().map_err(db_err)
     }
 
+    /// Returns the unscoped stream of `kind` (no execution/marker scope),
+    /// creating it on first use. Host-level streams such as
+    /// `host_management` are singletons per store (TD 13).
+    pub fn ensure_unscoped_stream(&self, kind: &str) -> Result<StreamId, StoreError> {
+        let c = self.lock()?;
+        if let Some(s) = c
+            .query_row(
+                "SELECT stream_id FROM event_streams
+                 WHERE kind=?1 AND execution_id IS NULL AND marker_id IS NULL
+                 ORDER BY stream_id LIMIT 1",
+                params![kind],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .map_err(db_err)?
+        {
+            return s
+                .parse::<StreamId>()
+                .map_err(|e| StoreError::Corrupt(e.to_string()));
+        }
+        let stream_id = StreamId::new();
+        c.execute(
+            "INSERT INTO event_streams (stream_id, kind, execution_id, marker_id, latest_seq)
+             VALUES (?1, ?2, NULL, NULL, 0)",
+            params![stream_id.to_string(), kind],
+        )
+        .map_err(db_err)?;
+        Ok(stream_id)
+    }
+
+    /// Appends a locally produced event, assigning the next per-stream seq
+    /// atomically in the same transaction (TD 13). Remote ingest keeps
+    /// caller-assigned seq through [`SqliteStore::append_event`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn append_event_next(
+        &self,
+        stream_id: StreamId,
+        stream_kind: &str,
+        execution_id: Option<ExecutionId>,
+        kind: &str,
+        payload: Option<serde_json::Value>,
+        payload_digest: Option<String>,
+        observed_at: String,
+    ) -> Result<mace_protocol::types::EventEnvelope, StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let sid = stream_id.to_string();
+        tx.execute(
+            "INSERT OR IGNORE INTO event_streams (stream_id, kind, execution_id, marker_id, latest_seq)
+             VALUES (?1, ?2, ?3, NULL, 0)",
+            params![sid, stream_kind, execution_id.map(|e| e.to_string())],
+        )
+        .map_err(db_err)?;
+        let seq: i64 = tx
+            .query_row(
+                "SELECT COALESCE(MAX(seq), 0) + 1 FROM events WHERE stream_id=?1",
+                params![sid],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        let event = mace_protocol::types::EventEnvelope {
+            stream_id,
+            seq: seq as u64,
+            event_id: EventId::new(),
+            execution_id,
+            kind: kind.to_string(),
+            payload,
+            payload_ref: None,
+            payload_digest,
+            observed_at,
+        };
+        let record =
+            serde_json::to_string(&event).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO events (stream_id, seq, event_id, record) VALUES (?1, ?2, ?3, ?4)",
+            params![sid, seq, event.event_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        tx.execute(
+            "UPDATE event_streams SET latest_seq=MAX(latest_seq, ?2) WHERE stream_id=?1",
+            params![sid, seq],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok(event)
+    }
+
     /// Reads events with seq > after_seq up to limit, in order.
     pub fn read_events(
         &self,
