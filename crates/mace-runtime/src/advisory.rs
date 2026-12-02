@@ -17,6 +17,7 @@ use crate::store::SqliteStore;
 use mace_core::advisory::{
     self, AdvisoryChoice, AdvisoryRequest, AdvisoryResponse, AdvisoryTrigger, MAX_ADVISORY_ATTEMPTS,
 };
+pub use mace_core::advisory::{AdvisoryAttempt, AdvisoryIsolation, AdvisoryRunner};
 use mace_core::governance::{self, GovernanceDecision, GovernanceSnapshot};
 use mace_core::ids::OperationId;
 use mace_core::marker::MarkerEvent;
@@ -31,47 +32,6 @@ use std::time::Duration;
 
 /// TD initial experimental value: advisory timeout 120s.
 pub const ADVISORY_TIMEOUT: Duration = Duration::from_secs(120);
-
-/// Whether the runner can enforce the TD 10.9 isolation requirement.
-/// `Unsupported` means advisory must not be used at all — the deterministic
-/// rules handle the evaluation instead.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AdvisoryIsolation {
-    /// Judgement-only session with writes/delegation/permission changes
-    /// enforced off.
-    EnforcedReadOnly,
-    /// Formal fork / independent read-only judgement session.
-    IndependentFork,
-    /// Isolation cannot be enforced: advisory is unavailable.
-    Unsupported,
-}
-
-impl AdvisoryIsolation {
-    fn usable(self) -> bool {
-        !matches!(self, AdvisoryIsolation::Unsupported)
-    }
-}
-
-/// One advisory attempt outcome as seen by the authority.
-#[derive(Debug)]
-pub enum AdvisoryAttempt {
-    /// Runner returned a raw JSON response body.
-    Responded(Value),
-    /// Runner could not produce a response (session failure, refusal).
-    Unavailable,
-    /// Runner exceeded the request deadline.
-    Timeout,
-}
-
-/// Host-side advisory executor. Implementations run the isolated session
-/// (binding fork/read-only mode) and return the model's raw JSON; all
-/// validation happens authority-side.
-pub trait AdvisoryRunner: Send + Sync {
-    fn isolation(&self) -> AdvisoryIsolation;
-    /// `payload` is the serialized [`AdvisoryRequest`] plus read-only
-    /// context; `deadline` bounds the whole attempt.
-    fn advise(&self, payload: &Value, deadline: Duration) -> AdvisoryAttempt;
-}
 
 /// Result of one advisory evaluation cycle.
 #[derive(Debug)]
