@@ -607,6 +607,44 @@ impl SqliteStore {
         .transpose()
     }
 
+    /// All executions recorded for a marker (registry scan for governance
+    /// candidate selection).
+    pub fn list_executions(&self, marker_id: MarkerId) -> Result<Vec<Execution>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM executions WHERE marker_id=?1 ORDER BY rowid")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![marker_id.to_string()], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| {
+                serde_json::from_str::<Execution>(s).map_err(|e| StoreError::Corrupt(e.to_string()))
+            })
+            .collect()
+    }
+
+    /// All registered participants (wait-condition registry for governance).
+    pub fn list_participants(&self) -> Result<Vec<Participant>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM participants ORDER BY rowid")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| {
+                serde_json::from_str::<Participant>(s)
+                    .map_err(|e| StoreError::Corrupt(e.to_string()))
+            })
+            .collect()
+    }
+
     /// Finds the execution recorded for a native invocation id on a marker
     /// (idempotent replay lookup for `invocation.request`, TD 5.5).
     pub fn execution_for_invocation(

@@ -44,6 +44,7 @@ pub mod method {
     pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
+    pub const ADMIN_MARKER_EVALUATE: &str = "admin.marker.evaluate";
     // TD 12.3 full surface (M1-06 contract freeze).
     pub const INVOCATION_REQUEST: &str = "invocation.request";
     pub const EXECUTION_PREPARE: &str = "execution.prepare";
@@ -551,6 +552,31 @@ pub struct AdminMarkerCommitResult {
     pub marker_id: MarkerId,
     pub status: MarkerStatus,
     pub generation: u64,
+}
+
+/// `admin.marker.evaluate` — runs the deterministic mandatory policy
+/// (TD 10) over authoritative store state and returns the decision. This
+/// is a read-only evaluation surface: applying the decision stays on the
+/// event/commit paths. `forced_reevaluation` lets the caller assert an
+/// external trigger (important event, term end) that the store cannot see.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerEvaluateParams {
+    pub marker_id: MarkerId,
+    #[serde(default)]
+    pub forced_reevaluation: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerEvaluateResult {
+    pub marker_id: MarkerId,
+    /// Snake-case decision kind: stop/close/revoke/block/reconcile/
+    /// select_owner/evaluate/await/deliver/renew/no_action.
+    pub decision: String,
+    pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<ExecutionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_ref: Option<String>,
 }
 
 // ---------- TD 12.3 full surface (M1-06) ----------
