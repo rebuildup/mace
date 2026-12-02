@@ -409,6 +409,10 @@ fn dispatch_inner(
             let p: ExecutionPrepareParams = parse(params)?;
             execution_prepare(store, p)
         }
+        methods::method::ARTIFACT_VERIFY => {
+            let p: ArtifactVerifyParams = parse(params)?;
+            artifact_verify(store, p)
+        }
         methods::method::EXECUTION_START => {
             let p: ExecutionStartParams = parse(params)?;
             execution_start(store, p)
@@ -1233,6 +1237,61 @@ fn execution_prepare(
         proof_refs: vec![],
     })
     .unwrap())
+}
+
+/// `artifact.verify` (A→H): per-ref reachability proof on the registered
+/// target (TD 16, INV-09). M1-11 scope is same-target proof only: workspace-
+/// local references (`artifact://…`, bare relative paths, `host_local://`
+/// naming this target) are reachable; references naming a different target
+/// or schemes that need cross-target/sync verification (`git_ref://`,
+/// `shared_uri://`, other `scheme://`) fail closed until M2-08. Content
+/// digest verification is not performed at this boundary, so
+/// `digest_verified` stays absent rather than claiming an unchecked pass.
+fn artifact_verify(store: &SqliteStore, p: ArtifactVerifyParams) -> Result<Value, JsonRpcError> {
+    store
+        .get_target(p.target_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "target not registered"))?;
+    let proof = format!(
+        "proof://artifact.verify/{}/{}",
+        p.target_id,
+        &value_digest(&serde_json::to_value(&p).unwrap_or_default())[..19]
+    );
+    let results = p
+        .required_artifacts
+        .iter()
+        .map(|a| ArtifactVerification {
+            reference: a.reference.clone(),
+            reachable: artifact_reachable_same_target(&p.target_id, &a.reference),
+            proof_ref: Some(proof.clone()),
+            digest_verified: None,
+        })
+        .collect();
+    Ok(serde_json::to_value(ArtifactVerifyResult {
+        target_id: p.target_id,
+        results,
+    })
+    .unwrap())
+}
+
+/// Same-target reachability classification (TD 16 table). Only references
+/// that cannot leave the target's own workspace are provable at this
+/// boundary; everything else is unreachable, never optimistically passed.
+fn artifact_reachable_same_target(target_id: &TargetId, reference: &str) -> bool {
+    let r = reference.trim();
+    if r.is_empty() {
+        return false;
+    }
+    if let Some(rest) = r.strip_prefix("host_local://") {
+        let owner = rest.split('/').next().unwrap_or("");
+        return owner == target_id.to_string();
+    }
+    if let Some((scheme, _)) = r.split_once("://") {
+        if scheme != "artifact" {
+            return false;
+        }
+    }
+    true
 }
 
 /// `execution.start` (A→H): requires the presented grant to be the
@@ -4431,6 +4490,83 @@ mod tests {
         assert_eq!(events[1].payload.as_ref().unwrap()["status"], "unavailable");
         assert_eq!(events[0].seq, 1);
         assert_eq!(events[1].seq, 2);
+    }
+
+    fn register_target(store: &SqliteStore) -> TargetId {
+        let tid = TargetId::new();
+        store
+            .upsert_target(&Target {
+                target_id: tid,
+                identity_fingerprint: "fp".into(),
+                transport_config: serde_json::json!({}),
+                capability_profile_ref: "cap/target".into(),
+            })
+            .unwrap();
+        tid
+    }
+
+    /// TD 16/INV-09: artifact.verify proves same-target reachability and
+    /// fails closed on cross-target or not-yet-verifiable schemes; an
+    /// unregistered target is rejected outright (F-17).
+    #[test]
+    fn artifact_verify_same_target_scope() {
+        let (store, _mid) = store_with_marker();
+        let tid = register_target(&store);
+        let other = TargetId::new();
+
+        // Unknown target is rejected.
+        let err = call(
+            &store,
+            methods::method::ARTIFACT_VERIFY,
+            serde_json::json!({
+                "target_id": TargetId::new(),
+                "workspace_ref": "ws:/repo",
+                "required_artifacts": []
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+
+        let res = call(
+            &store,
+            methods::method::ARTIFACT_VERIFY,
+            serde_json::json!({
+                "target_id": tid,
+                "workspace_ref": "ws:/repo",
+                "required_artifacts": [
+                    {"reference": "artifact://src/main.rs", "digest": format!("sha256:{}", "0".repeat(64))},
+                    {"reference": format!("host_local://{tid}/src/lib.rs")},
+                    {"reference": format!("host_local://{other}/src/secret.rs")},
+                    {"reference": "git_ref://repo/abc123/src/x.rs"},
+                    {"reference": "shared_uri://nas/blob/1"},
+                    {"reference": "src/relative/path.txt"},
+                    {"reference": "   "}
+                ]
+            }),
+        )
+        .unwrap();
+        let results = res["results"].as_array().unwrap();
+        assert_eq!(results.len(), 7);
+        let reachable: Vec<bool> = results
+            .iter()
+            .map(|r| r["reachable"].as_bool().unwrap())
+            .collect();
+        assert_eq!(
+            reachable,
+            vec![true, true, false, false, false, true, false]
+        );
+        // Every result carries the verification proof ref; content digest
+        // verification is not claimed at this boundary.
+        for r in results {
+            assert!(
+                r["proof_ref"]
+                    .as_str()
+                    .unwrap()
+                    .starts_with("proof://artifact.verify/")
+            );
+            assert!(r.get("digest_verified").is_none());
+        }
+        assert_eq!(res["target_id"].as_str().unwrap(), tid.to_string());
     }
 
     fn submit_mode(
