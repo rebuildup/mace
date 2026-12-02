@@ -75,6 +75,11 @@ enum Command {
         #[command(subcommand)]
         cmd: EvidenceCmd,
     },
+    /// Execution state inspection (Unknown means unverified, never guessed).
+    Execution {
+        #[command(subcommand)]
+        cmd: ExecutionCmd,
+    },
     /// Native session bindings (resume linkage).
     Session {
         #[command(subcommand)]
@@ -383,6 +388,15 @@ enum StreamsCmd {
 enum EvidenceCmd {
     /// Record verification evidence from a JSON file (WireVerificationResult shape).
     Record { file: PathBuf },
+}
+
+#[derive(Subcommand)]
+enum ExecutionCmd {
+    /// Inspect execution state; `unknown` means unverified, never guessed.
+    Inspect {
+        /// Execution UUID.
+        execution_id: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1021,6 +1035,30 @@ fn main() -> ExitCode {
                 Err(c) => c,
             }
         }
+        Command::Execution { cmd } => match cmd {
+            ExecutionCmd::Inspect { execution_id } => {
+                let id: ExecutionId = match execution_id.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid execution UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                match rpc(
+                    &ep,
+                    methods::method::EXECUTION_INSPECT,
+                    json!({"execution_id": id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "execution {} state={} connectivity={}",
+                            v["execution_id"], v["state"], v["connectivity"]
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
         Command::Session { cmd } => match cmd {
             SessionCmd::Bind {
                 namespace,

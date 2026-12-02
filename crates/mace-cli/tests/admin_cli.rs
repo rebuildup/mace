@@ -228,6 +228,21 @@ fn admin_cli_schema_exit_codes_and_scoped_stop() {
     );
     assert_eq!(bad_trigger.status.code(), Some(2));
 
+    // execution inspect: malformed UUID -> exit 2; well-formed but
+    // unregistered -> server "execution not found" -> exit 1.
+    let bad_exec = mace(&s, &[&ep_arg, "execution", "inspect", "not-a-uuid"]);
+    assert_eq!(bad_exec.status.code(), Some(2));
+    let missing_exec = mace(
+        &s,
+        &[
+            &ep_arg,
+            "execution",
+            "inspect",
+            "66666666-6666-4666-8666-666666666666",
+        ],
+    );
+    assert_eq!(missing_exec.status.code(), Some(1));
+
     // Scoped stop: closing marker A leaves marker B untouched.
     let other = mace_json(
         &s,
