@@ -659,6 +659,47 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Records the bearer generation that unprocessed mailbox entries were
+    /// delivered to (TD 15.3: the transfer commit carries the mailbox
+    /// delivery generation). Only unprocessed entries are restamped;
+    /// processed entries keep their history. Entries stay retrievable by
+    /// `unprocessed_mailbox` regardless of bearer ownership.
+    pub fn stamp_mailbox_delivery(
+        &self,
+        marker: MarkerId,
+        generation: u64,
+    ) -> Result<u64, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT message_id, record FROM mailbox_entries WHERE marker_id=?1")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![marker.to_string()], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
+            })
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        let mut stamped = 0u64;
+        for (message_id, record) in rows {
+            let mut entry: MailboxEntry =
+                serde_json::from_str(&record).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            if entry.processed || entry.delivered_generation == Some(generation) {
+                continue;
+            }
+            entry.delivered_generation = Some(generation);
+            let record =
+                serde_json::to_string(&entry).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            c.execute(
+                "UPDATE mailbox_entries SET record=?2 WHERE message_id=?1",
+                params![message_id, record],
+            )
+            .map_err(db_err)?;
+            stamped += 1;
+        }
+        Ok(stamped)
+    }
+
     // ---------- deliveries ----------
 
     /// Atomically inserts `delivery` and drives it through `steps`
@@ -1490,6 +1531,53 @@ mod tests {
         assert_eq!(entries.len(), 3);
         assert_eq!(entries[0].mailbox_sequence, 1);
         assert_eq!(entries[2].mailbox_sequence, 3);
+    }
+
+    #[test]
+    fn mailbox_delivery_stamp_covers_unprocessed_only() {
+        let store = SqliteStore::in_memory().unwrap();
+        let marker = MarkerId::new();
+        let other = MarkerId::new();
+        let participant = ParticipantId::new();
+        let entry = |marker: MarkerId| MailboxEntry {
+            message_id: MessageId::new(),
+            marker_id: marker,
+            sender_participant_id: participant,
+            source_event_id: None,
+            kind: MailboxKind::Marker,
+            native_payload_ref: "ref".into(),
+            reply_to: None,
+            mailbox_sequence: 0,
+            created_at: Timestamp(0),
+            delivered_generation: None,
+            processed: false,
+        };
+        let pending = entry(marker);
+        let done = entry(marker);
+        let foreign = entry(other);
+        store.append_mailbox(&pending).unwrap();
+        store.append_mailbox(&done).unwrap();
+        store.append_mailbox(&foreign).unwrap();
+        store.mark_mailbox_processed(done.message_id).unwrap();
+
+        // Only this marker's unprocessed entries are stamped; processed
+        // history and other markers are untouched.
+        assert_eq!(store.stamp_mailbox_delivery(marker, 2).unwrap(), 1);
+        let entries = store.unprocessed_mailbox(marker).unwrap();
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].delivered_generation, Some(2));
+        // The other marker's unprocessed entry is not stamped.
+        let foreign_entries = store.unprocessed_mailbox(other).unwrap();
+        assert_eq!(foreign_entries.len(), 1);
+        assert_eq!(foreign_entries[0].delivered_generation, None);
+        // Re-stamping the same generation is a no-op.
+        assert_eq!(store.stamp_mailbox_delivery(marker, 2).unwrap(), 0);
+        // A later bearer generation restamps the still-unprocessed entry.
+        assert_eq!(store.stamp_mailbox_delivery(marker, 3).unwrap(), 1);
+        assert_eq!(
+            store.unprocessed_mailbox(marker).unwrap()[0].delivered_generation,
+            Some(3)
+        );
     }
 
     #[test]
