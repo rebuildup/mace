@@ -13,6 +13,7 @@
 //! opencode config (no global `allow *`); the binding never claims it
 //! implicitly. Candidate binding: not certified until #8 sign-off.
 
+use mace_core::advisory::{AdvisoryAttempt, AdvisoryIsolation, AdvisoryRunner};
 use mace_core::traits::{CapabilityProfile, CapabilityStatus, NativeBinding};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -558,6 +559,170 @@ impl NativeBinding for OpenCodeBinding {
     }
 }
 
+// ---------- advisory runner (M1-10 / #18, TD 10.9) ----------
+
+/// Configuration for one-shot `opencode run` advisory sessions.
+///
+/// `args` are placed before the binding-owned `run --format json`
+/// arguments so wrapper launchers (e.g. a credential router) keep working.
+#[derive(Debug, Clone)]
+pub struct OpenCodeAdvisoryConfig {
+    /// Program to execute (e.g. `opencode`, or a credential-injecting wrapper).
+    pub program: String,
+    /// Extra args placed before `run` (wrapper launchers / global flags).
+    pub args: Vec<String>,
+    /// Working directory the run treats as project root.
+    pub cwd: PathBuf,
+    /// Extra environment variables. `OPENCODE_CONFIG_CONTENT` is always
+    /// overridden with the deny-all advisory profile after these are applied.
+    pub env: Vec<(String, String)>,
+}
+
+impl OpenCodeAdvisoryConfig {
+    pub fn new(program: impl Into<String>, cwd: PathBuf) -> Self {
+        Self {
+            program: program.into(),
+            args: vec![],
+            cwd,
+            env: vec![],
+        }
+    }
+}
+
+/// Comprehensive deny profile injected for every advisory run (M0 A-10:
+/// partial denies are bypassable through the shell tool, so the profile
+/// must deny every action/resource).
+const ADVISORY_DENY_CONFIG: &str =
+    r#"{"permissions":[{"action":"*","resource":"*","effect":"deny"}]}"#;
+
+/// Advisory runner backed by a fresh `opencode run --format json` process
+/// per attempt (TD 10.9 independent judgement session). The deny-all
+/// `OPENCODE_CONFIG_CONTENT` profile is enforced by the harness, not by
+/// prompt text, so writes/delegation/permission changes are refused.
+/// Authority-side `validate_advisory` remains the only response gate.
+pub struct OpenCodeAdvisoryRunner {
+    config: OpenCodeAdvisoryConfig,
+}
+
+impl OpenCodeAdvisoryRunner {
+    pub fn new(config: OpenCodeAdvisoryConfig) -> Self {
+        Self { config }
+    }
+
+    /// Builds the argv tail after the configured wrapper args. Kept pure
+    /// for tests: `run --format json <prompt>` with the prompt as one arg.
+    fn run_args(args: &[String], prompt: &str) -> Vec<String> {
+        let mut v = args.to_vec();
+        v.extend([
+            "run".to_string(),
+            "--format".to_string(),
+            "json".to_string(),
+            prompt.to_string(),
+        ]);
+        v
+    }
+}
+
+impl AdvisoryRunner for OpenCodeAdvisoryRunner {
+    fn isolation(&self) -> AdvisoryIsolation {
+        AdvisoryIsolation::EnforcedReadOnly
+    }
+
+    fn advise(&self, payload: &Value, deadline: Duration) -> AdvisoryAttempt {
+        let prompt = crate::advisory::prompt(payload);
+        let mut cmd = Command::new(&self.config.program);
+        cmd.args(Self::run_args(&self.config.args, &prompt))
+            .current_dir(&self.config.cwd)
+            .envs(
+                self.config
+                    .env
+                    .iter()
+                    .map(|(k, v)| (k.as_str(), v.as_str())),
+            )
+            // Applied last so a caller-supplied config cannot widen the
+            // advisory session beyond judgement-only.
+            .env("OPENCODE_CONFIG_CONTENT", ADVISORY_DENY_CONFIG)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null());
+        let mut child = match cmd.spawn() {
+            Ok(c) => c,
+            Err(_) => return AdvisoryAttempt::Unavailable,
+        };
+        let stdout = child.stdout.take().expect("stdout");
+        let (tx, rx) = channel::<Option<Value>>();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stdout);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => {
+                        let _ = tx.send(None);
+                        return;
+                    }
+                    Ok(_) => {}
+                }
+                let trimmed = line.trim();
+                if trimmed.is_empty() {
+                    continue;
+                }
+                // opencode may emit non-JSON banner lines; only parsed
+                // events feed the response extractor.
+                if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+                    if tx.send(Some(v)).is_err() {
+                        return;
+                    }
+                }
+            }
+        });
+
+        let until = Instant::now() + deadline;
+        let mut text = String::new();
+        let mut saw_error = false;
+        let mut stdout_eof = false;
+        while !stdout_eof {
+            let remaining = until.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                let _ = child.kill();
+                let _ = child.wait();
+                return AdvisoryAttempt::Timeout;
+            }
+            match rx.recv_timeout(remaining.min(Duration::from_secs(5))) {
+                Ok(Some(v)) => match v.get("type").and_then(Value::as_str) {
+                    Some("text") => {
+                        if let Some(t) = v.pointer("/part/text").and_then(Value::as_str) {
+                            text.push_str(t);
+                            text.push('\n');
+                        }
+                    }
+                    Some("error") => saw_error = true,
+                    _ => {}
+                },
+                Ok(None) => stdout_eof = true,
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+        if !stdout_eof {
+            let _ = child.kill();
+        }
+        let _ = child.wait();
+
+        let trimmed = text.trim();
+        if saw_error || trimmed.is_empty() {
+            return AdvisoryAttempt::Unavailable;
+        }
+        // Strict parse: free text or fenced JSON is returned as a string so
+        // authority validation rejects it as malformed — no partial
+        // extraction (TD 10).
+        match serde_json::from_str::<Value>(trimmed) {
+            Ok(v) if v.is_object() => AdvisoryAttempt::Responded(v),
+            _ => AdvisoryAttempt::Responded(Value::String(trimmed.to_string())),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -630,5 +795,33 @@ mod tests {
                 .can_enforce_permissions("any")
         );
         assert_eq!(b.session_namespace(), "opencode");
+    }
+
+    #[test]
+    fn advisory_run_args_keep_prompt_as_single_arg() {
+        let args = vec!["bun".to_string(), "agent.ts".to_string()];
+        let v = OpenCodeAdvisoryRunner::run_args(&args, "say \"hi\"\nnow");
+        assert_eq!(
+            v,
+            vec![
+                "bun".to_string(),
+                "agent.ts".to_string(),
+                "run".to_string(),
+                "--format".to_string(),
+                "json".to_string(),
+                "say \"hi\"\nnow".to_string(),
+            ]
+        );
+    }
+
+    #[test]
+    fn advisory_runner_reports_enforced_read_only() {
+        let runner = OpenCodeAdvisoryRunner::new(OpenCodeAdvisoryConfig::new(
+            "opencode",
+            PathBuf::from("."),
+        ));
+        assert_eq!(runner.isolation(), AdvisoryIsolation::EnforcedReadOnly);
+        assert!(runner.isolation().usable());
+        assert!(ADVISORY_DENY_CONFIG.contains("\"effect\":\"deny\""));
     }
 }

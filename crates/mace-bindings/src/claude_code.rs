@@ -446,20 +446,6 @@ impl NativeBinding for ClaudeCodeBinding {
 
 // ---------- advisory runner (M1-10 / #18, TD 10.9) ----------
 
-/// Prompt preamble for advisory sessions. The model is told the exact
-/// response contract; authority-side `validate_advisory` remains the only
-/// enforcement — the prompt is untrusted guidance, not a control.
-const ADVISORY_INSTRUCTIONS: &str = "You are a governance advisory for the Mace ownership protocol. \
-You are in a judgement-only session: do not use tools, do not write files, do not delegate. \
-Respond with ONLY a single JSON object — no prose, no markdown fences — matching this schema: \
-{\"request_id\": <echo>, \"marker_id\": <echo>, \"generation\": <echo>, \"term_id\": <echo>, \
-\"decision\": \"renew\"|\"transfer\"|\"await\"|\"finish\"|\"blocked\", \
-\"candidate\": <execution_id, only for transfer, must be one of eligible_candidates>, \
-\"wait_ref\": <string, only for await, must be one of registered_wait_refs>, \
-\"reason\": <non-empty string>, \"handoff\": <optional string>, \
-\"evidence_refs\": <optional array of citable refs>}. \
-Echo the correlation fields exactly. Never invent candidate or wait IDs.";
-
 /// Advisory runner backed by a fresh Claude Code stream-json session per
 /// attempt (TD 10.9 isolated judgement session). Every tool use is denied
 /// through [`PermissionPolicy::DenyAll`], so the session cannot write,
@@ -486,7 +472,7 @@ impl mace_core::advisory::AdvisoryRunner for ClaudeCodeAdvisoryRunner {
                 Ok(c) => c,
                 Err(_) => return AdvisoryAttempt::Unavailable,
             };
-        let text = format!("{ADVISORY_INSTRUCTIONS}\n\nRequest payload:\n{payload}");
+        let text = crate::advisory::prompt(payload);
         let until = Instant::now() + deadline;
         match client.prompt(&text, until) {
             Ok(outcome) => {

@@ -145,16 +145,16 @@ enum AuthorityCmd {
         /// endpoint copies valid across authority restarts (#170).
         #[arg(long)]
         port: Option<u16>,
-        /// Advisory runner kind for `admin.marker.advise` (M1-10). Only
-        /// `claude-code` is implemented; absent means deterministic
-        /// fallback only.
+        /// Advisory runner kind for `admin.marker.advise` (M1-10):
+        /// `claude-code` or `opencode`; absent means deterministic fallback only.
         #[arg(long)]
         advisory_runner: Option<String>,
-        /// Program for the claude-code advisory runner (default: `claude`).
+        /// Program for the advisory runner (default: `claude`; pass
+        /// `--advisory-program opencode` with `--advisory-runner opencode`).
         #[arg(long, default_value = "claude")]
         advisory_program: String,
         /// Extra leading args for the advisory program (e.g. a credential
-        /// wrapper route), placed before the binding-owned stream-json flags.
+        /// wrapper route), placed before the binding-owned run flags.
         #[arg(long = "advisory-arg")]
         advisory_args: Vec<String>,
         /// Working directory for advisory sessions (default: current dir).
@@ -484,8 +484,19 @@ fn main() -> ExitCode {
                             as Arc<dyn mace_runtime::advisory::AdvisoryRunner>,
                     )
                 }
+                Some("opencode") => {
+                    let mut config = mace_bindings::OpenCodeAdvisoryConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(Arc::new(mace_bindings::OpenCodeAdvisoryRunner::new(config))
+                        as Arc<dyn mace_runtime::advisory::AdvisoryRunner>)
+                }
                 Some(other) => {
-                    eprintln!("error: unsupported --advisory-runner '{other}' (only claude-code)");
+                    eprintln!(
+                        "error: unsupported --advisory-runner '{other}' (claude-code or opencode)"
+                    );
                     return ExitCode::FAILURE;
                 }
             };
