@@ -205,6 +205,27 @@ enum MarkerCmd {
         #[arg(long)]
         bearer: String,
     },
+    /// Run the deterministic mandatory-policy evaluation (read-only;
+    /// reports the decision and reason, e.g. Blocked cause).
+    Evaluate {
+        marker_id: String,
+        /// Assert an external reevaluation trigger the store cannot see.
+        #[arg(long)]
+        forced: bool,
+    },
+    /// Run one advisory cycle (TD 10). Without --apply this is read-only
+    /// and reports the proposal or deterministic fallback.
+    Advise {
+        marker_id: String,
+        /// Advisory trigger: consecutive_term_cap|
+        /// consecutive_verification_failures|trusted_notification|
+        /// finish_request|undecidable (default: undecidable).
+        #[arg(long, default_value = "undecidable")]
+        trigger: String,
+        /// Commit the outcome's marker event through the CAS-guarded path.
+        #[arg(long)]
+        apply: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1287,6 +1308,65 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                         v["marker_id"].as_str().unwrap_or("?"),
                         v["status"].as_str().unwrap_or("?"),
                         v["generation"].as_u64().unwrap_or(0)
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Evaluate { marker_id, forced } => {
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_EVALUATE,
+                json!({"marker_id": marker_id, "forced_reevaluation": forced}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} — {}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["decision"].as_str().unwrap_or("?"),
+                        v["reason"].as_str().unwrap_or("")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Advise {
+            marker_id,
+            trigger,
+            apply,
+        } => {
+            let trigger_v: mace_core::advisory::AdvisoryTrigger = match serde_json::from_value(
+                json!(trigger),
+            ) {
+                Ok(t) => t,
+                Err(_) => {
+                    eprintln!(
+                        "error: invalid --trigger (expected consecutive_term_cap|consecutive_verification_failures|trusted_notification|finish_request|undecidable)"
+                    );
+                    return ExitCode::from(2);
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_ADVISE,
+                json!({
+                    "marker_id": marker_id,
+                    "trigger": trigger_v,
+                    "apply": apply,
+                }),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} {} — {}{}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["outcome"].as_str().unwrap_or("?"),
+                        v["decision"].as_str().unwrap_or("?"),
+                        v["reason"].as_str().unwrap_or(""),
+                        if v["applied"].as_bool().unwrap_or(false) {
+                            " [applied]"
+                        } else {
+                            ""
+                        }
                     )
                 }),
                 Err(c) => c,
