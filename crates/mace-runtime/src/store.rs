@@ -16,7 +16,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -156,6 +156,17 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE session_bindings ADD COLUMN participant_id TEXT;
     ",
+    // v3: host attach connection generations (TD 12: a new attach from the
+    // same authority/target fences the previous connection).
+    "
+    CREATE TABLE IF NOT EXISTS host_connections (
+        host_instance_id TEXT PRIMARY KEY,
+        authority_id TEXT NOT NULL,
+        target_id TEXT NOT NULL,
+        connection_generation INTEGER NOT NULL,
+        attached_at TEXT NOT NULL
+    );
+    ",
 ];
 
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
@@ -170,6 +181,16 @@ pub enum DeliveryCreate {
     /// `delivery_id` already existed; the stored record is returned
     /// untouched (idempotent replay).
     Existing(Delivery),
+}
+
+/// Result of `SqliteStore::attach_host_connection`.
+pub enum AttachOutcome {
+    /// New connection generation assigned; the previous attach is fenced.
+    Attached(u64),
+    /// The presented generation is behind the recorded one.
+    Stale { current: u64 },
+    /// The recorded connection belongs to a different authority/target.
+    IdentityConflict,
 }
 
 impl SqliteStore {
@@ -208,7 +229,8 @@ impl SqliteStore {
                         'markers','participants','targets','executions',
                         'execution_grants','session_bindings','mailbox_entries',
                         'deliveries','event_streams','events','stream_acks',
-                        'outbox','verification_evidence','transition_log')",
+                        'outbox','verification_evidence','transition_log',
+                        'host_connections')",
                     [],
                     |r| r.get::<_, i64>(0),
                 )
@@ -1119,6 +1141,101 @@ impl SqliteStore {
                 ))
             })
             .collect()
+    }
+
+    // ---------- host connections ----------
+
+    /// Records a `host.attach` and assigns the next connection generation
+    /// (TD 12: a new attach from the same authority/target fences the
+    /// previous connection; a different authority never takes over).
+    /// Read-check-write runs in one transaction so concurrent attaches
+    /// cannot both observe the same generation.
+    pub fn attach_host_connection(
+        &self,
+        host_instance_id: &str,
+        authority_id: &str,
+        target_id: TargetId,
+        presented_generation: u64,
+        attached_at: &str,
+    ) -> Result<AttachOutcome, StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let existing = tx
+            .query_row(
+                "SELECT authority_id, target_id, connection_generation
+                 FROM host_connections WHERE host_instance_id=?1",
+                params![host_instance_id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(db_err)?;
+        let outcome = match existing {
+            Some((auth, tgt, current)) => {
+                if auth != authority_id || tgt != target_id.to_string() {
+                    AttachOutcome::IdentityConflict
+                } else if presented_generation < current as u64 {
+                    AttachOutcome::Stale {
+                        current: current as u64,
+                    }
+                } else {
+                    let next = current.checked_add(1).ok_or_else(|| {
+                        StoreError::Corrupt("connection generation overflow".into())
+                    })?;
+                    tx.execute(
+                        "UPDATE host_connections
+                         SET connection_generation=?2, attached_at=?3
+                         WHERE host_instance_id=?1",
+                        params![host_instance_id, next, attached_at],
+                    )
+                    .map_err(db_err)?;
+                    AttachOutcome::Attached(next as u64)
+                }
+            }
+            None => {
+                let next = presented_generation
+                    .checked_add(1)
+                    .ok_or_else(|| StoreError::Corrupt("connection generation overflow".into()))?;
+                tx.execute(
+                    "INSERT INTO host_connections
+                        (host_instance_id, authority_id, target_id,
+                         connection_generation, attached_at)
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![
+                        host_instance_id,
+                        authority_id,
+                        target_id.to_string(),
+                        next as i64,
+                        attached_at
+                    ],
+                )
+                .map_err(db_err)?;
+                AttachOutcome::Attached(next)
+            }
+        };
+        tx.commit().map_err(db_err)?;
+        Ok(outcome)
+    }
+
+    /// Current recorded connection generation for a host instance, if any.
+    pub fn host_connection_generation(
+        &self,
+        host_instance_id: &str,
+    ) -> Result<Option<u64>, StoreError> {
+        let c = self.lock()?;
+        Ok(c.query_row(
+            "SELECT connection_generation FROM host_connections WHERE host_instance_id=?1",
+            params![host_instance_id],
+            |r| r.get::<_, i64>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|g| g as u64))
     }
 
     // ---------- evidence ----------
