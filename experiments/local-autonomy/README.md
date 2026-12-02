@@ -9,6 +9,7 @@ Issue #22（M1-14: Local Autonomy EvaluationとM1成立ゲート）の証跡置�
 | `evaluation-plan.md` | B0〜B3 比較を開始する前に固定した評価計画。閾値・task corpus・Kill criteria・証跡形式の正本。 |
 | `tasks/` | LA-01〜LA-08 の task package。`task.md` / `task.yaml` / `acceptance.sh` と `run.sh` を持ち、初回 B0〜B3 実行前に freeze する。 |
 | `fixture/` | task が使う clean project と scenario variant。variant は clean project への overlay。 |
+| `scripts/collect-trial.sh` | B0〜B3 試行を assemble・実行・acceptance 判定し、`trial.json` とログを `results/` に記録する collector。 |
 | `results/` | loadcheck と B0〜B3 試行の証跡。 |
 
 ## 現在の状態
@@ -34,3 +35,15 @@ mise x rust@1.100.1 -- cargo run --release -p mace-dev --bin loadcheck -- \
 ```
 
 既定値は TD §23 の初期負荷形状（100 Marker / 1000 simulated Participant、10 executions/marker、1 delivery/marker、1 mailbox/marker）である。`loadcheck` は T3 simulated authority-store load であり、B0〜B3 の製品価値比較や実 harness 推論を証明しない。
+
+## B0〜B3 試行の記録
+
+`evaluation-plan.md` §9 の証跡形式に合わせ、`scripts/collect-trial.sh` が frozen task を assemble し、指定コマンドを workspace で実行して `acceptance.sh` を評価する。
+
+```bash
+bash experiments/local-autonomy/scripts/collect-trial.sh \
+  --scenario LA-01 --condition B3 --run 1 \
+  -- <harness command...>
+```
+
+出力は `results/<UTC-date>/<scenario_id>/<condition>/run-<n>/` に `trial.json`、`command.txt`、`stdout.log`、`stderr.log`、`exit-code.txt`、`acceptance.log`、`acceptance-exit-code.txt`、`workspace/` を保存する。`trial.json` は skeleton であり、model / harness / inference / transfer / recovery は operator が実測に基づき記入する。`result` は `acceptance.sh` が同じ workspace で exit 0 のときだけ `pass` になる。
