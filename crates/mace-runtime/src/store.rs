@@ -1104,27 +1104,70 @@ impl SqliteStore {
         Ok(())
     }
 
+    /// Appends an event to its stream, registering the stream row on first
+    /// use. At-least-once ingest semantics (TD 13): an identical
+    /// `(stream_id, seq, event_id)` replay is deduplicated, while reusing a
+    /// seq or event_id for different content is an integrity violation.
+    /// Receipt, stream cursor and dedup state commit in one transaction.
     pub fn append_event(
         &self,
         event: &mace_protocol::types::EventEnvelope,
+        stream_kind: &str,
     ) -> Result<(), StoreError> {
         let c = self.lock()?;
         let tx = c.unchecked_transaction().map_err(db_err)?;
+        let sid = event.stream_id.to_string();
+        let seq = event.seq as i64;
+        let eid = event.event_id.to_string();
+        // Dedup: same (stream_id, seq, event_id, content) is an
+        // at-least-once replay; same id/seq with different content is an
+        // integrity violation (TD 13).
         let record =
             serde_json::to_string(event).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        let existing: Option<(String, String)> = tx
+            .query_row(
+                "SELECT event_id, record FROM events WHERE stream_id=?1 AND seq=?2",
+                params![sid, seq],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db_err)?;
+        if let Some((existing_eid, existing_record)) = existing {
+            if existing_eid == eid && existing_record == record {
+                tx.commit().map_err(db_err)?;
+                return Ok(());
+            }
+            return Err(StoreError::ConstraintViolation(
+                "event seq/id reused with different content".into(),
+            ));
+        }
+        // Same event_id at a different seq is also an integrity violation.
+        let dup_id: bool = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM events WHERE stream_id=?1 AND event_id=?2)",
+                params![sid, eid],
+                |r| r.get(0),
+            )
+            .map_err(db_err)?;
+        if dup_id {
+            return Err(StoreError::ConstraintViolation(
+                "event_id reused at a different seq".into(),
+            ));
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO event_streams (stream_id, kind, latest_seq)
+             VALUES (?1, ?2, 0)",
+            params![sid, stream_kind],
+        )
+        .map_err(db_err)?;
         tx.execute(
             "INSERT INTO events (stream_id, seq, event_id, record) VALUES (?1, ?2, ?3, ?4)",
-            params![
-                event.stream_id.to_string(),
-                event.seq as i64,
-                event.event_id.to_string(),
-                record
-            ],
+            params![sid, seq, eid, record],
         )
         .map_err(db_err)?;
         tx.execute(
             "UPDATE event_streams SET latest_seq=MAX(latest_seq, ?2) WHERE stream_id=?1",
-            params![event.stream_id.to_string(), event.seq as i64],
+            params![sid, seq],
         )
         .map_err(db_err)?;
         tx.commit().map_err(db_err)
@@ -1160,17 +1203,35 @@ impl SqliteStore {
             .collect()
     }
 
-    /// Highest contiguous seq present for a stream (for ack computation).
+    /// Highest contiguous seq present for a stream, measured as the dense
+    /// run starting at the lowest received seq (TD 13: only contiguous
+    /// seqs may be acked — a gap stalls the cursor, it does not skip).
     pub fn contiguous_seq(&self, stream_id: StreamId) -> Result<u64, StoreError> {
         let c = self.lock()?;
-        let n: i64 = c
-            .query_row(
-                "SELECT COUNT(*) FROM events WHERE stream_id=?1",
-                params![stream_id.to_string()],
-                |r| r.get(0),
-            )
+        let mut stmt = c
+            .prepare("SELECT seq FROM events WHERE stream_id=?1 ORDER BY seq")
             .map_err(db_err)?;
-        Ok(n as u64)
+        let seqs = stmt
+            .query_map(params![stream_id.to_string()], |r| r.get::<_, i64>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        let mut contiguous = 0i64;
+        let mut expected: Option<i64> = None;
+        for seq in seqs {
+            match expected {
+                None => {
+                    expected = Some(seq + 1);
+                    contiguous = seq;
+                }
+                Some(e) if seq == e => {
+                    expected = Some(seq + 1);
+                    contiguous = seq;
+                }
+                _ => break,
+            }
+        }
+        Ok(contiguous as u64)
     }
 
     pub fn ack_stream(&self, stream_id: StreamId, seq: u64) -> Result<(), StoreError> {
@@ -1578,6 +1639,79 @@ mod tests {
             store.unprocessed_mailbox(marker).unwrap()[0].delivered_generation,
             Some(3)
         );
+    }
+
+    // ---------- events / stream ordering (TD 13) ----------
+
+    fn sample_event(stream: StreamId, seq: u64) -> mace_protocol::types::EventEnvelope {
+        mace_protocol::types::EventEnvelope {
+            stream_id: stream,
+            seq,
+            event_id: EventId::new(),
+            execution_id: None,
+            kind: "test.event".into(),
+            payload: Some(serde_json::json!({"n": seq})),
+            payload_ref: None,
+            payload_digest: None,
+            observed_at: "2026-01-01T00:00:00Z".into(),
+        }
+    }
+
+    #[test]
+    fn event_append_dedups_replays_and_rejects_id_reuse() {
+        let store = SqliteStore::in_memory().unwrap();
+        let stream = StreamId::new();
+        let e = sample_event(stream, 1);
+        store.append_event(&e, "execution").unwrap();
+        // At-least-once replay of the identical envelope is deduplicated.
+        store.append_event(&e, "execution").unwrap();
+        assert_eq!(store.read_events(stream, 0, 10).unwrap().len(), 1);
+
+        // Same seq with a different event_id is an integrity violation.
+        let mut other = sample_event(stream, 1);
+        other.event_id = EventId::new();
+        assert!(matches!(
+            store.append_event(&other, "execution"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // Same seq+event_id with different content is also a violation.
+        let mut tampered = e.clone();
+        tampered.payload = Some(serde_json::json!({"n": 999}));
+        assert!(matches!(
+            store.append_event(&tampered, "execution"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // Same event_id at a different seq is a violation.
+        let mut moved = sample_event(stream, 2);
+        moved.event_id = e.event_id;
+        assert!(matches!(
+            store.append_event(&moved, "execution"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert_eq!(store.read_events(stream, 0, 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn contiguous_seq_stops_at_gap() {
+        let store = SqliteStore::in_memory().unwrap();
+        let stream = StreamId::new();
+        assert_eq!(store.contiguous_seq(stream).unwrap(), 0);
+        for seq in [1u64, 2, 4, 5] {
+            store
+                .append_event(&sample_event(stream, seq), "execution")
+                .unwrap();
+        }
+        // Seqs 1,2 are contiguous; 3 is missing so 4,5 cannot be acked
+        // past the gap (TD 13: 101/103 received, 102 missing -> ack 101).
+        assert_eq!(store.contiguous_seq(stream).unwrap(), 2);
+        store
+            .append_event(&sample_event(stream, 3), "execution")
+            .unwrap();
+        assert_eq!(store.contiguous_seq(stream).unwrap(), 5);
+        // latest_seq tracks the highest received seq regardless of gaps.
+        let streams = store.list_streams().unwrap();
+        assert_eq!(streams.len(), 1);
+        assert_eq!(streams[0].2, 5);
     }
 
     #[test]
