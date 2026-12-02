@@ -4,8 +4,8 @@
 //! rejection and undelivered-result retention over the real dispatch
 //! surface (`authority::dispatch` + `SqliteStore`).
 
-use mace_core::ids::{ExecutionId, MarkerId, ParticipantId, TargetId, TransferId};
-use mace_core::types::{ConnectivityState, Execution, ExecutionState};
+use mace_core::ids::{ExecutionId, InvocationId, MarkerId, ParticipantId, TargetId, TransferId};
+use mace_core::types::{ConnectivityState, Execution, ExecutionState, NativeRef};
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::authority::dispatch;
@@ -17,17 +17,17 @@ fn call(store: &SqliteStore, method: &str, params: Value) -> Result<Value, Strin
     dispatch(store, &req).map_err(|e| format!("{e:?}"))
 }
 
-fn create_marker(store: &SqliteStore) -> MarkerId {
+fn create_marker_with_anchor(store: &SqliteStore, project: &str, name: &str) -> MarkerId {
     let r = call(
         store,
         methods::method::ADMIN_MARKER_CREATE,
         json!({"marker": {
             "objective_anchor": {
                 "source_kind": "test",
-                "source_ref": "src",
+                "source_ref": format!("{project}/{name}"),
                 "revision": "0",
                 "content_digest": format!("sha256:{}", "0".repeat(64)),
-                "acceptance_refs": []
+                "acceptance_refs": [format!("ac:{project}/{name}")]
             },
             "policy_ref": "policy",
             "budget": null
@@ -35,6 +35,10 @@ fn create_marker(store: &SqliteStore) -> MarkerId {
     )
     .unwrap();
     r["marker_id"].as_str().unwrap().parse().unwrap()
+}
+
+fn create_marker(store: &SqliteStore) -> MarkerId {
+    create_marker_with_anchor(store, "fixture", "marker")
 }
 
 fn marker_event(store: &SqliteStore, mid: MarkerId, event: Value) {
@@ -74,6 +78,14 @@ fn marker(store: &SqliteStore, mid: MarkerId) -> Value {
         .clone()
 }
 
+fn submit_delivery_value(store: &SqliteStore, delivery: Value) -> Result<Value, String> {
+    call(
+        store,
+        methods::method::DELIVERY_SUBMIT,
+        json!({"delivery": delivery}),
+    )
+}
+
 fn submit_delivery(
     store: &SqliteStore,
     delivery_id: &str,
@@ -82,10 +94,9 @@ fn submit_delivery(
     generation: u64,
     payload: &str,
 ) -> Result<Value, String> {
-    call(
+    submit_delivery_value(
         store,
-        methods::method::DELIVERY_SUBMIT,
-        json!({"delivery": {
+        json!({
             "delivery_id": delivery_id,
             "marker_id": mid,
             "execution_id": exec,
@@ -94,8 +105,200 @@ fn submit_delivery(
             "mode": "normal",
             "payload_ref": payload,
             "payload_digest": format!("sha256:{}", "0".repeat(64))
+        }),
+    )
+}
+
+#[derive(Clone, Copy)]
+struct HarnessIds {
+    owner_a: ParticipantId,
+    owner_b: ParticipantId,
+    responder_c: ParticipantId,
+    claude_target: TargetId,
+    opencode_target: TargetId,
+}
+
+fn harness_ids() -> HarnessIds {
+    HarnessIds {
+        owner_a: ParticipantId::new(),
+        owner_b: ParticipantId::new(),
+        responder_c: ParticipantId::new(),
+        claude_target: TargetId::new(),
+        opencode_target: TargetId::new(),
+    }
+}
+
+fn register_participant_binding(store: &SqliteStore, id: ParticipantId, binding_kind: &str) {
+    call(
+        store,
+        methods::method::ADMIN_PARTICIPANT_REGISTER,
+        json!({"participant": {
+            "participant_id": id,
+            "binding_kinds": [binding_kind],
+            "wait_refs": [],
+            "capability_profile_ref": format!("cap-{binding_kind}"),
+            "status": "registered"
         }}),
     )
+    .unwrap();
+}
+
+fn register_target_binding(store: &SqliteStore, id: TargetId, binding_kind: &str) {
+    call(
+        store,
+        methods::method::ADMIN_TARGET_REGISTER,
+        json!({"target": {
+            "target_id": id,
+            "identity_fingerprint": format!("fp-{binding_kind}"),
+            "transport_config": {},
+            "capability_profile_ref": format!("cap-{binding_kind}")
+        }}),
+    )
+    .unwrap();
+}
+
+fn register_harnesses(store: &SqliteStore, ids: &HarnessIds) {
+    register_participant_binding(store, ids.owner_a, "claude-code");
+    register_participant_binding(store, ids.owner_b, "opencode");
+    register_participant_binding(store, ids.responder_c, "claude-code");
+    register_target_binding(store, ids.claude_target, "claude-code");
+    register_target_binding(store, ids.opencode_target, "opencode");
+}
+
+fn bind_session(
+    store: &SqliteStore,
+    execution_id: ExecutionId,
+    namespace: &str,
+    session_ref: &str,
+    participant_id: ParticipantId,
+) {
+    call(
+        store,
+        methods::method::ADMIN_SESSION_BIND,
+        json!({
+            "session_namespace": namespace,
+            "session_ref": session_ref,
+            "execution_id": execution_id,
+            "participant_id": participant_id
+        }),
+    )
+    .unwrap();
+}
+
+fn register_execution_for(
+    store: &SqliteStore,
+    mid: MarkerId,
+    execution_id: ExecutionId,
+    participant_id: ParticipantId,
+    target_id: TargetId,
+    binding_kind: &str,
+    session_ref: &str,
+) {
+    store
+        .upsert_execution(&Execution {
+            execution_id,
+            marker_id: mid,
+            participant_id,
+            target_id,
+            native_ref: Some(NativeRef {
+                binding_kind: binding_kind.into(),
+                session_namespace: binding_kind.into(),
+                session_ref: session_ref.into(),
+                run_ref: None,
+                process_identity: None,
+            }),
+            native_invocation_ref: Some(InvocationId::new()),
+            initiated_generation: 0,
+            state: ExecutionState::Idle,
+            connectivity: ConnectivityState::Connected,
+            current_grant_id: None,
+            last_observed_at: None,
+        })
+        .unwrap();
+    bind_session(
+        store,
+        execution_id,
+        binding_kind,
+        session_ref,
+        participant_id,
+    );
+}
+
+fn register_ab_executions(
+    store: &SqliteStore,
+    mid: MarkerId,
+    label: &str,
+    ids: &HarnessIds,
+) -> (ExecutionId, ExecutionId) {
+    let a = ExecutionId::new();
+    let b = ExecutionId::new();
+    register_execution_for(
+        store,
+        mid,
+        a,
+        ids.owner_a,
+        ids.claude_target,
+        "claude-code",
+        &format!("sess-{label}-a"),
+    );
+    register_execution_for(
+        store,
+        mid,
+        b,
+        ids.owner_b,
+        ids.opencode_target,
+        "opencode",
+        &format!("sess-{label}-b"),
+    );
+    (a, b)
+}
+
+fn delivery_transition(store: &SqliteStore, delivery_id: &str, event: Value) {
+    call(
+        store,
+        methods::method::DELIVERY_TRANSITION,
+        json!({
+            "delivery_id": delivery_id,
+            "event": event,
+            "actor": "multi-marker-fixture"
+        }),
+    )
+    .unwrap();
+}
+
+fn delivery_complete(store: &SqliteStore, delivery_id: &str, result_ref: &str) -> Value {
+    call(
+        store,
+        methods::method::DELIVERY_COMPLETE,
+        json!({
+            "delivery_id": delivery_id,
+            "result_ref": result_ref,
+            "actor": "multi-marker-fixture"
+        }),
+    )
+    .unwrap()
+}
+
+fn await_delivery(store: &SqliteStore, params: Value) -> Value {
+    call(store, methods::method::DELIVERY_AWAIT, params).unwrap()
+}
+
+fn evaluate_marker(store: &SqliteStore, mid: MarkerId, forced_reevaluation: bool) -> Value {
+    call(
+        store,
+        methods::method::ADMIN_MARKER_EVALUATE,
+        json!({"marker_id": mid, "forced_reevaluation": forced_reevaluation}),
+    )
+    .unwrap()
+}
+
+fn marker_ids(store: &SqliteStore) -> Vec<MarkerId> {
+    call(store, methods::method::ADMIN_MARKER_LIST, json!({})).unwrap()["markers"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|m| m.as_str().unwrap().parse().unwrap())
+        .collect()
 }
 
 #[test]
@@ -404,6 +607,404 @@ fn undelivered_results_survive_authority_restart() {
         let m = marker(&store, mid);
         assert_eq!(m["status"], "active");
     }
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn two_project_harness_fixture_covers_transfer_reevaluation_and_faults() {
+    // Project has no domain entity yet; the persisted boundary is the
+    // project-local authority store (`.mace/authority.db`). Two stores model
+    // the issue's two projects without inventing a fixture-only grouping.
+    let dir = std::env::temp_dir().join(format!("mace-m13-projects-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("project-a")).unwrap();
+    std::fs::create_dir_all(dir.join("project-b")).unwrap();
+    let store_a = SqliteStore::open(&dir.join("project-a").join("authority.db")).unwrap();
+    let store_b = SqliteStore::open(&dir.join("project-b").join("authority.db")).unwrap();
+    let ids = harness_ids();
+    register_harnesses(&store_a, &ids);
+    register_harnesses(&store_b, &ids);
+
+    // Project A: two markers. PA1 carries term reevaluation, A->B transfer,
+    // independent C native_reply retention and the normal-path checks.
+    let pa1 = create_marker_with_anchor(&store_a, "project-a", "pa1");
+    let pa2 = create_marker_with_anchor(&store_a, "project-a", "pa2");
+    let (pa1_a, pa1_b) = register_ab_executions(&store_a, pa1, "pa1", &ids);
+    let pa1_c = ExecutionId::new();
+    register_execution_for(
+        &store_a,
+        pa1,
+        pa1_c,
+        ids.responder_c,
+        ids.claude_target,
+        "claude-code",
+        "sess-pa1-c",
+    );
+    let (pa2_a, _pa2_b) = register_ab_executions(&store_a, pa2, "pa2", &ids);
+    assert_eq!(marker_ids(&store_a).len(), 2);
+
+    marker_event(
+        &store_a,
+        pa1,
+        json!({"event": "ownership_acquired", "bearer_execution_id": pa1_a}),
+    );
+    let renew_eval = evaluate_marker(&store_a, pa1, false);
+    assert_eq!(renew_eval["decision"], "renew");
+    assert_eq!(renew_eval["reason"], "ordinary_boundary");
+    marker_event(
+        &store_a,
+        pa1,
+        json!({"event": "ordinary_boundary", "renew_allowed": true}),
+    );
+    let forced = evaluate_marker(&store_a, pa1, true);
+    assert_eq!(forced["decision"], "evaluate");
+    assert_eq!(forced["reason"], "forced_reevaluation");
+    let pa1_term = marker(&store_a, pa1);
+    assert_eq!(pa1_term["status"], "active");
+    assert_eq!(pa1_term["current_generation"], 1);
+    assert_eq!(pa1_term["term_seq"], 2);
+
+    // PA2 stays an independent second marker in the same project.
+    marker_event(
+        &store_a,
+        pa2,
+        json!({"event": "ownership_acquired", "bearer_execution_id": pa2_a}),
+    );
+    submit_delivery(
+        &store_a,
+        "a2000000-0000-4000-8000-000000000001",
+        pa2,
+        pa2_a,
+        1,
+        "project-a/pa2/input",
+    )
+    .unwrap();
+
+    // PA1 request plus C's independent native_reply; duplicate submit and a
+    // pseudo-transport disconnect/reconcile are folded into the same epoch.
+    let req_id = "a1000000-0000-4000-8000-000000000001";
+    let res_id = "a1000000-0000-4000-8000-000000000002";
+    let req = json!({
+        "delivery_id": req_id,
+        "marker_id": pa1,
+        "execution_id": pa1_a,
+        "expected_generation": 1,
+        "address": {"kind": "marker"},
+        "mode": "normal",
+        "payload_ref": "project-a/pa1/request",
+        "payload_digest": format!("sha256:{}", "0".repeat(64)),
+        "originator": ids.owner_a
+    });
+    let req_res = submit_delivery_value(&store_a, req.clone()).unwrap();
+    assert_eq!(req_res["state"], "host_accepted");
+    assert_eq!(req_res["replayed"], false);
+    let dup = submit_delivery_value(&store_a, req).unwrap();
+    assert_eq!(dup["replayed"], true);
+
+    submit_delivery_value(
+        &store_a,
+        json!({
+            "delivery_id": res_id,
+            "marker_id": pa1,
+            "execution_id": pa1_c,
+            "expected_generation": 1,
+            "address": {"kind": "marker"},
+            "mode": "native_reply",
+            "payload_ref": "project-a/pa1/result-c",
+            "payload_digest": format!("sha256:{}", "0".repeat(64)),
+            "originator": ids.responder_c,
+            "reply_to": req_id
+        }),
+    )
+    .unwrap();
+
+    delivery_transition(&store_a, req_id, json!({"event": "connection_lost"}));
+    let lost = await_delivery(&store_a, json!({"delivery_id": req_id, "timeout_ms": 1}));
+    assert_eq!(lost["delivery"]["state"], "unknown");
+    delivery_transition(
+        &store_a,
+        req_id,
+        json!({"event": "reconciled", "state": "host_accepted"}),
+    );
+
+    // Reevaluation selects the transfer; C's reply remains awaitable while
+    // normal mailbox delivery is held, then survives the epoch commit.
+    marker_event(&store_a, pa1, json!({"event": "reevaluation_required"}));
+    let transfer = TransferId::new();
+    marker_event(
+        &store_a,
+        pa1,
+        json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": pa1_b
+        }),
+    );
+    let held_reply = await_delivery(&store_a, json!({"reply_to": req_id, "timeout_ms": 1}));
+    assert_eq!(held_reply["delivery"]["delivery_id"], res_id);
+    let commit = call(
+        &store_a,
+        methods::method::ADMIN_MARKER_COMMIT,
+        json!({
+            "marker_id": pa1,
+            "transfer_id": transfer,
+            "new_bearer": pa1_b
+        }),
+    )
+    .unwrap();
+    assert_eq!(commit["generation"], 2);
+    marker_event(&store_a, pa1, json!({"event": "activation_confirmed"}));
+    let pa1_after = marker(&store_a, pa1);
+    assert_eq!(pa1_after["status"], "active");
+    assert_eq!(
+        pa1_after["bearer_execution_id"].as_str().unwrap(),
+        pa1_b.to_string()
+    );
+    assert_eq!(pa1_after["current_generation"], 2);
+    assert_eq!(pa1_after["term_seq"], 3);
+
+    // The normal native path still works on the new epoch: submit, await,
+    // native_accepted, complete.
+    let req2_id = "a1000000-0000-4000-8000-000000000003";
+    submit_delivery_value(
+        &store_a,
+        json!({
+            "delivery_id": req2_id,
+            "marker_id": pa1,
+            "execution_id": pa1_b,
+            "expected_generation": 2,
+            "address": {"kind": "participant", "participant_id": ids.owner_b},
+            "mode": "normal",
+            "payload_ref": "project-a/pa1/gen2",
+            "payload_digest": format!("sha256:{}", "0".repeat(64)),
+            "originator": ids.owner_a
+        }),
+    )
+    .unwrap();
+    let surfaced = await_delivery(
+        &store_a,
+        json!({"participant_id": ids.owner_b, "timeout_ms": 1}),
+    );
+    assert_eq!(surfaced["delivery"]["delivery_id"], req2_id);
+    delivery_transition(&store_a, req2_id, json!({"event": "native_accepted"}));
+    let completed = delivery_complete(&store_a, req2_id, "result://pa1-b");
+    assert_eq!(completed["state"], "consumed");
+
+    // Old-epoch fencing: generation 1 is rejected for new owner work, and
+    // the pre-transfer normal delivery stays masked instead of leaking to B.
+    let stale = submit_delivery(
+        &store_a,
+        "a1000000-0000-4000-8000-000000000004",
+        pa1,
+        pa1_b,
+        1,
+        "project-a/pa1/stale",
+    );
+    assert!(stale.is_err());
+    let masked = await_delivery(
+        &store_a,
+        json!({
+            "marker_id": pa1,
+            "states": ["host_accepted"],
+            "exclude_delivery_ids": [res_id, req2_id],
+            "timeout_ms": 1
+        }),
+    );
+    assert_eq!(masked["timed_out"], true);
+
+    // C's undelivered result is still retained and correlatable at the end.
+    let retained = await_delivery(&store_a, json!({"reply_to": req_id, "timeout_ms": 1}));
+    assert_eq!(retained["delivery"]["delivery_id"], res_id);
+    assert_eq!(retained["delivery"]["mode"], "native_reply");
+    assert_eq!(
+        retained["delivery"]["originator"].as_str().unwrap(),
+        ids.responder_c.to_string()
+    );
+
+    // Project B: a second authority store with its own two markers, the same
+    // two harness identities, term renewal and an individually stopped marker.
+    let pb1 = create_marker_with_anchor(&store_b, "project-b", "pb1");
+    let pb2 = create_marker_with_anchor(&store_b, "project-b", "pb2");
+    let (pb1_a, _pb1_b) = register_ab_executions(&store_b, pb1, "pb1", &ids);
+    let (_pb2_a, pb2_b) = register_ab_executions(&store_b, pb2, "pb2", &ids);
+    assert_eq!(marker_ids(&store_b).len(), 2);
+
+    marker_event(
+        &store_b,
+        pb1,
+        json!({"event": "ownership_acquired", "bearer_execution_id": pb1_a}),
+    );
+    marker_event(
+        &store_b,
+        pb1,
+        json!({"event": "ordinary_boundary", "renew_allowed": true}),
+    );
+    submit_delivery(
+        &store_b,
+        "b1000000-0000-4000-8000-000000000001",
+        pb1,
+        pb1_a,
+        1,
+        "project-b/pb1/input",
+    )
+    .unwrap();
+
+    marker_event(
+        &store_b,
+        pb2,
+        json!({"event": "ownership_acquired", "bearer_execution_id": pb2_b}),
+    );
+    submit_delivery(
+        &store_b,
+        "b2000000-0000-4000-8000-000000000001",
+        pb2,
+        pb2_b,
+        1,
+        "project-b/pb2/input",
+    )
+    .unwrap();
+    call(
+        &store_b,
+        methods::method::ADMIN_MARKER_STOP,
+        json!({"marker_id": pb2, "reason": "project-b scoped stop"}),
+    )
+    .unwrap();
+    assert_eq!(marker(&store_b, pb2)["status"], "closed");
+    assert!(
+        submit_delivery(
+            &store_b,
+            "b2000000-0000-4000-8000-000000000002",
+            pb2,
+            pb2_b,
+            1,
+            "project-b/pb2/after-stop",
+        )
+        .is_err()
+    );
+    let pb1_after = marker(&store_b, pb1);
+    assert_eq!(pb1_after["status"], "active");
+    assert_eq!(pb1_after["current_generation"], 1);
+    assert_eq!(pb1_after["term_seq"], 2);
+
+    // Cross-project scope checks: project B cannot address project A's
+    // marker, cannot correlate project A's reply target, and cannot await it.
+    let cross_marker = submit_delivery_value(
+        &store_b,
+        json!({
+            "delivery_id": "c0000000-0000-4000-8000-000000000001",
+            "marker_id": pa1,
+            "execution_id": pb1_a,
+            "expected_generation": 2,
+            "address": {"kind": "marker"},
+            "mode": "normal",
+            "payload_ref": "cross-project",
+            "payload_digest": format!("sha256:{}", "0".repeat(64))
+        }),
+    );
+    assert!(cross_marker.is_err());
+    let cross_reply = submit_delivery_value(
+        &store_b,
+        json!({
+            "delivery_id": "c0000000-0000-4000-8000-000000000002",
+            "marker_id": pb1,
+            "execution_id": pb1_a,
+            "expected_generation": 1,
+            "address": {"kind": "marker"},
+            "mode": "native_reply",
+            "payload_ref": "cross-project-reply",
+            "payload_digest": format!("sha256:{}", "0".repeat(64)),
+            "reply_to": req_id
+        }),
+    );
+    assert!(cross_reply.is_err());
+    let cross_await = await_delivery(&store_b, json!({"delivery_id": res_id, "timeout_ms": 1}));
+    assert_eq!(cross_await["timed_out"], true);
+
+    // Final-state proof: exactly two markers per project, one bearer each,
+    // no pre-transfer bearer left on PA1, and deliveries stay marker-scoped.
+    assert_eq!(marker_ids(&store_a).len(), 2);
+    assert_eq!(marker_ids(&store_b).len(), 2);
+    for m in [
+        marker(&store_a, pa2),
+        marker(&store_b, pb1),
+        marker(&store_b, pb2),
+    ] {
+        assert!(m["bearer_execution_id"].is_string());
+    }
+    assert_ne!(
+        pa1_after["bearer_execution_id"].as_str().unwrap(),
+        pa1_a.to_string()
+    );
+    let pa1_list = call(
+        &store_a,
+        methods::method::DELIVERY_LIST,
+        json!({"marker_id": pa1}),
+    )
+    .unwrap();
+    let pa1_deliveries = pa1_list["deliveries"].as_array().unwrap();
+    assert_eq!(pa1_deliveries.len(), 3);
+    assert!(
+        pa1_deliveries
+            .iter()
+            .all(|d| d["marker_id"].as_str().unwrap() == pa1.to_string())
+    );
+    let pb1_list = call(
+        &store_b,
+        methods::method::DELIVERY_LIST,
+        json!({"marker_id": pb1}),
+    )
+    .unwrap();
+    assert_eq!(pb1_list["deliveries"].as_array().unwrap().len(), 1);
+
+    // Two harness identities are real bindings, not labels: participants
+    // carry distinct binding kinds and native sessions resolve per harness.
+    let owner_a_participant = call(
+        &store_a,
+        methods::method::ADMIN_PARTICIPANT_GET,
+        json!({"participant_id": ids.owner_a}),
+    )
+    .unwrap();
+    assert_eq!(
+        owner_a_participant["participant"]["binding_kinds"][0],
+        "claude-code"
+    );
+    let owner_b_participant = call(
+        &store_a,
+        methods::method::ADMIN_PARTICIPANT_GET,
+        json!({"participant_id": ids.owner_b}),
+    )
+    .unwrap();
+    assert_eq!(
+        owner_b_participant["participant"]["binding_kinds"][0],
+        "opencode"
+    );
+    let owner_b_sessions = call(
+        &store_a,
+        methods::method::ADMIN_SESSION_FIND,
+        json!({"participant_id": ids.owner_b}),
+    )
+    .unwrap();
+    assert!(
+        owner_b_sessions["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["session_namespace"] == "opencode" && b["session_ref"] == "sess-pa1-b")
+    );
+    let owner_a_sessions = call(
+        &store_a,
+        methods::method::ADMIN_SESSION_FIND,
+        json!({"participant_id": ids.owner_a}),
+    )
+    .unwrap();
+    assert!(
+        owner_a_sessions["bindings"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|b| b["session_namespace"] == "claude-code" && b["session_ref"] == "sess-pa1-a")
+    );
 
     let _ = std::fs::remove_dir_all(&dir);
 }
