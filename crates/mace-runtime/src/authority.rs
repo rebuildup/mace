@@ -45,8 +45,28 @@ pub fn dispatch_with_clock(
     req: &JsonRpcRequest,
     clock: &dyn Clock,
 ) -> Result<Value, JsonRpcError> {
+    dispatch_with_advisory(store, req, clock, None)
+}
+
+/// Dispatch with an injected advisory runner (TD 10). Only
+/// `admin.marker.advise` consumes the runner; every other method behaves
+/// exactly as [`dispatch_with_clock`]. A `None` runner makes advise report
+/// the deterministic fallback — never an error.
+pub fn dispatch_with_advisory(
+    store: &SqliteStore,
+    req: &JsonRpcRequest,
+    clock: &dyn Clock,
+    advisory_runner: Option<&dyn crate::advisory::AdvisoryRunner>,
+) -> Result<Value, JsonRpcError> {
     req.validate()
         .map_err(|e| JsonRpcError::from_code(ErrorCode::InvalidRequest, e.to_string()))?;
+    if req.method == methods::method::ADMIN_MARKER_ADVISE {
+        if let Some(op) = req.operation_id {
+            let _ = op; // advise is read-only; operation_id is accepted but not journaled
+        }
+        let p: AdminMarkerAdviseParams = parse(req.params.clone())?;
+        return advise_marker(store, p, clock, advisory_runner);
+    }
     if let Some(op) = req.operation_id {
         if journaled_method(&req.method) {
             return dispatch_journaled(store, req, op, clock);
@@ -1526,6 +1546,67 @@ fn evaluate_marker(
         wait_ref,
     })
     .unwrap())
+}
+
+/// Snake-case kind for a mandatory-policy decision (shared by evaluate and
+/// advise result surfaces).
+fn gov_decision_kind(d: &governance::GovernanceDecision) -> &'static str {
+    match d {
+        governance::GovernanceDecision::Stop { .. } => "stop",
+        governance::GovernanceDecision::Close { .. } => "close",
+        governance::GovernanceDecision::Revoke { .. } => "revoke",
+        governance::GovernanceDecision::Block { .. } => "block",
+        governance::GovernanceDecision::Reconcile { .. } => "reconcile",
+        governance::GovernanceDecision::SelectOwner { .. } => "select_owner",
+        governance::GovernanceDecision::Evaluate { .. } => "evaluate",
+        governance::GovernanceDecision::Await { .. } => "await",
+        governance::GovernanceDecision::Deliver { .. } => "deliver",
+        governance::GovernanceDecision::Renew { .. } => "renew",
+        governance::GovernanceDecision::NoAction { .. } => "no_action",
+    }
+}
+
+/// `admin.marker.advise` — one advisory cycle (TD 10). Read-only: the
+/// validated proposal or the deterministic fallback is reported; applying
+/// either stays on the marker event/commit paths.
+fn advise_marker(
+    store: &SqliteStore,
+    p: AdminMarkerAdviseParams,
+    clock: &dyn Clock,
+    runner: Option<&dyn crate::advisory::AdvisoryRunner>,
+) -> Result<Value, JsonRpcError> {
+    let exec = crate::advisory::execute_advisory(store, clock, runner, p.marker_id, p.trigger)?;
+    let result = match exec {
+        crate::advisory::AdvisoryExecution::Proposed { response, attempts } => {
+            let decision = serde_json::to_value(response.decision)
+                .ok()
+                .and_then(|v| v.as_str().map(str::to_string))
+                .unwrap_or_default();
+            AdminMarkerAdviseResult {
+                marker_id: p.marker_id,
+                outcome: "proposed".into(),
+                decision,
+                reason: response.reason,
+                attempts,
+                fallback_reason: None,
+                candidate: response.candidate,
+                wait_ref: response.wait_ref,
+            }
+        }
+        crate::advisory::AdvisoryExecution::Fallback { reason, decision } => {
+            AdminMarkerAdviseResult {
+                marker_id: p.marker_id,
+                outcome: "fallback".into(),
+                decision: gov_decision_kind(&decision).to_string(),
+                reason: decision.reason().to_string(),
+                attempts: 0,
+                fallback_reason: Some(reason),
+                candidate: None,
+                wait_ref: None,
+            }
+        }
+    };
+    Ok(serde_json::to_value(result).unwrap())
 }
 
 fn commit_marker_transfer(
@@ -3853,5 +3934,48 @@ mod tests {
         let res = evaluate_call(&store, mid, false);
         assert_eq!(res["decision"], "evaluate");
         assert_eq!(res["reason"], "forced_reevaluation");
+    }
+
+    #[test]
+    fn marker_advise_reports_fallback_without_runner() {
+        let (store, mid) = store_with_evidence_marker();
+        let bearer = ExecutionId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer}))
+            .unwrap();
+        ev(serde_json::json!({"event": "reevaluation_required"})).unwrap();
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Evaluating);
+
+        // No advisory runner configured: the deterministic mandatory policy
+        // answers instead of erroring (TD 10.9 fallback).
+        let res = dispatch(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_ADVISE,
+                serde_json::json!({"marker_id": mid, "trigger": "undecidable"}),
+            ),
+        )
+        .unwrap();
+        assert_eq!(res["outcome"], "fallback");
+        assert_eq!(res["decision"], "block");
+        assert_eq!(res["fallback_reason"], "advisory_isolation_unsupported");
+
+        // Advisory on a non-Evaluating marker is a precondition failure.
+        ev(serde_json::json!({"event": "no_safe_transition"})).unwrap();
+        let err = dispatch(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_ADVISE,
+                serde_json::json!({"marker_id": mid, "trigger": "undecidable"}),
+            ),
+        )
+        .unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
     }
 }
