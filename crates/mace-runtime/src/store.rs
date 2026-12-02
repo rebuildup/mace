@@ -16,7 +16,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -167,6 +167,22 @@ const MIGRATIONS: &[&str] = &[
         attached_at TEXT NOT NULL
     );
     ",
+    // v4: durable operation receipts (TD 12.3 / 17). Every state-changing
+    // request carries a persistent operation_id; same ID + same content
+    // replays the recorded result, different content is an integrity
+    // violation, and an interrupted operation is never re-executed
+    // blindly (INV-07).
+    "
+    CREATE TABLE IF NOT EXISTS operation_receipts (
+        operation_id TEXT PRIMARY KEY,
+        method TEXT NOT NULL,
+        params_digest TEXT NOT NULL,
+        state TEXT NOT NULL,
+        result TEXT,
+        recorded_at TEXT NOT NULL,
+        completed_at TEXT
+    );
+    ",
 ];
 
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
@@ -191,6 +207,25 @@ pub enum AttachOutcome {
     Stale { current: u64 },
     /// The recorded connection belongs to a different authority/target.
     IdentityConflict,
+}
+
+/// Lifecycle of a durable operation receipt.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReceiptState {
+    /// Recorded but the operation has not reported a result; a replay
+    /// must reconcile rather than re-execute (INV-07).
+    InFlight,
+    /// The recorded result is replayed verbatim.
+    Completed,
+}
+
+/// Durable record of one state-changing operation (TD 12.3).
+#[derive(Debug, Clone)]
+pub struct OperationReceipt {
+    pub method: String,
+    pub params_digest: String,
+    pub state: ReceiptState,
+    pub result: Option<serde_json::Value>,
 }
 
 impl SqliteStore {
@@ -230,7 +265,7 @@ impl SqliteStore {
                         'execution_grants','session_bindings','mailbox_entries',
                         'deliveries','event_streams','events','stream_acks',
                         'outbox','verification_evidence','transition_log',
-                        'host_connections')",
+                        'host_connections','operation_receipts')",
                     [],
                     |r| r.get::<_, i64>(0),
                 )
@@ -1236,6 +1271,104 @@ impl SqliteStore {
         .optional()
         .map_err(db_err)?
         .map(|g| g as u64))
+    }
+
+    // ---------- operation receipts ----------
+
+    /// Reads the durable receipt for `operation_id`, if any.
+    pub fn operation_receipt(
+        &self,
+        operation_id: OperationId,
+    ) -> Result<Option<OperationReceipt>, StoreError> {
+        let c = self.lock()?;
+        let row = c
+            .query_row(
+                "SELECT method, params_digest, state, result
+                 FROM operation_receipts WHERE operation_id=?1",
+                params![operation_id.to_string()],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, String>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(db_err)?;
+        row.map(|(method, digest, state, result)| {
+            let state = match state.as_str() {
+                "completed" => ReceiptState::Completed,
+                _ => ReceiptState::InFlight,
+            };
+            let result = result
+                .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+                .transpose()?;
+            Ok(OperationReceipt {
+                method,
+                params_digest: digest,
+                state,
+                result,
+            })
+        })
+        .transpose()
+    }
+
+    /// Records an in-flight receipt before the operation runs. Returns
+    /// `false` when a receipt already exists (concurrent duplicate); the
+    /// caller must re-read and apply replay rules.
+    pub fn record_operation_receipt(
+        &self,
+        operation_id: OperationId,
+        method: &str,
+        params_digest: &str,
+        recorded_at: &str,
+    ) -> Result<bool, StoreError> {
+        let c = self.lock()?;
+        let n = c
+            .execute(
+                "INSERT OR IGNORE INTO operation_receipts
+                    (operation_id, method, params_digest, state, result,
+                     recorded_at, completed_at)
+                 VALUES (?1, ?2, ?3, 'in_flight', NULL, ?4, NULL)",
+                params![operation_id.to_string(), method, params_digest, recorded_at],
+            )
+            .map_err(db_err)?;
+        Ok(n == 1)
+    }
+
+    /// Marks an in-flight receipt completed with its recorded result.
+    pub fn complete_operation_receipt(
+        &self,
+        operation_id: OperationId,
+        result: &serde_json::Value,
+        completed_at: &str,
+    ) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let result_json =
+            serde_json::to_string(result).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "UPDATE operation_receipts
+             SET state='completed', result=?2, completed_at=?3
+             WHERE operation_id=?1 AND state='in_flight'",
+            params![operation_id.to_string(), result_json, completed_at],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    /// Removes an in-flight receipt after the operation reported an error,
+    /// so a clean retry is not blocked by a phantom in-flight record.
+    pub fn abort_operation_receipt(&self, operation_id: OperationId) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        c.execute(
+            "DELETE FROM operation_receipts
+             WHERE operation_id=?1 AND state='in_flight'",
+            params![operation_id.to_string()],
+        )
+        .map_err(db_err)?;
+        Ok(())
     }
 
     // ---------- evidence ----------
