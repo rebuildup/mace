@@ -10,7 +10,7 @@ use mace_core::governance;
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::time::{DurationMs, Timestamp};
-use mace_core::traits::{Clock, StoreError, TransitionRecord};
+use mace_core::traits::{CapabilityStatus, Clock, StoreError, TransitionRecord};
 use mace_core::types::*;
 use mace_protocol::error::ErrorCode;
 use mace_protocol::jsonrpc::{JsonRpcError, JsonRpcRequest};
@@ -444,6 +444,10 @@ fn dispatch_inner(
         methods::method::ADMIN_MARKER_COMMIT => {
             let p: AdminMarkerCommitParams = parse(params)?;
             commit_marker_transfer(store, p, clock)
+        }
+        methods::method::ADMIN_MARKER_EVALUATE => {
+            let p: AdminMarkerEvaluateParams = parse(params)?;
+            evaluate_marker(store, p, clock)
         }
         methods::method::ADMIN_SESSION_BIND => {
             let p: AdminSessionBindParams = parse(params)?;
@@ -1376,6 +1380,136 @@ fn execution_cancel(store: &SqliteStore, p: ExecutionCancelParams) -> Result<Val
         execution_id: e.execution_id,
         observation,
         state,
+    })
+    .unwrap())
+}
+
+/// `admin.marker.evaluate` — read-only mandatory-policy evaluation (TD 10).
+/// Builds the [`governance::GovernanceSnapshot`] from authoritative store
+/// state and returns the deterministic decision. Inputs the store cannot
+/// yet source are conservative: capability profiles are not persisted, so
+/// every candidate reports `Unverified` (ineligible) until a capability
+/// registry lands; `verified_wait_ref` is always `None` (no verified wait
+/// source exists yet); `finish_requested` stays `false` because Finish is
+/// driven through `admin.marker.event` + evidence, not this surface.
+fn evaluate_marker(
+    store: &SqliteStore,
+    p: AdminMarkerEvaluateParams,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
+    let marker = store
+        .get_marker(p.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    reject_fenced_lease(&marker)?;
+
+    let terms = store.list_terms(marker.marker_id).map_err(store_err)?;
+    let term = match marker.current_term_id {
+        Some(id) => store.get_term(id).map_err(store_err)?,
+        None => None,
+    }
+    .or_else(|| terms.last().cloned());
+    let budget_started_at = terms.first().map(|t| t.started_at);
+
+    let executions = store.list_executions(marker.marker_id).map_err(store_err)?;
+    let mut candidates = Vec::new();
+    let mut current_participant_id = None;
+    let mut owner_unusable = false;
+    for e in &executions {
+        let participant = store.get_participant(e.participant_id).map_err(store_err)?;
+        if Some(e.execution_id) == marker.bearer_execution_id {
+            current_participant_id = Some(e.participant_id);
+            owner_unusable = e.state.is_terminal();
+        }
+        if e.state.is_terminal() {
+            continue;
+        }
+        candidates.push(governance::GovernanceCandidate {
+            execution_id: e.execution_id,
+            participant_id: e.participant_id,
+            // No priority registry exists yet; stable id order decides.
+            priority: 0,
+            // Capability profiles are not persisted; Unverified keeps the
+            // candidate ineligible until a registry lands (fail-closed).
+            capability: CapabilityStatus::Unverified,
+            condition_met: false,
+            permissions_ok: participant
+                .as_ref()
+                .is_some_and(|p| p.status == ParticipantStatus::Registered),
+            environment_ok: e.connectivity == ConnectivityState::Connected,
+            budget_ok: true,
+            term_ok: true,
+            session_exclusive_ok: true,
+            safe_coexistence_ok: true,
+        });
+    }
+
+    let mut registered_wait_refs = std::collections::BTreeSet::new();
+    for participant in store.list_participants().map_err(store_err)? {
+        if participant.status == ParticipantStatus::Registered {
+            for w in &participant.wait_refs {
+                registered_wait_refs.insert(w.clone());
+            }
+        }
+    }
+
+    let executable_inputs = store
+        .list_deliveries(Some(marker.marker_id))
+        .map_err(store_err)?
+        .iter()
+        .filter(|d| d.state != DeliveryState::Consumed)
+        .count();
+
+    let snapshot = governance::GovernanceSnapshot {
+        marker: marker.clone(),
+        now: Timestamp(clock.now().0),
+        term,
+        budget_started_at,
+        candidates,
+        current_participant_id,
+        failed_candidates: std::collections::BTreeSet::new(),
+        stop_confirmed: false,
+        close_confirmed: false,
+        finish_requested: false,
+        permission_violation: false,
+        old_side_effect_unknown: false,
+        owner_unusable,
+        forced_reevaluation: p.forced_reevaluation,
+        verified_wait_ref: None,
+        registered_wait_refs,
+        executable_inputs,
+        renew_allowed: marker.status == MarkerStatus::Active,
+        evidence: store.list_evidence(marker.marker_id).map_err(store_err)?,
+        verification_policy: store
+            .get_verification_policy(marker.marker_id)
+            .map_err(store_err)?
+            .unwrap_or_default(),
+    };
+
+    let decision = governance::evaluate(&snapshot);
+    let (kind, candidate, wait_ref) = match &decision {
+        governance::GovernanceDecision::Stop { .. } => ("stop", None, None),
+        governance::GovernanceDecision::Close { .. } => ("close", None, None),
+        governance::GovernanceDecision::Revoke { .. } => ("revoke", None, None),
+        governance::GovernanceDecision::Block { .. } => ("block", None, None),
+        governance::GovernanceDecision::Reconcile { .. } => ("reconcile", None, None),
+        governance::GovernanceDecision::SelectOwner { candidate, .. } => {
+            ("select_owner", Some(*candidate), None)
+        }
+        governance::GovernanceDecision::Evaluate { .. } => ("evaluate", None, None),
+        governance::GovernanceDecision::Await { wait_ref, .. } => {
+            ("await", None, Some(wait_ref.clone()))
+        }
+        governance::GovernanceDecision::Deliver { .. } => ("deliver", None, None),
+        governance::GovernanceDecision::Renew { .. } => ("renew", None, None),
+        governance::GovernanceDecision::NoAction { .. } => ("no_action", None, None),
+    };
+    Ok(serde_json::to_value(AdminMarkerEvaluateResult {
+        marker_id: marker.marker_id,
+        decision: kind.to_string(),
+        reason: decision.reason().to_string(),
+        candidate,
+        wait_ref,
     })
     .unwrap())
 }
@@ -3628,5 +3762,82 @@ mod tests {
         }
         ev(serde_json::json!({"event": "finish_verified"})).unwrap();
         assert_eq!(marker_get(&store, mid).status, MarkerStatus::Closed);
+    }
+
+    fn evaluate_call(store: &SqliteStore, mid: MarkerId, forced: bool) -> Value {
+        dispatch(
+            store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_EVALUATE,
+                serde_json::json!({"marker_id": mid, "forced_reevaluation": forced}),
+            ),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn marker_evaluate_reports_mandatory_decision() {
+        let (store, mid) = store_with_evidence_marker();
+
+        // Unowned marker: no safe basis -> insufficient_basis evaluation.
+        let res = evaluate_call(&store, mid, false);
+        assert_eq!(res["decision"], "evaluate");
+        assert_eq!(res["reason"], "insufficient_basis");
+
+        // Active at an ordinary boundary with no pending input -> renew.
+        let bearer = ExecutionId::new();
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({"marker_id": mid, "event": {
+                "event": "ownership_acquired",
+                "bearer_execution_id": bearer
+            }}),
+        )
+        .unwrap();
+        let res = evaluate_call(&store, mid, false);
+        assert_eq!(res["decision"], "renew");
+        assert_eq!(res["reason"], "ordinary_boundary");
+
+        // Caller-asserted forced reevaluation wins over ordinary renew.
+        let res = evaluate_call(&store, mid, true);
+        assert_eq!(res["decision"], "evaluate");
+        assert_eq!(res["reason"], "forced_reevaluation");
+
+        // Executable unprocessed input is delivered before any renew.
+        let generation = marker_get(&store, mid).current_generation;
+        submit_gen(&store, mid, generation).unwrap();
+        let res = evaluate_call(&store, mid, false);
+        assert_eq!(res["decision"], "deliver");
+        assert_eq!(res["reason"], "executable_input");
+    }
+
+    #[test]
+    fn marker_evaluate_flags_verification_failure_threshold() {
+        let (store, mid) = store_with_evidence_marker();
+        let bearer = ExecutionId::new();
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({"marker_id": mid, "event": {
+                "event": "ownership_acquired",
+                "bearer_execution_id": bearer
+            }}),
+        )
+        .unwrap();
+
+        // Two consecutive failures on the same acceptance ref reach the
+        // policy cap (failure counting is scoped per acceptance ref).
+        for i in 0..2 {
+            call(
+                &store,
+                methods::method::EVIDENCE_RECORD,
+                evidence_params(mid, "ac:1", &format!("fail-{i}"), "fail"),
+            )
+            .unwrap();
+        }
+        let res = evaluate_call(&store, mid, false);
+        assert_eq!(res["decision"], "evaluate");
+        assert_eq!(res["reason"], "forced_reevaluation");
     }
 }
