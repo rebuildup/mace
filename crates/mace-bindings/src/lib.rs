@@ -7,6 +7,7 @@
 #![forbid(unsafe_code)]
 
 pub mod acp;
+mod advisory;
 pub mod claude_code;
 pub mod opencode;
 
@@ -16,6 +17,6 @@ pub use claude_code::{
     TurnOutcome as ClaudeTurn,
 };
 pub use opencode::{
-    OpenCodeBinding, OpenCodeClient, OpenCodeConfig, OpenCodeError, ServerAttach,
-    TurnOutcome as OpenCodeTurn,
+    OpenCodeAdvisoryConfig, OpenCodeAdvisoryRunner, OpenCodeBinding, OpenCodeClient,
+    OpenCodeConfig, OpenCodeError, ServerAttach, TurnOutcome as OpenCodeTurn,
 };
