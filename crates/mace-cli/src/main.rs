@@ -145,6 +145,21 @@ enum AuthorityCmd {
         /// endpoint copies valid across authority restarts (#170).
         #[arg(long)]
         port: Option<u16>,
+        /// Advisory runner kind for `admin.marker.advise` (M1-10). Only
+        /// `claude-code` is implemented; absent means deterministic
+        /// fallback only.
+        #[arg(long)]
+        advisory_runner: Option<String>,
+        /// Program for the claude-code advisory runner (default: `claude`).
+        #[arg(long, default_value = "claude")]
+        advisory_program: String,
+        /// Extra leading args for the advisory program (e.g. a credential
+        /// wrapper route), placed before the binding-owned stream-json flags.
+        #[arg(long = "advisory-arg")]
+        advisory_args: Vec<String>,
+        /// Working directory for advisory sessions (default: current dir).
+        #[arg(long)]
+        advisory_cwd: Option<PathBuf>,
     },
 }
 
@@ -437,6 +452,10 @@ fn main() -> ExitCode {
                     db,
                     endpoint: srv_ep,
                     port,
+                    advisory_runner,
+                    advisory_program,
+                    advisory_args,
+                    advisory_cwd,
                 },
         } => {
             let db_path = if db.is_absolute() {
@@ -450,7 +469,27 @@ fn main() -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             }
-            let host = match mace_runtime::host::Host::open(&db_path) {
+            let advisory_runner = match advisory_runner.as_deref() {
+                None => None,
+                Some("claude-code") => {
+                    let mut config = mace_bindings::claude_code::ClaudeCodeConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(
+                        Arc::new(mace_bindings::claude_code::ClaudeCodeAdvisoryRunner::new(
+                            config,
+                        ))
+                            as Arc<dyn mace_runtime::advisory::AdvisoryRunner>,
+                    )
+                }
+                Some(other) => {
+                    eprintln!("error: unsupported --advisory-runner '{other}' (only claude-code)");
+                    return ExitCode::FAILURE;
+                }
+            };
+            let host = match mace_runtime::host::Host::open_with_runner(&db_path, advisory_runner) {
                 Ok(h) => Arc::new(h),
                 Err(e) => {
                     eprintln!(

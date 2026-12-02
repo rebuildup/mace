@@ -45,6 +45,7 @@ pub mod method {
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
     pub const ADMIN_MARKER_EVALUATE: &str = "admin.marker.evaluate";
+    pub const ADMIN_MARKER_ADVISE: &str = "admin.marker.advise";
     // TD 12.3 full surface (M1-06 contract freeze).
     pub const INVOCATION_REQUEST: &str = "invocation.request";
     pub const EXECUTION_PREPARE: &str = "execution.prepare";
@@ -573,6 +574,41 @@ pub struct AdminMarkerEvaluateResult {
     /// select_owner/evaluate/await/deliver/renew/no_action.
     pub decision: String,
     pub reason: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<ExecutionId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wait_ref: Option<String>,
+}
+
+/// `admin.marker.advise` — runs one advisory cycle (TD 10) for an
+/// `Evaluating` marker: builds the bounded request, offers it to the
+/// configured [`mace_core::advisory::AdvisoryRunner`], strictly validates
+/// the response, and reports either the validated proposal or the
+/// deterministic fallback. Read-only: applying the outcome stays on the
+/// event/commit paths.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerAdviseParams {
+    pub marker_id: MarkerId,
+    pub trigger: mace_core::advisory::AdvisoryTrigger,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminMarkerAdviseResult {
+    pub marker_id: MarkerId,
+    /// `proposed` = strictly validated advisory response;
+    /// `fallback` = deterministic mandatory policy answered instead.
+    pub outcome: String,
+    /// Advisory decision vocabulary for `proposed`
+    /// (renew/transfer/await/finish/blocked), or the mandatory decision
+    /// kind for `fallback`.
+    pub decision: String,
+    pub reason: String,
+    #[serde(default)]
+    pub attempts: u8,
+    /// Why the advisory path did not produce a usable proposal
+    /// (fallback only).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallback_reason: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub candidate: Option<ExecutionId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
