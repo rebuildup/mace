@@ -188,6 +188,38 @@ impl SqliteStore {
     }
 
     fn init(conn: Connection) -> Result<Self, StoreError> {
+        // Reject databases that carry Mace tables without schema metadata
+        // before creating anything: an incompatible DB is never silently
+        // reinitialized (TD section 17).
+        let has_meta: bool = conn
+            .query_row(
+                "SELECT COUNT(*) FROM sqlite_master
+                 WHERE type='table' AND name='schema_meta'",
+                [],
+                |r| r.get::<_, i64>(0),
+            )
+            .map_err(db_err)?
+            > 0;
+        if !has_meta {
+            let stray: bool = conn
+                .query_row(
+                    "SELECT COUNT(*) FROM sqlite_master
+                     WHERE type='table' AND name IN (
+                        'markers','participants','targets','executions',
+                        'execution_grants','session_bindings','mailbox_entries',
+                        'deliveries','event_streams','events','stream_acks',
+                        'outbox','verification_evidence','transition_log')",
+                    [],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map_err(db_err)?
+                > 0;
+            if stray {
+                return Err(StoreError::Corrupt(
+                    "database has Mace tables but no schema_meta".into(),
+                ));
+            }
+        }
         conn.execute_batch(
             "PRAGMA foreign_keys = ON;
              PRAGMA journal_mode = WAL;
@@ -199,6 +231,18 @@ impl SqliteStore {
         let version: i64 = conn
             .query_row("SELECT version FROM schema_meta", [], |r| r.get(0))
             .unwrap_or(0);
+        if version == 0 && has_meta {
+            // schema_meta existed but carried no version row: the database
+            // was not produced by this migration chain.
+            let rows: i64 = conn
+                .query_row("SELECT COUNT(*) FROM schema_meta", [], |r| r.get(0))
+                .map_err(db_err)?;
+            if rows == 0 {
+                return Err(StoreError::Corrupt(
+                    "schema_meta exists but has no version".into(),
+                ));
+            }
+        }
         if version > SCHEMA_VERSION {
             return Err(StoreError::Corrupt(format!(
                 "database schema {version} newer than supported {SCHEMA_VERSION}"
@@ -435,6 +479,103 @@ impl SqliteStore {
         .map_err(db_err)?
         .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
         .transpose()
+    }
+
+    // ---------- execution grants ----------
+
+    /// Appends a grant to the execution's history (TD section 9/17).
+    /// `grant_seq` must be strictly greater than every recorded seq for the
+    /// execution; each update issues a new `grant_id` and revokes the
+    /// previous grant via [`SqliteStore::revoke_grant`].
+    pub fn record_grant(&self, grant: &ExecutionGrant) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let max_seq: Option<i64> = tx
+            .query_row(
+                "SELECT MAX(grant_seq) FROM execution_grants WHERE execution_id=?1",
+                params![grant.execution_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?
+            .flatten();
+        if let Some(max) = max_seq {
+            if grant.grant_seq as i64 <= max {
+                return Err(StoreError::ConstraintViolation(format!(
+                    "grant_seq {} does not exceed recorded max {max}",
+                    grant.grant_seq
+                )));
+            }
+        }
+        let record =
+            serde_json::to_string(grant).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO execution_grants (grant_id, execution_id, grant_seq, record)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                grant.grant_id.to_string(),
+                grant.execution_id.to_string(),
+                grant.grant_seq as i64,
+                record
+            ],
+        )
+        .map_err(|e| {
+            if e.to_string().contains("UNIQUE") {
+                StoreError::ConstraintViolation("grant id or seq already recorded".into())
+            } else {
+                db_err(e)
+            }
+        })?;
+        tx.commit().map_err(db_err)
+    }
+
+    /// Full grant history for an execution, ordered by `grant_seq`.
+    pub fn grants_for_execution(
+        &self,
+        execution_id: ExecutionId,
+    ) -> Result<Vec<ExecutionGrant>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare(
+                "SELECT record FROM execution_grants WHERE execution_id=?1
+                 ORDER BY grant_seq",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![execution_id.to_string()], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| serde_json::from_str(s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .collect()
+    }
+
+    /// Marks a recorded grant revoked. Revocation is a new fact on the
+    /// existing history row, not a deletion (TD section 9).
+    pub fn revoke_grant(&self, grant_id: GrantId) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let s: Option<String> = c
+            .query_row(
+                "SELECT record FROM execution_grants WHERE grant_id=?1",
+                params![grant_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let mut grant: ExecutionGrant = match s {
+            Some(s) => serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?,
+            None => return Err(StoreError::NotFound),
+        };
+        grant.revoked = true;
+        let record =
+            serde_json::to_string(&grant).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "UPDATE execution_grants SET record=?2 WHERE grant_id=?1",
+            params![grant_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Ok(())
     }
 
     // ---------- mailbox ----------
@@ -1451,6 +1592,257 @@ mod tests {
                 store.get_marker(m.marker_id).unwrap().unwrap().status,
                 MarkerStatus::Unowned
             );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn sample_grant(execution_id: ExecutionId, seq: u64) -> ExecutionGrant {
+        ExecutionGrant {
+            grant_id: GrantId::new(),
+            execution_id,
+            grant_seq: seq,
+            permission_profile_ref: "perm".into(),
+            workspace_scope_ref: "ws".into(),
+            max_duration: mace_core::time::DurationMs(60_000),
+            expires_at_mono: mace_core::time::MonoMillis(60_000),
+            disconnect_policy: DisconnectPolicy::StopOnDisconnect,
+            resource_budget: ResourceBudget {
+                max_steps: Some(10),
+                max_tokens: None,
+                note: None,
+            },
+            revoked: false,
+        }
+    }
+
+    #[test]
+    fn grant_history_is_monotonic_and_revocable() {
+        let store = SqliteStore::in_memory().unwrap();
+        let exec = ExecutionId::new();
+        let g1 = sample_grant(exec, 1);
+        let g2 = sample_grant(exec, 2);
+        store.record_grant(&g1).unwrap();
+        store.record_grant(&g2).unwrap();
+
+        // Non-increasing seq is rejected before hitting the UNIQUE index.
+        assert!(matches!(
+            store.record_grant(&sample_grant(exec, 1)),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert!(matches!(
+            store.record_grant(&sample_grant(exec, 0)),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // A recycled grant_id conflicts even with a fresh seq.
+        let mut dup = sample_grant(exec, 3);
+        dup.grant_id = g1.grant_id;
+        assert!(matches!(
+            store.record_grant(&dup),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // A failed append leaves history untouched.
+        assert_eq!(store.grants_for_execution(exec).unwrap().len(), 2);
+
+        let history = store.grants_for_execution(exec).unwrap();
+        assert_eq!(history[0].grant_seq, 1);
+        assert_eq!(history[1].grant_seq, 2);
+        assert!(!history[0].revoked);
+
+        store.revoke_grant(g1.grant_id).unwrap();
+        let history = store.grants_for_execution(exec).unwrap();
+        assert!(history[0].revoked);
+        assert!(!history[1].revoked);
+        // Revoke is idempotent; unknown ids are NotFound.
+        store.revoke_grant(g1.grant_id).unwrap();
+        assert!(matches!(
+            store.revoke_grant(GrantId::new()),
+            Err(StoreError::NotFound)
+        ));
+    }
+
+    #[test]
+    fn incompatible_database_is_rejected() {
+        let dir = std::env::temp_dir().join(format!("mace-test-incompat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+
+        // Schema newer than this build supports.
+        let newer = dir.join("newer.db");
+        {
+            let c = Connection::open(&newer).unwrap();
+            c.execute_batch(
+                "CREATE TABLE schema_meta (version INTEGER NOT NULL);
+                 INSERT INTO schema_meta VALUES (999);",
+            )
+            .unwrap();
+        }
+        assert!(matches!(
+            SqliteStore::open(&newer),
+            Err(StoreError::Corrupt(_))
+        ));
+
+        // Mace tables present but no schema_meta: never silently adopt.
+        let stray = dir.join("stray.db");
+        {
+            let c = Connection::open(&stray).unwrap();
+            c.execute_batch("CREATE TABLE markers (marker_id TEXT PRIMARY KEY);")
+                .unwrap();
+        }
+        assert!(matches!(
+            SqliteStore::open(&stray),
+            Err(StoreError::Corrupt(_))
+        ));
+
+        // schema_meta present but carrying no version row.
+        let empty_meta = dir.join("empty-meta.db");
+        {
+            let c = Connection::open(&empty_meta).unwrap();
+            c.execute_batch("CREATE TABLE schema_meta (version INTEGER NOT NULL);")
+                .unwrap();
+        }
+        assert!(matches!(
+            SqliteStore::open(&empty_meta),
+            Err(StoreError::Corrupt(_))
+        ));
+
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn durability_pragmas_are_enforced() {
+        let dir = std::env::temp_dir().join(format!("mace-test-pragma-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let store = SqliteStore::open(&path).unwrap();
+        let c = store.lock().unwrap();
+        let fk: i64 = c
+            .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+            .unwrap();
+        let journal: String = c
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        let sync: i64 = c.query_row("PRAGMA synchronous", [], |r| r.get(0)).unwrap();
+        let busy: i64 = c
+            .query_row("PRAGMA busy_timeout", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fk, 1);
+        assert_eq!(journal, "wal");
+        assert_eq!(sync, 2); // FULL
+        assert_eq!(busy, 5000);
+        drop(c);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unwritable_location_is_rejected() {
+        let dir = std::env::temp_dir().join(format!("mace-test-nowrite-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        // Parent directory does not exist: open must fail, not create.
+        let path = dir.join("nested").join("authority.db");
+        assert!(matches!(
+            SqliteStore::open(&path),
+            Err(StoreError::Unavailable(_))
+        ));
+    }
+
+    #[test]
+    fn failed_delivery_create_leaves_no_partial_state() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
+        // The third step is illegal from HostAccepted; the create must fail
+        // atomically: no delivery row and no audit rows.
+        let steps = [
+            (DeliveryEvent::DispatchPersisted, Some("t")),
+            (DeliveryEvent::HostDurableReceipt, Some("t")),
+            (DeliveryEvent::DispatchPersisted, Some("t")),
+        ];
+        assert!(matches!(
+            store.create_delivery(&d, &steps),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert!(store.get_delivery(d.delivery_id).unwrap().is_none());
+        let audit: i64 = {
+            let c = store.lock().unwrap();
+            c.query_row(
+                "SELECT COUNT(*) FROM transition_log WHERE entity='delivery' AND entity_id=?1",
+                params![d.delivery_id.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        assert_eq!(audit, 0);
+    }
+
+    #[test]
+    fn concurrent_cas_has_single_winner() {
+        let dir = std::env::temp_dir().join(format!("mace-test-cas-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let m = sample_marker();
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            store.insert_marker(&m).unwrap();
+        }
+        // Two independent connections race the same CAS preconditions;
+        // SQLite serializes the writers and exactly one may commit.
+        let store_a = std::sync::Arc::new(SqliteStore::open(&path).unwrap());
+        let store_b = std::sync::Arc::new(SqliteStore::open(&path).unwrap());
+        let mut handles = Vec::new();
+        for i in 0..4u8 {
+            let s = if i % 2 == 0 {
+                store_a.clone()
+            } else {
+                store_b.clone()
+            };
+            let mut cand = m.clone();
+            cand.status = if i % 2 == 0 {
+                MarkerStatus::Blocked
+            } else {
+                MarkerStatus::Closed
+            };
+            cand.revision = 1;
+            handles.push(std::thread::spawn(move || {
+                s.cas_update_marker(&cand, 0, 0).is_ok()
+            }));
+        }
+        let wins = handles
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .filter(|w| *w)
+            .count();
+        assert_eq!(wins, 1);
+        let final_marker = store_a.get_marker(m.marker_id).unwrap().unwrap();
+        assert_eq!(final_marker.revision, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn session_reservation_survives_reopen_and_releases() {
+        let dir = std::env::temp_dir().join(format!("mace-test-sess-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let exec = ExecutionId::new();
+        let binding = SessionBindingId::new();
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            store
+                .reserve_session(binding, "acp", "sess-x", exec, None, "t0")
+                .unwrap();
+        }
+        {
+            // Restart read-back: the reservation is still active.
+            let store = SqliteStore::open(&path).unwrap();
+            let active = store.active_session(exec).unwrap().unwrap();
+            assert_eq!(active.0, binding);
+            assert_eq!(active.1, "acp");
+            assert_eq!(active.2, "sess-x");
+            store.release_session(binding).unwrap();
+            assert!(store.active_session(exec).unwrap().is_none());
+            // Re-reservation of the same ref is allowed after release.
+            store
+                .reserve_session(SessionBindingId::new(), "acp", "sess-x", exec, None, "t1")
+                .unwrap();
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
