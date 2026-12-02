@@ -1,0 +1,34 @@
+# Local Autonomy Evaluation（M1-14 / #22）
+
+Issue #22（M1-14: Local Autonomy EvaluationとM1成立ゲート）の証跡置き場である。B0〜B3 の比較評価、local screening の task corpus、T3 simulated load の計測結果をここに記録する。
+
+## 構成
+
+| パス | 内容 |
+|---|---|
+| `evaluation-plan.md` | B0〜B3 比較を開始する前に固定した評価計画。閾値・task corpus・Kill criteria・証跡形式の正本。 |
+| `tasks/` | local screening scenario の task file。初回 B0〜B3 実行前に freeze する。 |
+| `results/` | loadcheck と B0〜B3 試行の証跡。 |
+
+## 現在の状態
+
+- `evaluation-plan.md` は固定済み。比較結果を見て閾値・task・条件を変更しない。
+- `loadcheck` による T3 simulated authority-store load の計測を `results/2026-12-02/` に保存した。release profile は全不変条件を満たし、total_ms 22,013 / db_bytes 1,740,800 / reopen_ms 33 / queries_ms 3。debug profile は診断用で total_ms 50,399 / db_bytes 1,744,896。
+- B0〜B3 の実タスク試行は `NOT RUN`。EG-09(local)、AC-14、AC-15 の coverage は `NOT RUN` のまま。
+- M1-14 の成立には、全試行の記録・閾値判定・Kill criteria 判定・独立レビュー・明示的な人間 Sign-off が必要。
+
+## loadcheck の再現
+
+```sh
+# debug profile（診断用）
+mise x rust@1.100.1 -- cargo run -p mace-dev --bin loadcheck -- \
+  --candidate-sha <sha> \
+  --out experiments/local-autonomy/results/<UTC-date>/loadcheck-100-markers-1000-participants.debug.json
+
+# release profile（acceptance 計測）
+mise x rust@1.100.1 -- cargo run --release -p mace-dev --bin loadcheck -- \
+  --candidate-sha <sha> \
+  --out experiments/local-autonomy/results/<UTC-date>/loadcheck-100-markers-1000-participants.release.json
+```
+
+既定値は TD §23 の初期負荷形状（100 Marker / 1000 simulated Participant、10 executions/marker、1 delivery/marker、1 mailbox/marker）である。`loadcheck` は T3 simulated authority-store load であり、B0〜B3 の製品価値比較や実 harness 推論を証明しない。

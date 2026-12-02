@@ -1,0 +1,9 @@
+# commands used for the 2026-12-02 loadcheck evidence
+
+candidate_sha=1caafab85e2425caca9c12d6577001789cba32db
+
+# debug profile (diagnostic)
+target\debug\loadcheck.exe --candidate-sha 1caafab85e2425caca9c12d6577001789cba32db --out experiments/local-autonomy/results/2026-12-02/loadcheck-100-markers-1000-participants.debug.json
+
+# release profile (acceptance measurement)
+mise x rust@1.100.1 -- cargo run --release -p mace-dev --bin loadcheck -- --candidate-sha 1caafab85e2425caca9c12d6577001789cba32db --out experiments/local-autonomy/results/2026-12-02/loadcheck-100-markers-1000-participants.release.json
