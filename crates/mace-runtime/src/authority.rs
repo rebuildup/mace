@@ -4778,6 +4778,143 @@ mod tests {
         assert_eq!(marker_get(&store, mid).current_generation, generation + 1);
     }
 
+    /// F-04/F-05: a restart mid-transfer preserves the hold and the epoch.
+    /// Pre-commit crash leaves ownership untouched; post-commit crash keeps
+    /// the new generation without reaching Active until activation confirms.
+    #[test]
+    fn transfer_state_survives_restart_across_commit_boundary() {
+        let dir =
+            std::env::temp_dir().join(format!("mace-test-transfer-restart-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let mid;
+        let transfer;
+        let normal;
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            let res = dispatch(
+                &store,
+                &JsonRpcRequest::new(
+                    methods::method::ADMIN_MARKER_CREATE,
+                    serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+                ),
+            )
+            .unwrap();
+            mid = serde_json::from_value(res["marker_id"].clone()).unwrap();
+            let bearer_a = ExecutionId::new();
+            for event in [
+                serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}),
+                serde_json::json!({"event": "reevaluation_required"}),
+            ] {
+                call(
+                    &store,
+                    methods::method::ADMIN_MARKER_EVENT,
+                    serde_json::json!({"marker_id": mid, "event": event}),
+                )
+                .unwrap();
+            }
+            normal = submit_mode(&store, mid, "normal", 1);
+            transfer = TransferId::new();
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "event": {
+                        "event": "transfer_selected",
+                        "transfer_id": transfer,
+                        "candidate": ExecutionId::new()
+                    }
+                }),
+            )
+            .unwrap();
+            // Crash boundary: store dropped while Transferring, pre-commit.
+        }
+        {
+            // F-04: reopen — still Transferring on the old epoch, normal
+            // delivery still held, no new ownership materialized.
+            let store = SqliteStore::open(&path).unwrap();
+            let m = marker_get(&store, mid);
+            assert_eq!(m.status, MarkerStatus::Transferring);
+            assert_eq!(m.current_generation, 1);
+            assert_eq!(m.active_transfer_id, Some(transfer));
+            assert_eq!(await_marker(&store, mid, 200, &[])["timed_out"], true);
+
+            // Commit, then crash again before activation (F-05).
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_COMMIT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "transfer_id": transfer,
+                    "new_bearer": ExecutionId::new()
+                }),
+            )
+            .unwrap();
+        }
+        {
+            // F-05: reopen — new epoch committed but not Active; the held
+            // delivery is now also stale-epoch fenced.
+            let store = SqliteStore::open(&path).unwrap();
+            let m = marker_get(&store, mid);
+            assert_eq!(m.status, MarkerStatus::Transferring);
+            assert_eq!(m.current_generation, 2);
+            assert!(m.committed_transfer_id.is_some());
+            assert_eq!(await_marker(&store, mid, 200, &[])["timed_out"], true);
+
+            // Recovery: activation confirms -> Active on gen 2.
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": {"event": "activation_confirmed"}}),
+            )
+            .unwrap();
+            let m = marker_get(&store, mid);
+            assert_eq!(m.status, MarkerStatus::Active);
+            assert_eq!(m.current_generation, 2);
+            // The pre-commit delivery stays fenced to gen 1 forever.
+            assert_eq!(await_marker(&store, mid, 200, &[])["timed_out"], true);
+            let inspect = call(
+                &store,
+                methods::method::DELIVERY_GET,
+                serde_json::json!({"delivery_id": normal}),
+            )
+            .unwrap();
+            assert_eq!(inspect["delivery"]["state"], "host_accepted");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// A pre-commit failure aborts the transfer back to Evaluating and
+    /// releases the delivery hold on the unchanged epoch.
+    #[test]
+    fn pre_commit_failure_releases_delivery_hold() {
+        let (store, mid) = store_with_marker();
+        let (_bearer, _transfer) = transferring_fixture(&store, mid, ExecutionState::Idle);
+        let generation = marker_get(&store, mid).current_generation;
+        let normal = submit_mode(&store, mid, "normal", generation);
+        assert_eq!(await_marker(&store, mid, 200, &[])["timed_out"], true);
+
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({
+                "marker_id": mid,
+                "event": {"event": "pre_commit_failure"}
+            }),
+        )
+        .unwrap();
+        let m = marker_get(&store, mid);
+        assert_eq!(m.status, MarkerStatus::Evaluating);
+        assert_eq!(m.active_transfer_id, None);
+        assert_eq!(m.current_generation, generation);
+
+        // Hold released: the same-epoch normal delivery surfaces again.
+        let got = await_marker(&store, mid, 2_000, &[]);
+        assert_eq!(got["timed_out"], false);
+        assert_eq!(got["delivery"]["delivery_id"], normal.to_string());
+    }
+
     /// Post-commit activation failure keeps the hold while the marker
     /// reconciles (Evaluating with committed_transfer_id set); a
     /// pre-commit failure releases it.
