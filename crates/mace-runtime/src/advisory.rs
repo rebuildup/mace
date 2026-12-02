@@ -8,9 +8,10 @@
 //! timeout, malformed/stale/disallowed responses, or exhausted attempts.
 //!
 //! This module is transport- and binding-agnostic: runners are injected.
-//! Applying a validated proposal to marker state stays on the existing
-//! event/commit paths (M1-11); this layer only produces the validated
-//! proposal or the fallback decision.
+//! It produces the validated proposal or the fallback decision plus the
+//! marker event each outcome maps to; the authority commits that event
+//! through the same CAS-guarded path as `admin.marker.event` when the
+//! caller passes `apply`.
 
 use crate::authority::governance_snapshot;
 use crate::store::SqliteStore;
@@ -19,7 +20,7 @@ use mace_core::advisory::{
 };
 pub use mace_core::advisory::{AdvisoryAttempt, AdvisoryIsolation, AdvisoryRunner};
 use mace_core::governance::{self, GovernanceDecision, GovernanceSnapshot};
-use mace_core::ids::OperationId;
+use mace_core::ids::{OperationId, TermId, TransferId};
 use mace_core::marker::MarkerEvent;
 use mace_core::time::Timestamp;
 use mace_core::traits::Clock;
@@ -249,20 +250,59 @@ pub fn execute_advisory(
     Ok(f)
 }
 
-/// Convenience: the marker event a validated proposal would drive, for
-/// callers wiring the apply path. `None` when the proposal maps to a flow
-/// this layer does not auto-apply.
-pub fn advisory_event(response: &AdvisoryResponse) -> Option<MarkerEvent> {
+/// Marker event a validated advisory proposal commits when the caller
+/// applies the outcome. `term_id`/`transfer_id` are minted by the
+/// authority: `response.term_id` echoes the *evaluated* term and must
+/// never be reused as the renewed term's id (term rows are insert-only).
+pub fn advisory_event(
+    response: &AdvisoryResponse,
+    term_id: TermId,
+    transfer_id: TransferId,
+) -> MarkerEvent {
     match advisory_action(response) {
-        AdvisoryAction::Renew => Some(MarkerEvent::RenewAccepted {
-            term_id: response.term_id,
+        AdvisoryAction::Renew => MarkerEvent::RenewAccepted { term_id },
+        AdvisoryAction::Transfer { candidate } => MarkerEvent::TransferSelected {
+            transfer_id,
+            candidate,
+        },
+        AdvisoryAction::Await { .. } => MarkerEvent::WaitAccepted,
+        AdvisoryAction::Finish => MarkerEvent::FinishVerified,
+        AdvisoryAction::Blocked => MarkerEvent::NoSafeTransition,
+    }
+}
+
+/// Marker event the deterministic fallback decision commits under
+/// `apply`, when the decision has a direct marker-event equivalent.
+/// `Deliver`/`Evaluate`/`NoAction`/`Reconcile` are delivery or
+/// re-evaluation directives with no marker event; they report
+/// `applied = false` rather than forcing a transition.
+pub fn fallback_marker_event(
+    decision: &GovernanceDecision,
+    term_id: TermId,
+    transfer_id: TransferId,
+) -> Option<MarkerEvent> {
+    match decision {
+        GovernanceDecision::Stop { .. } => Some(MarkerEvent::AuthorizedClosure),
+        GovernanceDecision::Close { reason } => Some(if *reason == "finish_verified" {
+            MarkerEvent::FinishVerified
+        } else {
+            MarkerEvent::AuthorizedClosure
         }),
-        AdvisoryAction::Await { wait_ref } => {
-            let _ = wait_ref;
-            Some(MarkerEvent::WaitAccepted)
+        // A permission violation or exhausted budget fails closed into
+        // Blocked; it never silently closes the marker.
+        GovernanceDecision::Revoke { .. } | GovernanceDecision::Block { .. } => {
+            Some(MarkerEvent::NoSafeTransition)
         }
-        AdvisoryAction::Blocked => Some(MarkerEvent::NoSafeTransition),
-        AdvisoryAction::Transfer { .. } | AdvisoryAction::Finish => None,
+        GovernanceDecision::Await { .. } => Some(MarkerEvent::WaitAccepted),
+        GovernanceDecision::SelectOwner { candidate, .. } => Some(MarkerEvent::TransferSelected {
+            transfer_id,
+            candidate: *candidate,
+        }),
+        GovernanceDecision::Renew { .. } => Some(MarkerEvent::RenewAccepted { term_id }),
+        GovernanceDecision::Evaluate { .. }
+        | GovernanceDecision::Deliver { .. }
+        | GovernanceDecision::NoAction { .. }
+        | GovernanceDecision::Reconcile { .. } => None,
     }
 }
 
