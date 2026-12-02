@@ -1,8 +1,7 @@
-//! RPC method surface for the v0.0.1 local loop (subset of TD 12.3).
+//! RPC method surface (TD section 12.3, fixed by M1-06 / #10).
 //!
-//! Methods marked `admin.*` are a provisional v0.0.1 management extension;
-//! the full §12.3 surface (execution.*/invocation.*/advisory.*/artifact.*)
-//! is fixed by M1-06 for v0.0.1's product line and is not claimed here.
+//! `admin.*` methods are a provisional v0.0.1 management extension pending
+//! the M2 product surface; the TD 12.3 methods below are the frozen contract.
 
 use mace_core::delivery::Delivery;
 use mace_core::ids::*;
@@ -10,6 +9,8 @@ use mace_core::marker::MarkerEvent;
 use mace_core::types::*;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+
+use crate::types::PayloadRef;
 
 /// Method name constants.
 pub mod method {
@@ -42,6 +43,16 @@ pub mod method {
     pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
+    // TD 12.3 full surface (M1-06 contract freeze).
+    pub const INVOCATION_REQUEST: &str = "invocation.request";
+    pub const EXECUTION_PREPARE: &str = "execution.prepare";
+    pub const EXECUTION_START: &str = "execution.start";
+    pub const EXECUTION_INSPECT: &str = "execution.inspect";
+    pub const EXECUTION_QUIESCE: &str = "execution.quiesce";
+    pub const EXECUTION_CANCEL: &str = "execution.cancel";
+    pub const EXECUTION_GRANT: &str = "execution.grant";
+    pub const ARTIFACT_VERIFY: &str = "artifact.verify";
+    pub const ADVISORY_REQUEST: &str = "advisory.request";
 }
 
 // ---------- host.* ----------
@@ -535,6 +546,316 @@ pub struct AdminMarkerCommitResult {
     pub marker_id: MarkerId,
     pub status: MarkerStatus,
     pub generation: u64,
+}
+
+// ---------- TD 12.3 full surface (M1-06) ----------
+//
+// Every state-changing method carries `operation_id` on the JSON-RPC
+// request envelope (see `JsonRpcRequest`); resending the same ID with
+// identical content returns the recorded state and different content is
+// rejected by the authority store.
+
+/// Validates a `host.hello` offer against this build's contract (TD 12):
+/// the protocol version must match exactly and every required capability
+/// must be advertised. Unknown required capabilities/versions are refused
+/// explicitly, never negotiated silently.
+pub fn check_hello_compatibility(
+    offered: &VersionInfo,
+    offered_capabilities: &[String],
+    required_capabilities: &[String],
+) -> Result<(), crate::error::ProtocolError> {
+    if offered.protocol_version != crate::types::PROTOCOL_VERSION {
+        return Err(crate::error::ProtocolError::ProtocolMismatch {
+            supported: crate::types::PROTOCOL_VERSION,
+            offered: offered.protocol_version,
+        });
+    }
+    for cap in required_capabilities {
+        if !offered_capabilities.iter().any(|c| c == cap) {
+            return Err(crate::error::ProtocolError::UnsupportedCapability(
+                cap.clone(),
+            ));
+        }
+    }
+    Ok(())
+}
+
+// ---------- invocation.request (H -> A) ----------
+
+/// How the invocation selects its execution target.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum TargetSelector {
+    /// Explicit execution environment.
+    Target { target_id: TargetId },
+    /// Participant whose registered bindings resolve the target.
+    Participant { participant_id: ParticipantId },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvocationRequestParams {
+    pub invocation_id: InvocationId,
+    /// Native invocation that spawned this request (parent execution).
+    pub parent_execution_id: ExecutionId,
+    pub target: TargetSelector,
+    /// Native payload: exactly one of `payload` / `payload_ref`, with
+    /// `payload_digest` over the agreed canonical bytes (same rule as
+    /// `EventEnvelope`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload_ref: Option<PayloadRef>,
+    pub payload_digest: String,
+}
+
+impl InvocationRequestParams {
+    /// Same inline/ref exclusivity rule as `EventEnvelope::validate_shape`.
+    pub fn validate_shape(&self) -> Result<(), crate::error::ProtocolError> {
+        match (&self.payload, &self.payload_ref) {
+            (Some(_), None) | (None, Some(_)) => Ok(()),
+            _ => Err(crate::error::ProtocolError::CanonicalViolation(
+                "exactly one of payload / payload_ref is required".into(),
+            )),
+        }
+    }
+}
+
+/// Authority verdict on an invocation: accepted with the bound execution
+/// and grant, or refused with an explicit reason (TD 5.5).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum InvocationOutcome {
+    Accepted {
+        execution_id: ExecutionId,
+        grant_id: GrantId,
+    },
+    Refused {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InvocationRequestResult {
+    pub invocation_id: InvocationId,
+    pub outcome: InvocationOutcome,
+}
+
+// ---------- execution.* (A -> H) ----------
+
+/// Artifact the target must prove reachable before prepare/commit.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArtifactRequirement {
+    pub reference: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionPrepareParams {
+    pub execution_id: ExecutionId,
+    pub target_id: TargetId,
+    pub permission_profile_ref: String,
+    pub workspace_scope_ref: String,
+    #[serde(default)]
+    pub required_artifacts: Vec<ArtifactRequirement>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PrepareReadiness {
+    /// Target verified; safe to proceed to `execution.start`.
+    Ready,
+    /// Preparation still in progress; poll `execution.inspect`.
+    Pending { reason: String },
+    /// Preparation cannot succeed under current constraints.
+    Rejected { reason: String },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionPrepareResult {
+    pub execution_id: ExecutionId,
+    pub readiness: PrepareReadiness,
+    /// References to verification proofs produced on the target.
+    #[serde(default)]
+    pub proof_refs: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionStartParams {
+    pub execution_id: ExecutionId,
+    pub grant_id: GrantId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionStartResult {
+    pub execution_id: ExecutionId,
+    pub state: ExecutionState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_ref: Option<NativeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionInspectParams {
+    pub execution_id: ExecutionId,
+    /// Last known native reference; the host re-identifies the session
+    /// rather than trusting mutable aliases (TD 7).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub known_native_ref: Option<NativeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionInspectResult {
+    pub execution_id: ExecutionId,
+    /// `Unknown` means unverified; never reported as a guessed state.
+    pub state: ExecutionState,
+    pub connectivity: ConnectivityState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub native_ref: Option<NativeRef>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionQuiesceParams {
+    pub execution_id: ExecutionId,
+    pub transfer_id: TransferId,
+    /// Quiesce deadline in milliseconds from request receipt; the host
+    /// answers `pending`/`failed`/`unknown` rather than guessing (TD 15).
+    pub deadline_ms: u64,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum QuiesceBoundary {
+    /// Safe boundary verified; `proof_ref` references the evidence.
+    Safe {
+        proof_ref: String,
+    },
+    Pending,
+    Failed {
+        reason: String,
+    },
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionQuiesceResult {
+    pub execution_id: ExecutionId,
+    pub transfer_id: TransferId,
+    pub boundary: QuiesceBoundary,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionCancelParams {
+    pub execution_id: ExecutionId,
+    pub reason: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CancelObservation {
+    /// Cancellation confirmed by native observation.
+    Confirmed,
+    /// Cancellation requested but not yet observed.
+    Pending,
+    /// Outcome cannot be established; reconcile before retry.
+    Unknown,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionCancelResult {
+    pub execution_id: ExecutionId,
+    pub observation: CancelObservation,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub state: Option<ExecutionState>,
+}
+
+/// Wire form of a finite execution grant (TD 9). `expires_at_mono` is a
+/// host-local monotonic deadline and is not serialized; the wire carries
+/// `max_duration_ms` plus the permission/workspace scope.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WireGrant {
+    pub grant_id: GrantId,
+    pub execution_id: ExecutionId,
+    pub grant_seq: u64,
+    pub permission_profile_ref: String,
+    pub workspace_scope_ref: String,
+    /// Explicit-unit non-negative duration in milliseconds.
+    pub max_duration_ms: u64,
+    pub disconnect_policy: DisconnectPolicy,
+    pub resource_budget: ResourceBudget,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionGrantParams {
+    pub grant: WireGrant,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionGrantResult {
+    pub grant_id: GrantId,
+    pub grant_seq: u64,
+    /// True only after durable acceptance by the host store.
+    pub accepted: bool,
+}
+
+// ---------- artifact.verify (A -> H) ----------
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtifactVerifyParams {
+    pub target_id: TargetId,
+    pub workspace_ref: String,
+    #[serde(default)]
+    pub required_artifacts: Vec<ArtifactRequirement>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArtifactVerification {
+    pub reference: String,
+    /// Reachability proven on the target; `false` blocks transfer commit
+    /// (INV-09).
+    pub reachable: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proof_ref: Option<String>,
+    /// Content digest verification result when a digest was supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub digest_verified: Option<bool>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArtifactVerifyResult {
+    pub target_id: TargetId,
+    pub results: Vec<ArtifactVerification>,
+}
+
+// ---------- advisory.request (A -> H) ----------
+
+/// Read-only authority consultation (TD 12.3). The structured response is
+/// delivered as a correlated event on the advisory stream, not inline.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdvisoryRequestParams {
+    /// Correlation identity for the event-carried response.
+    pub request_id: OperationId,
+    /// Advisory kind selector (e.g. "wait_condition", "finish_check").
+    pub kind: String,
+    /// Read-only authority profile scope the request is limited to.
+    pub profile_ref: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub payload: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AdvisoryAcceptance {
+    /// Request admitted; response arrives via the event stream.
+    Accepted,
+    Rejected {
+        reason: String,
+    },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdvisoryRequestResult {
+    pub request_id: OperationId,
+    pub acceptance: AdvisoryAcceptance,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.
