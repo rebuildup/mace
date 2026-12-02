@@ -8,8 +8,14 @@
 
 pub mod acp;
 pub mod claude_code;
+pub mod opencode;
 
 pub use acp::{AcpBinding, AcpClient, AcpClientConfig, AcpError, AcpSession, PermissionPolicy};
 pub use claude_code::{
-    ClaudeCodeBinding, ClaudeCodeClient, ClaudeCodeConfig, ClaudeCodeError, TurnOutcome,
+    ClaudeCodeBinding, ClaudeCodeClient, ClaudeCodeConfig, ClaudeCodeError,
+    TurnOutcome as ClaudeTurn,
+};
+pub use opencode::{
+    OpenCodeBinding, OpenCodeClient, OpenCodeConfig, OpenCodeError, ServerAttach,
+    TurnOutcome as OpenCodeTurn,
 };
