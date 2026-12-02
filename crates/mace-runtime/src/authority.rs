@@ -6,6 +6,7 @@
 
 use crate::store::{AttachOutcome, DeliveryCreate, SqliteStore};
 use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
+use mace_core::governance;
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::time::{DurationMs, Timestamp};
@@ -358,7 +359,7 @@ fn dispatch_inner(
         methods::method::EVIDENCE_RECORD => {
             let p: EvidenceRecordParams = parse(params)?;
             let e = wire_to_verification(p.evidence)?;
-            let replayed = !store.record_evidence(&e).map_err(store_err)?;
+            let replayed = record_evidence(store, &e)?;
             Ok(serde_json::to_value(EvidenceRecordResult {
                 evidence_id: e.evidence_id,
                 replayed,
@@ -752,6 +753,44 @@ fn wire_to_verification(w: WireVerificationResult) -> Result<VerificationResult,
     })
 }
 
+/// Participant id of the marker's current bearer execution, used for the
+/// self-report rejection in TD 7.7. `None` when there is no bearer.
+fn bearer_participant_id(
+    store: &SqliteStore,
+    marker: &Marker,
+) -> Result<Option<String>, StoreError> {
+    let Some(execution_id) = marker.bearer_execution_id else {
+        return Ok(None);
+    };
+    let execution = store.get_execution(execution_id)?;
+    Ok(execution.map(|e| e.participant_id.to_string()))
+}
+
+/// Validates and persists `evidence.record` (TD 7.7): marker binding,
+/// current objective revision, registered acceptance ref, registered
+/// verifier, no self-report, then store-level id/run uniqueness.
+fn record_evidence(store: &SqliteStore, e: &VerificationResult) -> Result<bool, JsonRpcError> {
+    let marker = store
+        .get_marker(e.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    let policy = store
+        .get_verification_policy(marker.marker_id)
+        .map_err(store_err)?
+        .unwrap_or_default();
+    let bearer = bearer_participant_id(store, &marker).map_err(store_err)?;
+    governance::validate_evidence(&marker, e, &policy, bearer.as_deref()).map_err(|r| {
+        let code = match r {
+            governance::EvidenceReject::UnregisteredVerifier(_)
+            | governance::EvidenceReject::SelfReported => ErrorCode::PermissionDenied,
+            _ => ErrorCode::InvalidArgument,
+        };
+        err(code, r.to_string())
+    })?;
+    let inserted = store.record_evidence(e).map_err(store_err)?;
+    Ok(!inserted)
+}
+
 fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Value, JsonRpcError> {
     let w = p.marker;
     let marker_id = mace_core::ids::MarkerId::new();
@@ -811,6 +850,11 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
         revision: 0,
     };
     store.insert_marker(&marker).map_err(store_err)?;
+    if let Some(policy) = w.verification_policy {
+        store
+            .upsert_verification_policy(marker_id, &policy)
+            .map_err(store_err)?;
+    }
     // Marker management stream for observability.
     let stream_id = mace_core::ids::StreamId::new();
     store
@@ -868,11 +912,23 @@ fn apply_marker_event(
         .map_err(store_err)?
         .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
     reject_fenced_lease(&marker)?;
+    if p.event == MarkerEvent::FinishVerified {
+        // TD 7.7: Finish is only legal when every mandatory acceptance ref has
+        // current Pass evidence; the state machine alone must not close on a
+        // bare event.
+        let evidence = store.list_evidence(marker.marker_id).map_err(store_err)?;
+        if !governance::finish_verified(&marker, &evidence) {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                "finish requires current pass evidence for all acceptance refs",
+            ));
+        }
+    }
     let expected_rev = marker.revision;
     let expected_gen = marker.current_generation;
     let now = Timestamp(clock.now().0);
     let is_acquire = matches!(p.event, MarkerEvent::OwnershipAcquired { .. });
-    marker
+    let fx = marker
         .apply(p.event, now, &mut || TermId::new())
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
     if is_acquire {
@@ -883,7 +939,7 @@ fn apply_marker_event(
             .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
     }
     store
-        .cas_update_marker(&marker, expected_rev, expected_gen)
+        .cas_update_marker_with_term(&marker, expected_rev, expected_gen, fx.new_term.as_ref())
         .map_err(store_err)?;
     Ok(serde_json::to_value(AdminMarkerEventResult {
         marker_id: marker.marker_id,
@@ -1337,7 +1393,7 @@ fn commit_marker_transfer(
     let expected_rev = marker.revision;
     let expected_gen = marker.current_generation;
     let now = Timestamp(clock.now().0);
-    marker
+    let fx = marker
         .commit_transfer(p.transfer_id, p.new_bearer, TermId::new(), now)
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
     // A committed transfer is a new ownership epoch: the previous lease
@@ -1350,7 +1406,7 @@ fn commit_marker_transfer(
             .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
     }
     store
-        .cas_update_marker(&marker, expected_rev, expected_gen)
+        .cas_update_marker_with_term(&marker, expected_rev, expected_gen, fx.new_term.as_ref())
         .map_err(store_err)?;
     // TD 15.3: the commit carries the mailbox delivery generation so the
     // new bearer can be surfaced the retained unprocessed entries. A
@@ -3459,5 +3515,118 @@ mod tests {
             &JsonRpcRequest::new(methods::method::DELIVERY_SUBMIT, params).with_operation(op),
         )
         .unwrap();
+    }
+
+    fn store_with_evidence_marker() -> (SqliteStore, MarkerId) {
+        let store = SqliteStore::in_memory().unwrap();
+        let res = dispatch(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_CREATE,
+                serde_json::json!({"marker": {
+                    "objective_anchor": {
+                        "source_kind": "git",
+                        "source_ref": "repo",
+                        "revision": "rev-1",
+                        "content_digest": format!("sha256:{}", "0".repeat(64)),
+                        "acceptance_refs": ["ac:1", "ac:2"]
+                    },
+                    "policy_ref": "test",
+                    "budget": null,
+                    "verification_policy": {
+                        "max_consecutive_failures": 2,
+                        "verifiers": [
+                            {"acceptance_ref": "ac:1", "verifier_id": "verifier-1"},
+                            {"acceptance_ref": "ac:2", "verifier_id": "verifier-1"}
+                        ]
+                    }
+                }}),
+            ),
+        )
+        .unwrap();
+        let marker_id: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        (store, marker_id)
+    }
+
+    fn evidence_params(
+        marker_id: MarkerId,
+        acceptance_ref: &str,
+        run: &str,
+        outcome: &str,
+    ) -> Value {
+        serde_json::json!({"evidence": {
+            "evidence_id": EvidenceId::new(),
+            "marker_id": marker_id,
+            "objective_revision": "rev-1",
+            "acceptance_ref": acceptance_ref,
+            "verification_run_id": run,
+            "verifier_id": "verifier-1",
+            "outcome": outcome,
+            "summary_ref": "summary",
+            "verified_at": "2024-01-01T00:00:00Z"
+        }})
+    }
+
+    #[test]
+    fn evidence_record_validates_and_replays() {
+        let (store, mid) = store_with_evidence_marker();
+        let params = evidence_params(mid, "ac:1", "run-1", "pass");
+        let res = call(&store, methods::method::EVIDENCE_RECORD, params.clone()).unwrap();
+        assert_eq!(res["replayed"], false);
+        let res = call(&store, methods::method::EVIDENCE_RECORD, params).unwrap();
+        assert_eq!(res["replayed"], true);
+
+        // Same run id with a fresh evidence id is a different record: the run
+        // uniqueness rule rejects it rather than replaying.
+        let res = call(
+            &store,
+            methods::method::EVIDENCE_RECORD,
+            evidence_params(mid, "ac:1", "run-1", "pass"),
+        );
+        assert!(res.is_err());
+
+        // Unregistered verifier is refused before persistence.
+        let mut bad = evidence_params(mid, "ac:1", "run-2", "pass");
+        bad["evidence"]["verifier_id"] = Value::from("verifier-9");
+        let err = call(&store, methods::method::EVIDENCE_RECORD, bad).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::PermissionDenied));
+
+        // Stale objective revision is refused.
+        let mut stale = evidence_params(mid, "ac:1", "run-3", "pass");
+        stale["evidence"]["objective_revision"] = Value::from("rev-0");
+        let err = call(&store, methods::method::EVIDENCE_RECORD, stale).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    #[test]
+    fn finish_verified_requires_current_pass_evidence() {
+        let (store, mid) = store_with_evidence_marker();
+        let bearer = ExecutionId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer}))
+            .unwrap();
+        ev(serde_json::json!({"event": "reevaluation_required"})).unwrap();
+
+        // No evidence yet: FinishVerified must not close the marker.
+        let err = ev(serde_json::json!({"event": "finish_verified"})).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Evaluating);
+
+        for (i, ac) in ["ac:1", "ac:2"].iter().enumerate() {
+            call(
+                &store,
+                methods::method::EVIDENCE_RECORD,
+                evidence_params(mid, ac, &format!("run-{i}"), "pass"),
+            )
+            .unwrap();
+        }
+        ev(serde_json::json!({"event": "finish_verified"})).unwrap();
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Closed);
     }
 }

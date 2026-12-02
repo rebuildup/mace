@@ -7,6 +7,7 @@
 //! transaction (INV-11).
 
 use mace_core::delivery::{Delivery, DeliveryEvent, apply_delivery};
+use mace_core::governance::VerificationPolicy;
 use mace_core::ids::*;
 use mace_core::time::Timestamp;
 use mace_core::traits::{AuthorityStore, StoreError, TransitionRecord};
@@ -16,7 +17,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -183,6 +184,22 @@ const MIGRATIONS: &[&str] = &[
         completed_at TEXT
     );
     ",
+    // v5: durable terms and per-marker verification policy (TD 7.7/9).
+    // Terms carry the soft/hard deadlines produced by MarkerEffects; the
+    // verification policy holds the registered verifier set and the
+    // consecutive-failure threshold used by evidence.record and Finish.
+    "
+    CREATE TABLE IF NOT EXISTS terms (
+        term_id TEXT PRIMARY KEY,
+        marker_id TEXT NOT NULL,
+        record TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS verification_policies (
+        marker_id TEXT PRIMARY KEY,
+        record TEXT NOT NULL
+    );
+    ",
 ];
 
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
@@ -342,6 +359,18 @@ impl SqliteStore {
         expected_revision: u64,
         expected_generation: u64,
     ) -> Result<(), StoreError> {
+        self.cas_update_marker_with_term(m, expected_revision, expected_generation, None)
+    }
+
+    /// CAS update that also persists a newly issued [`Term`] in the same
+    /// transaction (TD 9: term deadlines are authoritative state).
+    pub fn cas_update_marker_with_term(
+        &self,
+        m: &Marker,
+        expected_revision: u64,
+        expected_generation: u64,
+        new_term: Option<&Term>,
+    ) -> Result<(), StoreError> {
         let c = self.lock()?;
         let tx = c.unchecked_transaction().map_err(db_err)?;
         let n = tx
@@ -405,6 +434,9 @@ impl SqliteStore {
                 actual: rev as u64,
             });
         }
+        if let Some(term) = new_term {
+            insert_term_tx(&tx, term)?;
+        }
         tx.commit().map_err(db_err)
     }
 
@@ -419,6 +451,43 @@ impl SqliteStore {
         .map_err(db_err)?
         .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
         .transpose()
+    }
+
+    // ---------- terms ----------
+
+    pub fn get_term(&self, id: TermId) -> Result<Option<Term>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM terms WHERE term_id=?1",
+            params![id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    /// All terms issued for a marker, oldest first (term_seq order is not
+    /// guaranteed by insertion, so sort by the recorded sequence).
+    pub fn list_terms(&self, marker_id: MarkerId) -> Result<Vec<Term>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM terms WHERE marker_id=?1")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![marker_id.to_string()], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        let mut terms = rows
+            .iter()
+            .map(|s| {
+                serde_json::from_str::<Term>(s).map_err(|e| StoreError::Corrupt(e.to_string()))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        terms.sort_by_key(|t| t.term_seq);
+        Ok(terms)
     }
 
     // markers.record is kept in sync via insert_marker_tx; we store the full
@@ -1371,20 +1440,83 @@ impl SqliteStore {
         Ok(())
     }
 
+    // ---------- verification policy ----------
+
+    pub fn upsert_verification_policy(
+        &self,
+        marker_id: MarkerId,
+        policy: &VerificationPolicy,
+    ) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let record =
+            serde_json::to_string(policy).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "INSERT INTO verification_policies (marker_id, record) VALUES (?1, ?2)
+             ON CONFLICT(marker_id) DO UPDATE SET record=excluded.record",
+            params![marker_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Ok(())
+    }
+
+    pub fn get_verification_policy(
+        &self,
+        marker_id: MarkerId,
+    ) -> Result<Option<VerificationPolicy>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM verification_policies WHERE marker_id=?1",
+            params![marker_id.to_string()],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
     // ---------- evidence ----------
 
+    /// Persists verification evidence with TD 7.7 uniqueness: replay is
+    /// idempotent only for byte-identical content; reusing an evidence ID or
+    /// run ID for different content is an integrity violation (F-26).
     pub fn record_evidence(&self, e: &VerificationResult) -> Result<bool, StoreError> {
         let c = self.lock()?;
         let record = serde_json::to_string(e).map_err(|er| StoreError::Corrupt(er.to_string()))?;
-        let n = c
-            .execute(
-                "INSERT OR IGNORE INTO verification_evidence
-                    (evidence_id, verification_run_id, record)
-                 VALUES (?1, ?2, ?3)",
-                params![e.evidence_id.to_string(), e.verification_run_id, record],
-            )
-            .map_err(db_err)?;
-        Ok(n == 1)
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        for sql in [
+            "SELECT record FROM verification_evidence WHERE evidence_id=?1",
+            "SELECT record FROM verification_evidence WHERE verification_run_id=?1",
+        ] {
+            let key = if sql.contains("evidence_id") {
+                e.evidence_id.to_string()
+            } else {
+                e.verification_run_id.clone()
+            };
+            if let Some(existing_json) = tx
+                .query_row(sql, params![key], |r| r.get::<_, String>(0))
+                .optional()
+                .map_err(db_err)?
+            {
+                let existing: VerificationResult = serde_json::from_str(&existing_json)
+                    .map_err(|er| StoreError::Corrupt(er.to_string()))?;
+                if existing == *e {
+                    return Ok(false);
+                }
+                return Err(StoreError::ConstraintViolation(
+                    "verification evidence id/run reused with different content".into(),
+                ));
+            }
+        }
+        tx.execute(
+            "INSERT INTO verification_evidence
+                (evidence_id, verification_run_id, record)
+             VALUES (?1, ?2, ?3)",
+            params![e.evidence_id.to_string(), e.verification_run_id, record],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok(true)
     }
 
     pub fn get_evidence(&self, id: EvidenceId) -> Result<Option<VerificationResult>, StoreError> {
@@ -1398,6 +1530,48 @@ impl SqliteStore {
         .map_err(db_err)?
         .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
         .transpose()
+    }
+
+    pub fn get_evidence_by_run_id(
+        &self,
+        run_id: &str,
+    ) -> Result<Option<VerificationResult>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT record FROM verification_evidence WHERE verification_run_id=?1",
+            params![run_id],
+            |r| r.get::<_, String>(0),
+        )
+        .optional()
+        .map_err(db_err)?
+        .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+        .transpose()
+    }
+
+    /// All evidence recorded for a marker (unordered; callers sort when
+    /// ordering matters).
+    pub fn list_evidence(
+        &self,
+        marker_id: MarkerId,
+    ) -> Result<Vec<VerificationResult>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM verification_evidence")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        let mut out = Vec::new();
+        for s in &rows {
+            let e: VerificationResult =
+                serde_json::from_str(s).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+            if e.marker_id == marker_id {
+                out.push(e);
+            }
+        }
+        Ok(out)
     }
 
     // ---------- events / streams ----------
@@ -1654,6 +1828,17 @@ fn insert_marker_tx(tx: &Connection, m: &Marker) -> Result<(), StoreError> {
             m.revision as i64,
             record,
         ],
+    )
+    .map_err(db_err)?;
+    Ok(())
+}
+
+/// Writes one term row inside an existing transaction.
+fn insert_term_tx(tx: &Connection, t: &Term) -> Result<(), StoreError> {
+    let record = serde_json::to_string(t).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+    tx.execute(
+        "INSERT INTO terms (term_id, marker_id, record) VALUES (?1, ?2, ?3)",
+        params![t.term_id.to_string(), t.marker_id.to_string(), record],
     )
     .map_err(db_err)?;
     Ok(())
@@ -2387,5 +2572,113 @@ mod tests {
                 .unwrap();
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn sample_evidence(marker_id: MarkerId) -> VerificationResult {
+        VerificationResult {
+            evidence_id: EvidenceId::new(),
+            marker_id,
+            objective_revision: "rev-1".into(),
+            acceptance_ref: "ac:1".into(),
+            artifact_ref: None,
+            commit_oid: None,
+            verification_run_id: format!("run-{}", uuid::Uuid::new_v4()),
+            verifier_id: "verifier-1".into(),
+            outcome: VerificationOutcome::Pass,
+            summary_ref: "summary".into(),
+            verified_at: Timestamp(100),
+        }
+    }
+
+    #[test]
+    fn evidence_record_is_idempotent_and_rejects_conflicts() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let e = sample_evidence(m.marker_id);
+        assert!(store.record_evidence(&e).unwrap());
+        // Identical replay is idempotent.
+        assert!(!store.record_evidence(&e).unwrap());
+
+        // Same evidence id with different content is an integrity violation.
+        let mut same_id = e.clone();
+        same_id.outcome = VerificationOutcome::Fail;
+        assert!(matches!(
+            store.record_evidence(&same_id),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+
+        // Same run id with a different evidence id is also a violation.
+        let mut same_run = sample_evidence(m.marker_id);
+        same_run.verification_run_id = e.verification_run_id.clone();
+        assert!(matches!(
+            store.record_evidence(&same_run),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+
+        // A distinct run records normally and is visible to marker queries.
+        let other = sample_evidence(m.marker_id);
+        assert!(store.record_evidence(&other).unwrap());
+        assert_eq!(store.list_evidence(m.marker_id).unwrap().len(), 2);
+        assert!(store.list_evidence(MarkerId::new()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn verification_policy_roundtrips_per_marker() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        assert!(
+            store
+                .get_verification_policy(m.marker_id)
+                .unwrap()
+                .is_none()
+        );
+        let policy = VerificationPolicy {
+            max_consecutive_failures: 3,
+            verifiers: vec![mace_core::governance::VerificationVerifier {
+                acceptance_ref: "ac:1".into(),
+                verifier_id: "verifier-1".into(),
+                artifact_ref: None,
+                commit_oid: None,
+            }],
+        };
+        store
+            .upsert_verification_policy(m.marker_id, &policy)
+            .unwrap();
+        assert_eq!(
+            store.get_verification_policy(m.marker_id).unwrap(),
+            Some(policy)
+        );
+    }
+
+    #[test]
+    fn term_persists_inside_marker_cas_transaction() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let term_id = TermId::new();
+        let term = Term {
+            term_id,
+            marker_id: m.marker_id,
+            term_seq: 1,
+            bearer_execution_id: ExecutionId::new(),
+            generation: 1,
+            started_at: Timestamp(10),
+            soft_deadline: Timestamp(610),
+            hard_deadline: Timestamp(1810),
+            budget: m.term_budget,
+        };
+        let mut next = m.clone();
+        next.status = MarkerStatus::Active;
+        next.current_term_id = Some(term_id);
+        next.term_seq = 1;
+        next.consecutive_terms = 1;
+        next.revision = 1;
+        store
+            .cas_update_marker_with_term(&next, 0, 0, Some(&term))
+            .unwrap();
+        assert_eq!(store.get_term(term_id).unwrap(), Some(term.clone()));
+        assert_eq!(store.list_terms(m.marker_id).unwrap(), vec![term]);
     }
 }

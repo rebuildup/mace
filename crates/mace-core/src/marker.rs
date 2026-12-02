@@ -128,6 +128,9 @@ impl Marker {
                     bearer_execution_id,
                 },
             ) => {
+                if self.term_seq >= u64::from(self.term_budget.total_term_budget) {
+                    return Err(MarkerReject::BudgetExhausted);
+                }
                 // Ownership epoch increments on acquisition (TD 9.4).
                 self.current_generation = self
                     .current_generation
@@ -164,6 +167,11 @@ impl Marker {
                 self.status = MarkerStatus::Active;
             }
             (MarkerStatus::Evaluating, MarkerEvent::RenewAccepted { term_id }) => {
+                if self.consecutive_terms >= self.term_budget.max_consecutive_terms
+                    || self.term_seq >= u64::from(self.term_budget.total_term_budget)
+                {
+                    return Err(MarkerReject::BudgetExhausted);
+                }
                 // Old advisory/term IDs are rejected by the caller before this
                 // event is constructed; here we bind the accepted term.
                 self.current_term_id = Some(*term_id);
@@ -262,7 +270,9 @@ impl Marker {
         if self.bearer_execution_id != Some(bearer) {
             return Err(MarkerReject::MissingBearer);
         }
-        if self.consecutive_terms >= self.term_budget.max_consecutive_terms {
+        if self.consecutive_terms >= self.term_budget.max_consecutive_terms
+            || self.term_seq >= u64::from(self.term_budget.total_term_budget)
+        {
             return Err(MarkerReject::BudgetExhausted);
         }
         self.current_term_id = Some(term_id);
@@ -306,6 +316,9 @@ impl Marker {
                 from: self.status,
                 event: "commit_transfer_replay_mismatch",
             });
+        }
+        if self.term_seq >= u64::from(self.term_budget.total_term_budget) {
+            return Err(MarkerReject::BudgetExhausted);
         }
         self.current_generation = self
             .current_generation
@@ -404,7 +417,9 @@ impl Marker {
         now: crate::time::Timestamp,
         new_term_id: &mut dyn FnMut() -> TermId,
     ) -> Result<(), MarkerReject> {
-        if self.consecutive_terms >= self.term_budget.max_consecutive_terms {
+        if self.consecutive_terms >= self.term_budget.max_consecutive_terms
+            || self.term_seq >= u64::from(self.term_budget.total_term_budget)
+        {
             return Err(MarkerReject::BudgetExhausted);
         }
         let bearer = self
