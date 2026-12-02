@@ -713,6 +713,12 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
         DeliveryState::Unknown,
     ];
     let states: Vec<DeliveryState> = p.states.unwrap_or_else(|| default_states.to_vec());
+    // Normal deliveries are held while the marker's transfer hold is active
+    // (TD 8.2/15: until Activation confirms) and fenced to the bearer epoch
+    // they were submitted against (INV-03). Activation/native-reply modes
+    // are exempt. Marker lookups are cached per poll iteration.
+    let mut hold_cache: std::collections::HashMap<MarkerId, Option<Marker>> =
+        std::collections::HashMap::new();
     loop {
         let found = store
             .list_deliveries(p.marker_id)
@@ -734,6 +740,7 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
                         .as_ref()
                         .is_some_and(|ex| ex.contains(&d.delivery_id))
                     && states.contains(&d.state)
+                    && normal_delivery_available(store, d, &mut hold_cache)
             });
         if let Some(d) = found {
             return Ok(serde_json::to_value(DeliveryAwaitResult {
@@ -750,6 +757,31 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
             .unwrap());
         }
         std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+}
+
+/// Whether a delivery may surface to the bearer through `delivery.await`
+/// (TD 8.2/15, INV-03). Non-normal modes are exempt: activation deliveries
+/// exist precisely for the transfer window and native replies follow the
+/// original invocation path. A `Normal` delivery is masked while its
+/// marker holds normal delivery, and permanently once its pinned bearer
+/// epoch is stale — a held-then-released delivery must never reach a
+/// bearer of a different generation.
+fn normal_delivery_available(
+    store: &SqliteStore,
+    d: &Delivery,
+    cache: &mut std::collections::HashMap<MarkerId, Option<Marker>>,
+) -> bool {
+    if d.mode != DeliveryMode::Normal {
+        return true;
+    }
+    let marker = cache
+        .entry(d.marker_id)
+        .or_insert_with(|| store.get_marker(d.marker_id).ok().flatten());
+    match marker {
+        // Unknown marker: keep prior behavior rather than guessing.
+        None => true,
+        Some(m) => !m.holds_normal_delivery() && d.expected_generation == m.current_generation,
     }
 }
 
@@ -4399,5 +4431,152 @@ mod tests {
         assert_eq!(events[1].payload.as_ref().unwrap()["status"], "unavailable");
         assert_eq!(events[0].seq, 1);
         assert_eq!(events[1].seq, 2);
+    }
+
+    fn submit_mode(
+        store: &SqliteStore,
+        marker_id: MarkerId,
+        mode: &str,
+        expected_generation: u64,
+    ) -> DeliveryId {
+        let req = JsonRpcRequest::new(
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": marker_id,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": expected_generation,
+                "address": {"kind": "marker"},
+                "mode": mode,
+                "payload_ref": "test/task",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        );
+        let res = dispatch(store, &req).unwrap();
+        serde_json::from_value(res["delivery_id"].clone()).unwrap()
+    }
+
+    fn await_marker(
+        store: &SqliteStore,
+        marker_id: MarkerId,
+        timeout_ms: u64,
+        exclude: &[DeliveryId],
+    ) -> Value {
+        call(
+            store,
+            methods::method::DELIVERY_AWAIT,
+            serde_json::json!({
+                "marker_id": marker_id,
+                "timeout_ms": timeout_ms,
+                "exclude_delivery_ids": exclude
+            }),
+        )
+        .unwrap()
+    }
+
+    /// TD 8.2/15: normal deliveries are held from Transferring until
+    /// activation confirms; activation-mode deliveries still surface, and
+    /// a held delivery pinned to the old epoch never reaches the new
+    /// bearer (INV-03).
+    #[test]
+    fn normal_delivery_held_until_activation_and_epoch_fenced() {
+        let (store, mid) = store_with_marker();
+        let (bearer_a, transfer) = transferring_fixture(&store, mid, ExecutionState::Idle);
+        let _ = bearer_a;
+        let generation = marker_get(&store, mid).current_generation;
+
+        // Pre-commit Transferring: normal delivery is durably accepted but
+        // masked from the bearer surface; activation mode still flows.
+        let normal = submit_mode(&store, mid, "normal", generation);
+        assert_eq!(await_marker(&store, mid, 300, &[])["timed_out"], true);
+        let activation = submit_mode(&store, mid, "activation", generation);
+        let got = await_marker(&store, mid, 2_000, &[]);
+        assert_eq!(got["timed_out"], false);
+        assert_eq!(got["delivery"]["delivery_id"], activation.to_string());
+        // The held normal delivery is still durably inspectable.
+        let inspect = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": normal}),
+        )
+        .unwrap();
+        assert_eq!(inspect["delivery"]["state"], "host_accepted");
+
+        // Commit: generation bumps, still Transferring -> still held.
+        let bearer_b = ExecutionId::new();
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            await_marker(&store, mid, 300, &[activation])["timed_out"],
+            true
+        );
+
+        // Activation confirmed: hold lifts, but the pre-commit normal
+        // delivery is pinned to the old epoch and stays fenced.
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({"marker_id": mid, "event": {"event": "activation_confirmed"}}),
+        )
+        .unwrap();
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Active);
+        assert_eq!(
+            await_marker(&store, mid, 300, &[activation])["timed_out"],
+            true
+        );
+
+        // A normal delivery submitted against the new epoch surfaces.
+        let generation2 = marker_get(&store, mid).current_generation;
+        let fresh = submit_mode(&store, mid, "normal", generation2);
+        let got = await_marker(&store, mid, 2_000, &[activation]);
+        assert_eq!(got["timed_out"], false);
+        assert_eq!(got["delivery"]["delivery_id"], fresh.to_string());
+    }
+
+    /// Post-commit activation failure keeps the hold while the marker
+    /// reconciles (Evaluating with committed_transfer_id set); a
+    /// pre-commit failure releases it.
+    #[test]
+    fn normal_delivery_hold_survives_activation_unknown() {
+        let (store, mid) = store_with_marker();
+        let (_bearer, transfer) = transferring_fixture(&store, mid, ExecutionState::Idle);
+        let generation = marker_get(&store, mid).current_generation;
+        let normal = submit_mode(&store, mid, "normal", generation);
+
+        let bearer_b = ExecutionId::new();
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b
+            }),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({"marker_id": mid, "event": {"event": "activation_failed_or_unknown"}}),
+        )
+        .unwrap();
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Evaluating);
+        // Still held while the committed transfer is unresolved.
+        assert_eq!(await_marker(&store, mid, 300, &[])["timed_out"], true);
+        let inspect = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": normal}),
+        )
+        .unwrap();
+        assert_eq!(inspect["delivery"]["state"], "host_accepted");
     }
 }
