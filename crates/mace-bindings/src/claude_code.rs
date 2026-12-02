@@ -480,19 +480,12 @@ impl mace_core::advisory::AdvisoryRunner for ClaudeCodeAdvisoryRunner {
         mace_core::advisory::AdvisoryIsolation::EnforcedReadOnly
     }
 
-    fn advise(
-        &self,
-        payload: &Value,
-        deadline: Duration,
-    ) -> mace_core::advisory::AdvisoryAttempt {
-        let mut client = match ClaudeCodeClient::spawn(
-            &self.config,
-            PermissionPolicy::DenyAll,
-            None,
-        ) {
-            Ok(c) => c,
-            Err(_) => return AdvisoryAttempt::Unavailable,
-        };
+    fn advise(&self, payload: &Value, deadline: Duration) -> mace_core::advisory::AdvisoryAttempt {
+        let mut client =
+            match ClaudeCodeClient::spawn(&self.config, PermissionPolicy::DenyAll, None) {
+                Ok(c) => c,
+                Err(_) => return AdvisoryAttempt::Unavailable,
+            };
         let text = format!("{ADVISORY_INSTRUCTIONS}\n\nRequest payload:\n{payload}");
         let until = Instant::now() + deadline;
         match client.prompt(&text, until) {
