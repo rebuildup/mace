@@ -546,6 +546,11 @@ pub struct AdminMarkerCommitParams {
     pub marker_id: MarkerId,
     pub transfer_id: TransferId,
     pub new_bearer: ExecutionId,
+    /// Required artifacts that must be proven reachable on the new
+    /// bearer's target before commit (INV-09, TD 16). Empty means none
+    /// were declared for this transfer.
+    #[serde(default)]
+    pub required_artifacts: Vec<ArtifactRequirement>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

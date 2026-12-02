@@ -1843,6 +1843,33 @@ fn commit_marker_transfer(
     let fx = marker
         .commit_transfer(p.transfer_id, p.new_bearer, TermId::new(), now)
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    // INV-09/TD 16: a transfer must not commit while required artifact
+    // reachability on the destination target is unverified. The check runs
+    // against the new bearer's recorded target before the CAS write, so
+    // there is no verify-then-commit gap and a refusal leaves the marker
+    // untouched.
+    if !p.required_artifacts.is_empty() {
+        let bearer = store
+            .get_execution(p.new_bearer)
+            .map_err(store_err)?
+            .ok_or_else(|| err(ErrorCode::InvalidArgument, "new bearer execution not found"))?;
+        let unreachable: Vec<&str> = p
+            .required_artifacts
+            .iter()
+            .filter(|a| !artifact_reachable_same_target(&bearer.target_id, &a.reference))
+            .map(|a| a.reference.as_str())
+            .collect();
+        if !unreachable.is_empty() {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                format!(
+                    "required artifacts unreachable on target {}: {}",
+                    bearer.target_id,
+                    unreachable.join(", ")
+                ),
+            ));
+        }
+    }
     // A committed transfer is a new ownership epoch: the previous lease
     // belonged to the old epoch, so a fresh lease is taken atomically.
     // A replayed commit does not bump the generation and must not rotate
@@ -4675,6 +4702,80 @@ mod tests {
         let got = await_marker(&store, mid, 2_000, &[activation]);
         assert_eq!(got["timed_out"], false);
         assert_eq!(got["delivery"]["delivery_id"], fresh.to_string());
+    }
+
+    /// F-17/INV-09: `admin.marker.commit` refuses while a required artifact
+    /// is unreachable on the new bearer's target; the marker stays
+    /// Transferring and a later reachable commit succeeds.
+    #[test]
+    fn transfer_commit_refuses_unreachable_required_artifacts() {
+        let (store, mid) = store_with_marker();
+        let (_a, transfer) = transferring_fixture(&store, mid, ExecutionState::Idle);
+        let bearer = ExecutionId::new();
+        let tid = TargetId::new();
+        store
+            .upsert_execution(&Execution {
+                execution_id: bearer,
+                marker_id: mid,
+                participant_id: ParticipantId::new(),
+                target_id: tid,
+                native_ref: None,
+                native_invocation_ref: None,
+                initiated_generation: 0,
+                state: ExecutionState::Idle,
+                connectivity: ConnectivityState::Connected,
+                current_grant_id: None,
+                last_observed_at: None,
+            })
+            .unwrap();
+        let generation = marker_get(&store, mid).current_generation;
+        let commit = |artifacts: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_COMMIT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "transfer_id": transfer,
+                    "new_bearer": bearer,
+                    "required_artifacts": artifacts
+                }),
+            )
+        };
+
+        // Unreachable required artifact: commit refused, marker untouched.
+        let err = commit(serde_json::json!([
+            {"reference": "artifact://src/main.rs"},
+            {"reference": "git_ref://repo/deadbeef/src/x.rs"}
+        ]))
+        .unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
+        let m = marker_get(&store, mid);
+        assert_eq!(m.status, MarkerStatus::Transferring);
+        assert_eq!(m.current_generation, generation);
+        assert_eq!(m.active_transfer_id, Some(transfer));
+
+        // Required artifacts but unknown bearer: cannot resolve target.
+        let err = call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": ExecutionId::new(),
+                "required_artifacts": [{"reference": "artifact://a"}]
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+
+        // Same-target reachable artifacts: commit proceeds.
+        let ok = commit(serde_json::json!([
+            {"reference": "artifact://src/main.rs"},
+            {"reference": format!("host_local://{tid}/src/lib.rs")}
+        ]))
+        .unwrap();
+        assert_eq!(ok["status"], "transferring");
+        assert_eq!(marker_get(&store, mid).current_generation, generation + 1);
     }
 
     /// Post-commit activation failure keeps the hold while the marker
