@@ -767,6 +767,14 @@ fn commit_marker_transfer(
     store
         .cas_update_marker(&marker, expected_rev, expected_gen)
         .map_err(store_err)?;
+    // TD 15.3: the commit carries the mailbox delivery generation so the
+    // new bearer can be surfaced the retained unprocessed entries. A
+    // replayed commit does not bump the generation and must not restamp.
+    if marker.current_generation != expected_gen {
+        store
+            .stamp_mailbox_delivery(marker.marker_id, marker.current_generation)
+            .map_err(store_err)?;
+    }
     Ok(serde_json::to_value(AdminMarkerCommitResult {
         marker_id: marker.marker_id,
         status: marker.status,
@@ -1580,6 +1588,74 @@ mod tests {
             got["marker"]["bearer_execution_id"].as_str().unwrap(),
             bearer_b.to_string()
         );
+    }
+
+    // ---------- M1-05 mailbox / participant / execution registry ----------
+
+    #[test]
+    fn transfer_commit_stamps_mailbox_delivery_generation() {
+        let (store, mid) = store_with_marker();
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        let transfer = TransferId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        // Mailbox entries are attributed to the Marker, not the bearer:
+        // they must survive the A->B transfer and be restamped with the
+        // new delivery generation (TD 15.3).
+        let sender = ParticipantId::new();
+        for kind in [MailboxKind::Marker, MailboxKind::NativeReply] {
+            store
+                .append_mailbox(&MailboxEntry {
+                    message_id: MessageId::new(),
+                    marker_id: mid,
+                    sender_participant_id: sender,
+                    source_event_id: None,
+                    kind,
+                    native_payload_ref: "ref".into(),
+                    reply_to: None,
+                    mailbox_sequence: 0,
+                    created_at: Timestamp(0),
+                    delivered_generation: None,
+                    processed: false,
+                })
+                .unwrap();
+        }
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": bearer_b,
+        }));
+        let commit = call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        )
+        .unwrap();
+        assert_eq!(commit["generation"], 2);
+        let entries = store.unprocessed_mailbox(mid).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert!(
+            entries
+                .iter()
+                .all(|e| e.delivered_generation == Some(2) && !e.processed)
+        );
+        // Ordering is the authority receipt order, preserved across the
+        // transfer.
+        assert_eq!(entries[0].mailbox_sequence, 1);
+        assert_eq!(entries[1].mailbox_sequence, 2);
     }
 
     // ---------- M1-03 ownership / lease / fencing ----------
