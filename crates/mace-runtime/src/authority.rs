@@ -244,6 +244,22 @@ pub fn dispatch_with_clock(
             let p: InvocationRequestParams = parse(params)?;
             invocation_request(store, p, clock)
         }
+        methods::method::EXECUTION_INSPECT => {
+            let p: ExecutionInspectParams = parse(params)?;
+            execution_inspect(store, p)
+        }
+        methods::method::EXECUTION_PREPARE => {
+            let p: ExecutionPrepareParams = parse(params)?;
+            execution_prepare(store, p)
+        }
+        methods::method::EXECUTION_START => {
+            let p: ExecutionStartParams = parse(params)?;
+            execution_start(store, p)
+        }
+        methods::method::EXECUTION_GRANT => {
+            let p: ExecutionGrantParams = parse(params)?;
+            execution_grant(store, p, clock)
+        }
         methods::method::ADMIN_MARKER_CREATE => {
             let p: AdminMarkerCreateParams = parse(params)?;
             create_marker(store, p)
@@ -897,6 +913,138 @@ fn invocation_request(
             execution_id,
             grant_id,
         },
+    })
+    .unwrap())
+}
+
+/// `execution.inspect` (A→H): reports the durable state and connectivity of
+/// a recorded execution. `Unknown` is reported as `Unknown`, never guessed.
+fn execution_inspect(
+    store: &SqliteStore,
+    p: ExecutionInspectParams,
+) -> Result<Value, JsonRpcError> {
+    let e = store
+        .get_execution(p.execution_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "execution not found"))?;
+    Ok(serde_json::to_value(ExecutionInspectResult {
+        execution_id: e.execution_id,
+        state: e.state,
+        connectivity: e.connectivity,
+        native_ref: e.native_ref,
+    })
+    .unwrap())
+}
+
+/// `execution.prepare` (A→H): verifies the execution exists, the requested
+/// target matches its recorded target, and returns readiness. Artifact
+/// reachability proofs are `artifact.verify` scope; until then a matching
+/// target reports `Ready` (mock boundary, M1-07).
+fn execution_prepare(
+    store: &SqliteStore,
+    p: ExecutionPrepareParams,
+) -> Result<Value, JsonRpcError> {
+    let e = store
+        .get_execution(p.execution_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "execution not found"))?;
+    if e.target_id != p.target_id {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "prepare target does not match execution target",
+        ));
+    }
+    Ok(serde_json::to_value(ExecutionPrepareResult {
+        execution_id: e.execution_id,
+        readiness: PrepareReadiness::Ready,
+        proof_refs: vec![],
+    })
+    .unwrap())
+}
+
+/// `execution.start` (A→H): requires the presented grant to be the
+/// execution's current, unrevoked grant, then drives `StartAccepted`
+/// (Preparing → Starting). Native start observation is a separate event;
+/// the mock boundary reports no `native_ref` yet.
+fn execution_start(store: &SqliteStore, p: ExecutionStartParams) -> Result<Value, JsonRpcError> {
+    let mut e = store
+        .get_execution(p.execution_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "execution not found"))?;
+    if e.current_grant_id != Some(p.grant_id) {
+        return Err(err(
+            ErrorCode::PermissionDenied,
+            "grant is not the execution's current grant",
+        ));
+    }
+    let grant = store
+        .grants_for_execution(e.execution_id)
+        .map_err(store_err)?
+        .into_iter()
+        .find(|g| g.grant_id == p.grant_id)
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "grant not recorded"))?;
+    if grant.revoked {
+        return Err(err(ErrorCode::PermissionDenied, "grant is revoked"));
+    }
+    e.apply(mace_core::execution::ExecutionEvent::StartAccepted)
+        .map_err(|er| err(ErrorCode::PreconditionFailed, er.to_string()))?;
+    store.upsert_execution(&e).map_err(store_err)?;
+    Ok(serde_json::to_value(ExecutionStartResult {
+        execution_id: e.execution_id,
+        state: e.state,
+        native_ref: e.native_ref,
+    })
+    .unwrap())
+}
+
+/// `execution.grant` (A→H): durably accepts a finite grant on the host
+/// side. Replays of an already-recorded `(grant_id, grant_seq)` are
+/// idempotent; a conflicting seq for the same execution is rejected by
+/// `record_grant`'s monotonic check.
+fn execution_grant(
+    store: &SqliteStore,
+    p: ExecutionGrantParams,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
+    let w = p.grant;
+    let grant = ExecutionGrant {
+        grant_id: w.grant_id,
+        execution_id: w.execution_id,
+        grant_seq: w.grant_seq,
+        permission_profile_ref: w.permission_profile_ref,
+        workspace_scope_ref: w.workspace_scope_ref,
+        max_duration: DurationMs(w.max_duration_ms),
+        expires_at_mono: clock
+            .mono_now()
+            .checked_add(Duration::from_millis(w.max_duration_ms))
+            .unwrap_or_else(|| clock.mono_now()),
+        disconnect_policy: w.disconnect_policy,
+        resource_budget: w.resource_budget,
+        revoked: false,
+    };
+    // Idempotent replay: identical recorded grant returns accepted.
+    let history = store
+        .grants_for_execution(w.execution_id)
+        .map_err(store_err)?;
+    if let Some(existing) = history.iter().find(|g| g.grant_id == w.grant_id) {
+        if existing.grant_seq == w.grant_seq {
+            return Ok(serde_json::to_value(ExecutionGrantResult {
+                grant_id: w.grant_id,
+                grant_seq: w.grant_seq,
+                accepted: true,
+            })
+            .unwrap());
+        }
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "grant_id replayed with a different seq",
+        ));
+    }
+    store.record_grant(&grant).map_err(store_err)?;
+    Ok(serde_json::to_value(ExecutionGrantResult {
+        grant_id: w.grant_id,
+        grant_seq: w.grant_seq,
+        accepted: true,
     })
     .unwrap())
 }
@@ -2205,6 +2353,124 @@ mod tests {
             store.get_execution(exec_id).unwrap().unwrap().target_id,
             tid
         );
+    }
+
+    #[test]
+    fn execution_lifecycle_prepare_start_inspect_grant() {
+        let (store, mid) = store_with_marker();
+        let (_pid, tid, _parent) = invocation_fixture(&store, mid);
+        // Simulate an invocation-accepted execution in Preparing state.
+        let exec = Execution {
+            execution_id: ExecutionId::new(),
+            marker_id: mid,
+            participant_id: _pid,
+            target_id: tid,
+            native_ref: None,
+            native_invocation_ref: None,
+            initiated_generation: 0,
+            state: ExecutionState::Preparing,
+            connectivity: ConnectivityState::Disconnected,
+            current_grant_id: None,
+            last_observed_at: None,
+        };
+        let exec_id = exec.execution_id;
+        let grant_id = GrantId::new();
+        let grant = ExecutionGrant {
+            grant_id,
+            execution_id: exec_id,
+            grant_seq: 1,
+            permission_profile_ref: "cap/target".into(),
+            workspace_scope_ref: "default".into(),
+            max_duration: DurationMs(60_000),
+            expires_at_mono: mace_core::time::MonoMillis(60_000),
+            disconnect_policy: DisconnectPolicy::ContinueWithinGrant,
+            resource_budget: ResourceBudget {
+                max_steps: None,
+                max_tokens: None,
+                note: None,
+            },
+            revoked: false,
+        };
+        let mut exec_with_grant = exec.clone();
+        exec_with_grant.current_grant_id = Some(grant_id);
+        store
+            .create_execution_with_grant(&exec_with_grant, &grant)
+            .unwrap();
+
+        // prepare: matching target -> Ready; wrong target -> error.
+        let prep = call(
+            &store,
+            methods::method::EXECUTION_PREPARE,
+            serde_json::json!({
+                "execution_id": exec_id,
+                "target_id": tid,
+                "permission_profile_ref": "cap/target",
+                "workspace_scope_ref": "default",
+                "required_artifacts": []
+            }),
+        )
+        .unwrap();
+        assert_eq!(prep["readiness"]["kind"], "ready");
+        let bad_prep = call(
+            &store,
+            methods::method::EXECUTION_PREPARE,
+            serde_json::json!({
+                "execution_id": exec_id,
+                "target_id": TargetId::new(),
+                "permission_profile_ref": "cap/x",
+                "workspace_scope_ref": "default"
+            }),
+        );
+        assert!(bad_prep.is_err());
+
+        // start: correct current grant -> Starting; wrong grant -> denied.
+        let wrong = call(
+            &store,
+            methods::method::EXECUTION_START,
+            serde_json::json!({
+                "execution_id": exec_id,
+                "grant_id": GrantId::new()
+            }),
+        );
+        assert!(wrong.is_err());
+        let started = call(
+            &store,
+            methods::method::EXECUTION_START,
+            serde_json::json!({
+                "execution_id": exec_id,
+                "grant_id": grant_id
+            }),
+        )
+        .unwrap();
+        assert_eq!(started["state"], "starting");
+
+        // inspect reflects the durable state.
+        let insp = call(
+            &store,
+            methods::method::EXECUTION_INSPECT,
+            serde_json::json!({"execution_id": exec_id}),
+        )
+        .unwrap();
+        assert_eq!(insp["state"], "starting");
+
+        // grant: replay of the recorded grant is idempotent.
+        let g = call(
+            &store,
+            methods::method::EXECUTION_GRANT,
+            serde_json::json!({"grant": {
+                "grant_id": grant_id,
+                "execution_id": exec_id,
+                "grant_seq": 1,
+                "permission_profile_ref": "cap/target",
+                "workspace_scope_ref": "default",
+                "max_duration_ms": 60_000,
+                "disconnect_policy": "continue_within_grant",
+                "resource_budget": {"max_steps": null, "max_tokens": null, "note": null}
+            }}),
+        )
+        .unwrap();
+        assert_eq!(g["accepted"], true);
+        assert_eq!(g["grant_seq"], 1);
     }
 
     // ---------- M1-03 ownership / lease / fencing ----------
