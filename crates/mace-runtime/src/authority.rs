@@ -1,8 +1,8 @@
 //! Authority request dispatch: maps wire methods to store operations.
 //!
 //! v0.0.1 implements the local-loop subset of TD §12.3 plus the provisional
-//! `admin.*` management surface. Full execution.*/invocation.*/advisory.*
-//! methods are M1 scope and return METHOD_NOT_FOUND here.
+//! `admin.*` management surface. Remote transport and the remaining
+//! M1/M2 surfaces are later milestones.
 
 use crate::store::{AttachOutcome, DeliveryCreate, SqliteStore};
 use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
@@ -48,10 +48,11 @@ pub fn dispatch_with_clock(
     dispatch_with_advisory(store, req, clock, None)
 }
 
-/// Dispatch with an injected advisory runner (TD 10). Only
-/// `admin.marker.advise` consumes the runner; every other method behaves
-/// exactly as [`dispatch_with_clock`]. A `None` runner makes advise report
-/// the deterministic fallback — never an error.
+/// Dispatch with an injected advisory runner (TD 10, TD 12.3). The runner
+/// backs `admin.marker.advise` and `advisory.request`; every other method
+/// behaves exactly as [`dispatch_with_clock`]. A `None` runner makes advise
+/// report the deterministic fallback and `advisory.request` reject the
+/// consultation — never an error.
 pub fn dispatch_with_advisory(
     store: &SqliteStore,
     req: &JsonRpcRequest,
@@ -72,10 +73,10 @@ pub fn dispatch_with_advisory(
     }
     if let Some(op) = req.operation_id {
         if journaled_method(&req.method) {
-            return dispatch_journaled(store, req, op, clock);
+            return dispatch_journaled(store, req, op, clock, advisory_runner);
         }
     }
-    dispatch_inner(store, req, clock)
+    dispatch_inner(store, req, clock, advisory_runner)
 }
 
 /// State-changing methods whose `operation_id` is journaled (TD 12.3).
@@ -111,8 +112,13 @@ fn journaled_method(method: &str) -> bool {
 /// Digest over the canonical parsed params: key order and whitespace in
 /// the raw frame do not change it, but any content difference does (F-26).
 fn params_digest(params: &Value) -> String {
+    value_digest(params)
+}
+
+/// `sha256:` digest over the canonical JSON encoding of `value`.
+fn value_digest(value: &Value) -> String {
     use sha2::Digest;
-    let bytes = serde_json::to_vec(params).unwrap_or_default();
+    let bytes = serde_json::to_vec(value).unwrap_or_default();
     let digest = sha2::Sha256::digest(&bytes);
     format!("sha256:{}", hex_lower(&digest))
 }
@@ -142,6 +148,7 @@ fn dispatch_journaled(
     req: &JsonRpcRequest,
     operation_id: OperationId,
     clock: &dyn Clock,
+    advisory_runner: Option<&dyn crate::advisory::AdvisoryRunner>,
 ) -> Result<Value, JsonRpcError> {
     let digest = params_digest(&req.params);
     let now = rfc3339_now(clock);
@@ -166,9 +173,9 @@ fn dispatch_journaled(
     {
         // Lost a concurrent insert race: apply replay rules to the
         // winner's receipt instead of executing twice.
-        return dispatch_journaled(store, req, operation_id, clock);
+        return dispatch_journaled(store, req, operation_id, clock, advisory_runner);
     }
-    match dispatch_inner(store, req, clock) {
+    match dispatch_inner(store, req, clock, advisory_runner) {
         Ok(result) => {
             store
                 .complete_operation_receipt(operation_id, &result, &now)
@@ -188,6 +195,7 @@ fn dispatch_inner(
     store: &SqliteStore,
     req: &JsonRpcRequest,
     clock: &dyn Clock,
+    advisory_runner: Option<&dyn crate::advisory::AdvisoryRunner>,
 ) -> Result<Value, JsonRpcError> {
     let params = req.params.clone();
     match req.method.as_str() {
@@ -416,6 +424,10 @@ fn dispatch_inner(
         methods::method::EXECUTION_CANCEL => {
             let p: ExecutionCancelParams = parse(params)?;
             execution_cancel(store, p)
+        }
+        methods::method::ADVISORY_REQUEST => {
+            let p: AdvisoryRequestParams = parse(params)?;
+            advisory_request(store, p, clock, advisory_runner)
         }
         methods::method::ADMIN_MARKER_CREATE => {
             let p: AdminMarkerCreateParams = parse(params)?;
@@ -1276,6 +1288,82 @@ fn execution_grant(
         accepted: true,
     })
     .unwrap())
+}
+
+/// `advisory.request` (A→H, TD 12.3): admits a read-only authority
+/// consultation, runs it through the configured isolated advisory runner,
+/// and reports admission inline. The correlated structured response is
+/// emitted as an `advisory.response` event on the host-management stream
+/// (TD 13), never inline. Admission is fail-closed: without a runner whose
+/// isolation is enforceable the request is `Rejected` and no event is
+/// produced; once admitted, the attempt outcome (response, unavailable,
+/// timeout) is what the event carries.
+fn advisory_request(
+    store: &SqliteStore,
+    p: AdvisoryRequestParams,
+    clock: &dyn Clock,
+    runner: Option<&dyn crate::advisory::AdvisoryRunner>,
+) -> Result<Value, JsonRpcError> {
+    let reject = |reason: &str| {
+        serde_json::to_value(AdvisoryRequestResult {
+            request_id: p.request_id,
+            acceptance: AdvisoryAcceptance::Rejected {
+                reason: reason.to_string(),
+            },
+        })
+        .map_err(|e| err(ErrorCode::InternalError, e.to_string()))
+    };
+    if p.kind.trim().is_empty() || p.profile_ref.trim().is_empty() {
+        return reject("invalid_advisory_request");
+    }
+    let Some(runner) = runner.filter(|r| r.isolation().usable()) else {
+        return reject("advisory_isolation_unsupported");
+    };
+    let payload = serde_json::json!({
+        "request_id": p.request_id,
+        "kind": p.kind.as_str(),
+        "profile_ref": p.profile_ref.as_str(),
+        "payload": p.payload,
+        "constraints": [
+            "judgement_only",
+            "no_writes",
+            "no_delegation",
+            "no_permission_changes",
+        ],
+    });
+    let (status, response) = match runner.advise(&payload, crate::advisory::ADVISORY_TIMEOUT) {
+        crate::advisory::AdvisoryAttempt::Responded(raw) => ("responded", Some(raw)),
+        crate::advisory::AdvisoryAttempt::Unavailable => ("unavailable", None),
+        crate::advisory::AdvisoryAttempt::Timeout => ("timeout", None),
+    };
+    let mut event_payload = serde_json::json!({
+        "request_id": p.request_id,
+        "kind": p.kind.as_str(),
+        "profile_ref": p.profile_ref.as_str(),
+        "status": status,
+    });
+    if let Some(response) = response {
+        event_payload["response"] = response;
+    }
+    let stream_id = store
+        .ensure_unscoped_stream("host_management")
+        .map_err(store_err)?;
+    store
+        .append_event_next(
+            stream_id,
+            "host_management",
+            None,
+            "advisory.response",
+            Some(event_payload.clone()),
+            Some(value_digest(&event_payload)),
+            rfc3339_now(clock),
+        )
+        .map_err(store_err)?;
+    serde_json::to_value(AdvisoryRequestResult {
+        request_id: p.request_id,
+        acceptance: AdvisoryAcceptance::Accepted,
+    })
+    .map_err(|e| err(ErrorCode::InternalError, e.to_string()))
 }
 
 /// `host.attach` (A→H, TD 12): records the attach and returns the new
@@ -4121,5 +4209,195 @@ mod tests {
         // correlation data and must not be reused.
         assert_ne!(after.current_term_id, before.current_term_id);
         assert_eq!(store.list_terms(mid).unwrap().len(), terms_before + 1);
+    }
+
+    /// Scripted advisory runner for `advisory.request` tests.
+    struct AdvisoryWireRunner {
+        isolation: crate::advisory::AdvisoryIsolation,
+        attempts: std::sync::Mutex<std::collections::VecDeque<crate::advisory::AdvisoryAttempt>>,
+        calls: std::sync::Mutex<u32>,
+    }
+
+    impl AdvisoryWireRunner {
+        fn new(
+            isolation: crate::advisory::AdvisoryIsolation,
+            attempts: Vec<crate::advisory::AdvisoryAttempt>,
+        ) -> Self {
+            Self {
+                isolation,
+                attempts: std::sync::Mutex::new(attempts.into()),
+                calls: std::sync::Mutex::new(0),
+            }
+        }
+    }
+
+    impl crate::advisory::AdvisoryRunner for AdvisoryWireRunner {
+        fn isolation(&self) -> crate::advisory::AdvisoryIsolation {
+            self.isolation
+        }
+        fn advise(
+            &self,
+            _payload: &Value,
+            _deadline: Duration,
+        ) -> crate::advisory::AdvisoryAttempt {
+            *self.calls.lock().unwrap() += 1;
+            self.attempts
+                .lock()
+                .unwrap()
+                .pop_front()
+                .unwrap_or(crate::advisory::AdvisoryAttempt::Unavailable)
+        }
+    }
+
+    fn advisory_wire_call(
+        store: &SqliteStore,
+        runner: Option<&dyn crate::advisory::AdvisoryRunner>,
+        params: Value,
+        operation_id: Option<OperationId>,
+    ) -> Result<Value, JsonRpcError> {
+        let req = JsonRpcRequest::new(methods::method::ADVISORY_REQUEST, params);
+        let req = match operation_id {
+            Some(op) => req.with_operation(op),
+            None => req,
+        };
+        dispatch_with_advisory(store, &req, system_clock(), runner)
+    }
+
+    fn advisory_wire_params(request_id: OperationId) -> Value {
+        serde_json::json!({
+            "request_id": request_id,
+            "kind": "wait_condition",
+            "profile_ref": "profile:readonly",
+            "payload": {"question": "is review done?"}
+        })
+    }
+
+    #[test]
+    fn advisory_request_accepted_emits_correlated_event_once() {
+        let store = SqliteStore::in_memory().unwrap();
+        let request_id = OperationId::new();
+        let runner = AdvisoryWireRunner::new(
+            crate::advisory::AdvisoryIsolation::EnforcedReadOnly,
+            vec![crate::advisory::AdvisoryAttempt::Responded(
+                serde_json::json!({"answer": 42}),
+            )],
+        );
+        let params = advisory_wire_params(request_id);
+        let op = OperationId::new();
+
+        let res = advisory_wire_call(&store, Some(&runner), params.clone(), Some(op)).unwrap();
+        assert_eq!(res["request_id"].as_str().unwrap(), request_id.to_string());
+        assert_eq!(res["acceptance"]["kind"], "accepted");
+
+        // Journaled replay returns the recorded result: no second runner
+        // call and no duplicate event (TD 12.3 / TD 13).
+        let replay = advisory_wire_call(&store, Some(&runner), params, Some(op)).unwrap();
+        assert_eq!(replay, res);
+        assert_eq!(*runner.calls.lock().unwrap(), 1);
+
+        let streams = store.list_streams().unwrap();
+        assert_eq!(streams.len(), 1);
+        let (stream_id, kind, latest) = &streams[0];
+        assert_eq!(kind, "host_management");
+        assert_eq!(*latest, 1);
+        let events = store.read_events(*stream_id, 0, 10).unwrap();
+        assert_eq!(events.len(), 1);
+        let event = &events[0];
+        assert_eq!(event.kind, "advisory.response");
+        assert_eq!(event.seq, 1);
+        assert_eq!(event.execution_id, None);
+        event.validate_shape().unwrap();
+        let payload = event.payload.as_ref().unwrap();
+        assert_eq!(
+            payload["request_id"].as_str().unwrap(),
+            request_id.to_string()
+        );
+        assert_eq!(payload["kind"], "wait_condition");
+        assert_eq!(payload["status"], "responded");
+        assert_eq!(payload["response"]["answer"], 42);
+        assert!(payload.get("payload_digest").is_none());
+        assert!(
+            event
+                .payload_digest
+                .as_deref()
+                .unwrap()
+                .starts_with("sha256:")
+        );
+    }
+
+    #[test]
+    fn advisory_request_rejected_without_usable_runner() {
+        let store = SqliteStore::in_memory().unwrap();
+        let request_id = OperationId::new();
+
+        // No runner configured: fail-closed rejection, no event produced.
+        let res = advisory_wire_call(&store, None, advisory_wire_params(request_id), None).unwrap();
+        assert_eq!(res["acceptance"]["kind"], "rejected");
+        assert_eq!(
+            res["acceptance"]["reason"],
+            "advisory_isolation_unsupported"
+        );
+        assert!(store.list_streams().unwrap().is_empty());
+
+        // Unsupported isolation is equally unusable and never invoked.
+        let runner =
+            AdvisoryWireRunner::new(crate::advisory::AdvisoryIsolation::Unsupported, vec![]);
+        let res = advisory_wire_call(
+            &store,
+            Some(&runner),
+            advisory_wire_params(OperationId::new()),
+            None,
+        )
+        .unwrap();
+        assert_eq!(res["acceptance"]["kind"], "rejected");
+        assert_eq!(*runner.calls.lock().unwrap(), 0);
+        assert!(store.list_streams().unwrap().is_empty());
+
+        // Empty selectors are rejected before any runner call.
+        let res = advisory_wire_call(
+            &store,
+            Some(&runner),
+            serde_json::json!({
+                "request_id": OperationId::new(),
+                "kind": "  ",
+                "profile_ref": "profile:readonly"
+            }),
+            None,
+        )
+        .unwrap();
+        assert_eq!(res["acceptance"]["kind"], "rejected");
+        assert_eq!(res["acceptance"]["reason"], "invalid_advisory_request");
+    }
+
+    #[test]
+    fn advisory_request_attempt_outcomes_become_events() {
+        let store = SqliteStore::in_memory().unwrap();
+        let runner = AdvisoryWireRunner::new(
+            crate::advisory::AdvisoryIsolation::EnforcedReadOnly,
+            vec![
+                crate::advisory::AdvisoryAttempt::Timeout,
+                crate::advisory::AdvisoryAttempt::Unavailable,
+            ],
+        );
+        for _ in 0..2 {
+            let res = advisory_wire_call(
+                &store,
+                Some(&runner),
+                advisory_wire_params(OperationId::new()),
+                None,
+            )
+            .unwrap();
+            assert_eq!(res["acceptance"]["kind"], "accepted");
+        }
+        assert_eq!(*runner.calls.lock().unwrap(), 2);
+
+        let streams = store.list_streams().unwrap();
+        assert_eq!(streams.len(), 1);
+        let events = store.read_events(streams[0].0, 0, 10).unwrap();
+        assert_eq!(events.len(), 2);
+        assert_eq!(events[0].payload.as_ref().unwrap()["status"], "timeout");
+        assert_eq!(events[1].payload.as_ref().unwrap()["status"], "unavailable");
+        assert_eq!(events[0].seq, 1);
+        assert_eq!(events[1].seq, 2);
     }
 }
