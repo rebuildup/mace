@@ -1840,6 +1840,7 @@ fn commit_marker_transfer(
     let expected_rev = marker.revision;
     let expected_gen = marker.current_generation;
     let now = Timestamp(clock.now().0);
+    let old_bearer = marker.bearer_execution_id;
     let fx = marker
         .commit_transfer(p.transfer_id, p.new_bearer, TermId::new(), now)
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
@@ -1867,6 +1868,22 @@ fn commit_marker_transfer(
                     bearer.target_id,
                     unreachable.join(", ")
                 ),
+            ));
+        }
+    }
+    // F-23/TD 15: ownership must not move while the old bearer could still
+    // perform owner operations. The same boundary rule as `execution.quiesce`
+    // is re-derived at commit time: `Idle` or a terminal execution is safe;
+    // in-flight, `Unknown`, or an unrecorded bearer fails closed.
+    if let Some(old_id) = old_bearer {
+        let safe = match store.get_execution(old_id).map_err(store_err)? {
+            Some(e) => matches!(e.state, ExecutionState::Idle) || e.state.is_terminal(),
+            None => false,
+        };
+        if !safe {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                "old bearer has not reached a safe quiesce boundary",
             ));
         }
     }
@@ -2673,6 +2690,7 @@ mod tests {
             .unwrap()
         };
         ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        register_execution(&store, mid, bearer_a, ExecutionState::Idle);
         ev(serde_json::json!({"event": "reevaluation_required"}));
         ev(serde_json::json!({
             "event": "transfer_selected",
@@ -2722,6 +2740,7 @@ mod tests {
             .unwrap()
         };
         ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        register_execution(&store, mid, bearer_a, ExecutionState::Idle);
         // Mailbox entries are attributed to the Marker, not the bearer:
         // they must survive the A->B transfer and be restamped with the
         // new delivery generation (TD 15.3).
@@ -2843,6 +2862,7 @@ mod tests {
             .unwrap()
         };
         ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        register_execution(&store, mid, bearer_a, ExecutionState::Idle);
         let exec = Execution {
             execution_id: ExecutionId::new(),
             marker_id: mid,
@@ -2897,6 +2917,7 @@ mod tests {
             .unwrap()
         };
         ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        register_execution(&store, mid, bearer_a, ExecutionState::Idle);
         let gen_a = store.get_marker(mid).unwrap().unwrap().current_generation;
         let res = call(
             &store,
@@ -3320,6 +3341,32 @@ mod tests {
         (exec_id, transfer)
     }
 
+    /// Registers a bare execution record for `id` on `mid`; used by
+    /// transfer fixtures whose bearer must exist for the commit-time
+    /// quiesce-boundary check (F-23).
+    fn register_execution(
+        store: &SqliteStore,
+        mid: MarkerId,
+        id: ExecutionId,
+        state: ExecutionState,
+    ) {
+        store
+            .upsert_execution(&Execution {
+                execution_id: id,
+                marker_id: mid,
+                participant_id: ParticipantId::new(),
+                target_id: TargetId::new(),
+                native_ref: None,
+                native_invocation_ref: None,
+                initiated_generation: 0,
+                state,
+                connectivity: ConnectivityState::Connected,
+                current_grant_id: None,
+                last_observed_at: None,
+            })
+            .unwrap();
+    }
+
     fn set_execution_state(store: &SqliteStore, id: ExecutionId, state: ExecutionState) {
         let mut e = store.get_execution(id).unwrap().unwrap();
         e.state = state;
@@ -3662,6 +3709,7 @@ mod tests {
             .unwrap()
         };
         ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        register_execution(&store, mid, bearer_a, ExecutionState::Idle);
         // Ordinary renew boundary: term advances, generation does not, so
         // in-flight operations pinned to the epoch remain valid (TD 9.4).
         ev(serde_json::json!({"event": "ordinary_boundary", "renew_allowed": true}));
@@ -3832,6 +3880,7 @@ mod tests {
                 }),
             )
             .unwrap();
+            register_execution(&store, mid, bearer, ExecutionState::Idle);
             submit_gen(&store, mid, 1).unwrap();
         }
         // Snapshot the gen-1 database (WAL sidecars included), then move to
@@ -4778,6 +4827,84 @@ mod tests {
         assert_eq!(marker_get(&store, mid).current_generation, generation + 1);
     }
 
+    /// F-23/TD 15: commit is refused while the old bearer has not reached a
+    /// safe quiesce boundary — in-flight, `Unknown`, or unrecorded — so an
+    /// unstoppable old execution can never race the new owner.
+    #[test]
+    fn transfer_commit_requires_safe_old_bearer_boundary() {
+        let (store, mid) = store_with_marker();
+        let (bearer_a, transfer) = transferring_fixture(&store, mid, ExecutionState::Running);
+        let bearer_b = ExecutionId::new();
+        let commit = || {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_COMMIT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "transfer_id": transfer,
+                    "new_bearer": bearer_b
+                }),
+            )
+        };
+        let generation = marker_get(&store, mid).current_generation;
+
+        // In-flight old bearer: refused, marker untouched.
+        let err = commit().unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
+        assert_eq!(marker_get(&store, mid).current_generation, generation);
+
+        // Unknown old bearer: still refused — never guessed safe.
+        set_execution_state(&store, bearer_a, ExecutionState::Unknown);
+        assert_eq!(
+            commit().unwrap_err().mace_code,
+            Some(ErrorCode::PreconditionFailed)
+        );
+
+        // Safe boundary (Idle): commit proceeds.
+        set_execution_state(&store, bearer_a, ExecutionState::Idle);
+        commit().unwrap();
+        assert_eq!(marker_get(&store, mid).current_generation, generation + 1);
+
+        // An unrecorded old bearer fails closed on a second marker.
+        let res = dispatch(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_CREATE,
+                serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+            ),
+        )
+        .unwrap();
+        let mid2: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let ghost = ExecutionId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid2, "event": event}),
+            )
+            .unwrap()
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": ghost}));
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        let transfer2 = TransferId::new();
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer2,
+            "candidate": ExecutionId::new(),
+        }));
+        let err = call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid2,
+                "transfer_id": transfer2,
+                "new_bearer": ExecutionId::new()
+            }),
+        )
+        .unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
+    }
+
     /// F-04/F-05: a restart mid-transfer preserves the hold and the epoch.
     /// Pre-commit crash leaves ownership untouched; post-commit crash keeps
     /// the new generation without reaching Active until activation confirms.
@@ -4813,6 +4940,7 @@ mod tests {
                 )
                 .unwrap();
             }
+            register_execution(&store, mid, bearer_a, ExecutionState::Idle);
             normal = submit_mode(&store, mid, "normal", 1);
             transfer = TransferId::new();
             call(
