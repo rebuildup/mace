@@ -1658,6 +1658,200 @@ mod tests {
         assert_eq!(entries[1].mailbox_sequence, 2);
     }
 
+    fn mailbox_entry(marker: MarkerId, kind: MailboxKind) -> MailboxEntry {
+        MailboxEntry {
+            message_id: MessageId::new(),
+            marker_id: marker,
+            sender_participant_id: ParticipantId::new(),
+            source_event_id: None,
+            kind,
+            native_payload_ref: "ref".into(),
+            reply_to: None,
+            mailbox_sequence: 0,
+            created_at: Timestamp(0),
+            delivered_generation: None,
+            processed: false,
+        }
+    }
+
+    /// AC: the mailbox is attributed to the Marker, so entries and
+    /// deliveries are retained while the marker has no bearer at all.
+    #[test]
+    fn mailbox_and_delivery_retained_while_marker_unowned() {
+        let (store, mid) = store_with_marker();
+        store
+            .append_mailbox(&mailbox_entry(mid, MailboxKind::Marker))
+            .unwrap();
+        let did = submit(&store, mid, &ParticipantId::new().to_string());
+        assert_eq!(store.unprocessed_mailbox(mid).unwrap().len(), 1);
+        assert!(store.get_delivery(did).unwrap().is_some());
+    }
+
+    /// AC: multi-marker isolation — deliveries and mailbox entries of one
+    /// marker are never visible through another marker's views.
+    #[test]
+    fn deliveries_and_mailbox_isolated_per_marker() {
+        let (store, mid_a) = store_with_marker();
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+        );
+        let res = dispatch(&store, &req).unwrap();
+        let mid_b: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+
+        submit(&store, mid_a, &ParticipantId::new().to_string());
+        store
+            .append_mailbox(&mailbox_entry(mid_a, MailboxKind::Marker))
+            .unwrap();
+
+        assert_eq!(store.list_deliveries(Some(mid_b)).unwrap().len(), 0);
+        assert!(store.unprocessed_mailbox(mid_b).unwrap().is_empty());
+        assert_eq!(store.list_deliveries(Some(mid_a)).unwrap().len(), 1);
+        assert_eq!(store.unprocessed_mailbox(mid_a).unwrap().len(), 1);
+        assert_eq!(store.list_deliveries(None).unwrap().len(), 1);
+    }
+
+    /// AC: an independent Execution keeps its own record across a marker
+    /// transfer — ownership change does not rewrite or drop it.
+    #[test]
+    fn independent_execution_survives_transfer() {
+        let (store, mid) = store_with_marker();
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        let transfer = TransferId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        let exec = Execution {
+            execution_id: ExecutionId::new(),
+            marker_id: mid,
+            participant_id: ParticipantId::new(),
+            target_id: TargetId::new(),
+            native_ref: None,
+            native_invocation_ref: None,
+            initiated_generation: store.get_marker(mid).unwrap().unwrap().current_generation,
+            state: ExecutionState::Running,
+            connectivity: ConnectivityState::Connected,
+            current_grant_id: None,
+            last_observed_at: None,
+        };
+        store.upsert_execution(&exec).unwrap();
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": bearer_b,
+        }));
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        )
+        .unwrap();
+        let got = store.get_execution(exec.execution_id).unwrap().unwrap();
+        assert_eq!(got.state, ExecutionState::Running);
+        assert_eq!(got.initiated_generation, exec.initiated_generation);
+    }
+
+    /// AC: a reply addressed to the original native invocation is never
+    /// retargeted by ownership change; the old generation is fenced for
+    /// new owner operations only.
+    #[test]
+    fn native_invocation_reply_never_retargets() {
+        let (store, mid) = store_with_marker();
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        let transfer = TransferId::new();
+        let invocation = InvocationId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        let gen_a = store.get_marker(mid).unwrap().unwrap().current_generation;
+        let res = call(
+            &store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": mid,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": gen_a,
+                "address": {"kind": "native_invocation", "invocation_id": invocation},
+                "mode": "native_reply",
+                "payload_ref": "result/1",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        )
+        .unwrap();
+        let did: DeliveryId = serde_json::from_value(res["delivery_id"].clone()).unwrap();
+
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": bearer_b,
+        }));
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        )
+        .unwrap();
+
+        // The stored delivery keeps its original invocation address and
+        // generation expectation; nothing retargets it to bearer B.
+        let got = store.get_delivery(did).unwrap().unwrap();
+        assert_eq!(
+            got.address,
+            DeliveryAddress::NativeInvocation {
+                invocation_id: invocation
+            }
+        );
+        assert_eq!(got.mode, DeliveryMode::NativeReply);
+        assert_eq!(got.expected_generation, gen_a);
+        // New owner operations on the old generation are rejected.
+        let stale = call(
+            &store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": mid,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": gen_a,
+                "address": {"kind": "marker"},
+                "mode": "normal",
+                "payload_ref": "stale",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        );
+        assert!(matches!(
+            stale,
+            Err(JsonRpcError {
+                mace_code: Some(ErrorCode::StaleGeneration),
+                ..
+            })
+        ));
+    }
+
     // ---------- M1-03 ownership / lease / fencing ----------
 
     struct FakeClock(std::sync::Mutex<(i64, u64)>);
