@@ -8,7 +8,7 @@ use crate::store::{DeliveryCreate, SqliteStore};
 use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
-use mace_core::time::Timestamp;
+use mace_core::time::{DurationMs, Timestamp};
 use mace_core::traits::{Clock, StoreError, TransitionRecord};
 use mace_core::types::*;
 use mace_protocol::error::ErrorCode;
@@ -239,6 +239,10 @@ pub fn dispatch_with_clock(
                 replayed,
             })
             .unwrap())
+        }
+        methods::method::INVOCATION_REQUEST => {
+            let p: InvocationRequestParams = parse(params)?;
+            invocation_request(store, p, clock)
         }
         methods::method::ADMIN_MARKER_CREATE => {
             let p: AdminMarkerCreateParams = parse(params)?;
@@ -735,6 +739,164 @@ fn apply_marker_event(
     Ok(serde_json::to_value(AdminMarkerEventResult {
         marker_id: marker.marker_id,
         status: marker.status,
+    })
+    .unwrap())
+}
+
+/// Default grant window for invocation-authorized executions (conservative
+/// v0.1.0 placeholder until M1-04 policy terms land; never claimed as a
+/// strict enforceable limit — TD 18).
+const INVOCATION_GRANT_MS: u64 = 3_600_000;
+
+/// `invocation.request` (H→A, TD 5.5): validates the parent execution's
+/// participant authorization and marker state, resolves the target, then
+/// records the new execution and its first grant in one transaction.
+/// Authorization is participant-scoped — ownership transfer does not strip
+/// a registered participant's right to invoke (TD 4.1 note). `invocation_id`
+/// is the idempotency key: a replayed request returns the recorded outcome.
+fn invocation_request(
+    store: &SqliteStore,
+    p: InvocationRequestParams,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
+    p.validate_shape()
+        .map_err(|e| err(ErrorCode::InvalidArgument, e.to_string()))?;
+    let refused = |reason: &str| {
+        Ok(serde_json::to_value(InvocationRequestResult {
+            invocation_id: p.invocation_id,
+            outcome: InvocationOutcome::Refused {
+                reason: reason.into(),
+            },
+        })
+        .unwrap())
+    };
+    let parent = store
+        .get_execution(p.parent_execution_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "parent execution not found"))?;
+    // Idempotent replay: the same invocation_id returns the recorded
+    // execution/grant pair (TD 5.5: 返答喪失時は同ID再照合).
+    if let Some(existing) = store
+        .execution_for_invocation(parent.marker_id, p.invocation_id)
+        .map_err(store_err)?
+    {
+        let grant_id = match existing.current_grant_id {
+            Some(g) => g,
+            None => store
+                .grants_for_execution(existing.execution_id)
+                .map_err(store_err)?
+                .last()
+                .map(|g| g.grant_id)
+                .ok_or_else(|| err(ErrorCode::InternalError, "recorded execution has no grant"))?,
+        };
+        return Ok(serde_json::to_value(InvocationRequestResult {
+            invocation_id: p.invocation_id,
+            outcome: InvocationOutcome::Accepted {
+                execution_id: existing.execution_id,
+                grant_id,
+            },
+        })
+        .unwrap());
+    }
+    // Participant authorization: the invoking participant must be
+    // registered (suspended/retired participants cannot spawn work).
+    let participant = store
+        .get_participant(parent.participant_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "participant not found"))?;
+    if participant.status != ParticipantStatus::Registered {
+        return refused(&format!("participant is {:?}", participant.status));
+    }
+    let marker = store
+        .get_marker(parent.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    if marker.status.is_terminal() {
+        return refused("marker is closed");
+    }
+    // Target resolution: explicit target must exist; a participant selector
+    // resolves through that participant's active session bindings and must
+    // yield exactly one target.
+    let target_id = match &p.target {
+        TargetSelector::Target { target_id } => {
+            if store.get_target(*target_id).map_err(store_err)?.is_none() {
+                return refused("target not found");
+            }
+            *target_id
+        }
+        TargetSelector::Participant { participant_id } => {
+            let sel = store
+                .get_participant(*participant_id)
+                .map_err(store_err)?
+                .ok_or_else(|| err(ErrorCode::InvalidArgument, "selector participant not found"))?;
+            if sel.status != ParticipantStatus::Registered {
+                return refused("selector participant is not registered");
+            }
+            let mut targets = std::collections::BTreeSet::new();
+            for (_, _, _, exec_id) in store
+                .sessions_for_participant(*participant_id)
+                .map_err(store_err)?
+            {
+                if let Some(e) = store.get_execution(exec_id).map_err(store_err)? {
+                    targets.insert(e.target_id);
+                }
+            }
+            match targets.len() {
+                1 => *targets.iter().next().unwrap(),
+                0 => return refused("participant has no bound target"),
+                _ => return refused("participant bindings resolve multiple targets"),
+            }
+        }
+    };
+    let target = store
+        .get_target(target_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InternalError, "resolved target missing"))?;
+    // Record execution + first grant atomically (TD 5.5: 許可と外部
+    // Execution ID・対応関係を同一トランザクションで記録).
+    let execution_id = ExecutionId::new();
+    let grant_id = GrantId::new();
+    let mono = clock.mono_now();
+    let grant = ExecutionGrant {
+        grant_id,
+        execution_id,
+        grant_seq: 1,
+        permission_profile_ref: target.capability_profile_ref.clone(),
+        workspace_scope_ref: "default".into(),
+        max_duration: DurationMs(INVOCATION_GRANT_MS),
+        expires_at_mono: mono
+            .checked_add(Duration::from_millis(INVOCATION_GRANT_MS))
+            .unwrap_or(mono),
+        disconnect_policy: DisconnectPolicy::ContinueWithinGrant,
+        resource_budget: ResourceBudget {
+            max_steps: None,
+            max_tokens: None,
+            note: Some("no enforceable limits claimed (TD 18)".into()),
+        },
+        revoked: false,
+    };
+    let exec = Execution {
+        execution_id,
+        marker_id: parent.marker_id,
+        participant_id: parent.participant_id,
+        target_id,
+        native_ref: None,
+        native_invocation_ref: Some(p.invocation_id),
+        initiated_generation: marker.current_generation,
+        state: ExecutionState::Preparing,
+        connectivity: ConnectivityState::Disconnected,
+        current_grant_id: Some(grant_id),
+        last_observed_at: None,
+    };
+    store
+        .create_execution_with_grant(&exec, &grant)
+        .map_err(store_err)?;
+    Ok(serde_json::to_value(InvocationRequestResult {
+        invocation_id: p.invocation_id,
+        outcome: InvocationOutcome::Accepted {
+            execution_id,
+            grant_id,
+        },
     })
     .unwrap())
 }
@@ -1850,6 +2012,199 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    // ---------- M1-07 local runtime / invocation ----------
+
+    fn invocation_fixture(
+        store: &SqliteStore,
+        mid: MarkerId,
+    ) -> (ParticipantId, TargetId, ExecutionId) {
+        let pid = ParticipantId::new();
+        let tid = TargetId::new();
+        store
+            .upsert_participant(&Participant {
+                participant_id: pid,
+                binding_kinds: vec!["mock".into()],
+                wait_refs: vec![],
+                capability_profile_ref: "cap/test".into(),
+                status: ParticipantStatus::Registered,
+            })
+            .unwrap();
+        store
+            .upsert_target(&Target {
+                target_id: tid,
+                identity_fingerprint: "fp".into(),
+                transport_config: serde_json::json!({}),
+                capability_profile_ref: "cap/target".into(),
+            })
+            .unwrap();
+        let parent = ExecutionId::new();
+        store
+            .upsert_execution(&Execution {
+                execution_id: parent,
+                marker_id: mid,
+                participant_id: pid,
+                target_id: tid,
+                native_ref: None,
+                native_invocation_ref: None,
+                initiated_generation: 0,
+                state: ExecutionState::Running,
+                connectivity: ConnectivityState::Connected,
+                current_grant_id: None,
+                last_observed_at: None,
+            })
+            .unwrap();
+        (pid, tid, parent)
+    }
+
+    fn invocation_params(invocation: InvocationId, parent: ExecutionId, target: Value) -> Value {
+        serde_json::json!({
+            "invocation_id": invocation,
+            "parent_execution_id": parent,
+            "target": target,
+            "payload": {"task": "do"},
+            "payload_digest": format!("sha256:{}", "0".repeat(64))
+        })
+    }
+
+    #[test]
+    fn invocation_request_accepts_records_and_replays() {
+        let (store, mid) = store_with_marker();
+        let (_pid, tid, parent) = invocation_fixture(&store, mid);
+        let invocation = InvocationId::new();
+        let params = invocation_params(
+            invocation,
+            parent,
+            serde_json::json!({"kind": "target", "target_id": tid}),
+        );
+        let res = call(&store, methods::method::INVOCATION_REQUEST, params.clone()).unwrap();
+        assert_eq!(res["outcome"]["kind"], "accepted");
+        let exec_id: ExecutionId =
+            serde_json::from_value(res["outcome"]["execution_id"].clone()).unwrap();
+        let grant_id: GrantId = serde_json::from_value(res["outcome"]["grant_id"].clone()).unwrap();
+
+        // Execution + grant were recorded atomically and linked.
+        let exec = store.get_execution(exec_id).unwrap().unwrap();
+        assert_eq!(exec.marker_id, mid);
+        assert_eq!(exec.native_invocation_ref, Some(invocation));
+        assert_eq!(exec.state, ExecutionState::Preparing);
+        assert_eq!(exec.current_grant_id, Some(grant_id));
+        let grants = store.grants_for_execution(exec_id).unwrap();
+        assert_eq!(grants.len(), 1);
+        assert_eq!(grants[0].grant_seq, 1);
+        assert!(!grants[0].revoked);
+
+        // Replay returns the recorded pair, not a second execution.
+        let replay = call(&store, methods::method::INVOCATION_REQUEST, params).unwrap();
+        assert_eq!(
+            replay["outcome"]["execution_id"],
+            res["outcome"]["execution_id"]
+        );
+        assert_eq!(replay["outcome"]["grant_id"], res["outcome"]["grant_id"]);
+    }
+
+    #[test]
+    fn invocation_request_refuses_unauthorized() {
+        let (store, mid) = store_with_marker();
+        let (pid, tid, parent) = invocation_fixture(&store, mid);
+        let invocation = InvocationId::new();
+
+        // Unknown target is refused, not an RPC error.
+        let res = call(
+            &store,
+            methods::method::INVOCATION_REQUEST,
+            invocation_params(
+                invocation,
+                parent,
+                serde_json::json!({"kind": "target", "target_id": TargetId::new()}),
+            ),
+        )
+        .unwrap();
+        assert_eq!(res["outcome"]["kind"], "refused");
+
+        // Suspended participant cannot spawn work.
+        let mut p = store.get_participant(pid).unwrap().unwrap();
+        p.status = ParticipantStatus::Suspended;
+        store.upsert_participant(&p).unwrap();
+        let res = call(
+            &store,
+            methods::method::INVOCATION_REQUEST,
+            invocation_params(
+                InvocationId::new(),
+                parent,
+                serde_json::json!({"kind": "target", "target_id": tid}),
+            ),
+        )
+        .unwrap();
+        assert_eq!(res["outcome"]["kind"], "refused");
+
+        // Malformed payload shape is an RPC-level invalid argument.
+        let bad = call(
+            &store,
+            methods::method::INVOCATION_REQUEST,
+            serde_json::json!({
+                "invocation_id": InvocationId::new(),
+                "parent_execution_id": parent,
+                "target": {"kind": "target", "target_id": tid},
+                "payload": {},
+                "payload_ref": "ref/x",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }),
+        );
+        assert!(bad.is_err());
+    }
+
+    #[test]
+    fn invocation_request_participant_selector_resolves_target() {
+        let (store, mid) = store_with_marker();
+        let (pid, tid, parent) = invocation_fixture(&store, mid);
+        // Give the selector participant an active session bound to an
+        // execution on `tid` so the selector resolves exactly one target.
+        let sel_exec = ExecutionId::new();
+        store
+            .upsert_execution(&Execution {
+                execution_id: sel_exec,
+                marker_id: mid,
+                participant_id: pid,
+                target_id: tid,
+                native_ref: None,
+                native_invocation_ref: None,
+                initiated_generation: 0,
+                state: ExecutionState::Running,
+                connectivity: ConnectivityState::Connected,
+                current_grant_id: None,
+                last_observed_at: None,
+            })
+            .unwrap();
+        call(
+            &store,
+            methods::method::ADMIN_SESSION_BIND,
+            serde_json::json!({
+                "session_namespace": "mock",
+                "session_ref": "sess-sel",
+                "execution_id": sel_exec,
+                "participant_id": pid,
+            }),
+        )
+        .unwrap();
+        let res = call(
+            &store,
+            methods::method::INVOCATION_REQUEST,
+            invocation_params(
+                InvocationId::new(),
+                parent,
+                serde_json::json!({"kind": "participant", "participant_id": pid}),
+            ),
+        )
+        .unwrap();
+        assert_eq!(res["outcome"]["kind"], "accepted");
+        let exec_id: ExecutionId =
+            serde_json::from_value(res["outcome"]["execution_id"].clone()).unwrap();
+        assert_eq!(
+            store.get_execution(exec_id).unwrap().unwrap().target_id,
+            tid
+        );
     }
 
     // ---------- M1-03 ownership / lease / fencing ----------

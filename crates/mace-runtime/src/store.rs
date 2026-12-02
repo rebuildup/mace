@@ -481,6 +481,76 @@ impl SqliteStore {
         .transpose()
     }
 
+    /// Finds the execution recorded for a native invocation id on a marker
+    /// (idempotent replay lookup for `invocation.request`, TD 5.5).
+    pub fn execution_for_invocation(
+        &self,
+        marker: MarkerId,
+        invocation: InvocationId,
+    ) -> Result<Option<Execution>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM executions WHERE marker_id=?1")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![marker.to_string()], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        for s in rows {
+            let e: Execution =
+                serde_json::from_str(&s).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+            if e.native_invocation_ref == Some(invocation) {
+                return Ok(Some(e));
+            }
+        }
+        Ok(None)
+    }
+
+    /// Atomically records a new execution and its first grant (TD 5.5:
+    /// the permission decision and the external execution correspondence
+    /// commit in one transaction). The grant must be `grant_seq` 1 for the
+    /// same execution.
+    pub fn create_execution_with_grant(
+        &self,
+        e: &Execution,
+        g: &ExecutionGrant,
+    ) -> Result<(), StoreError> {
+        if g.execution_id != e.execution_id || g.grant_seq != 1 {
+            return Err(StoreError::ConstraintViolation(
+                "first grant must be grant_seq 1 for the same execution".into(),
+            ));
+        }
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let erec = serde_json::to_string(e).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+        tx.execute(
+            "INSERT INTO executions (execution_id, marker_id, participant_id, target_id, record)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                e.execution_id.to_string(),
+                e.marker_id.to_string(),
+                e.participant_id.to_string(),
+                e.target_id.to_string(),
+                erec
+            ],
+        )
+        .map_err(db_err)?;
+        let grec = serde_json::to_string(g).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+        tx.execute(
+            "INSERT INTO execution_grants (grant_id, execution_id, grant_seq, record)
+             VALUES (?1, ?2, ?3, ?4)",
+            params![
+                g.grant_id.to_string(),
+                g.execution_id.to_string(),
+                g.grant_seq as i64,
+                grec
+            ],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)
+    }
+
     // ---------- execution grants ----------
 
     /// Appends a grant to the execution's history (TD section 9/17).
