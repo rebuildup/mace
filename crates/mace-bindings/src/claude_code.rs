@@ -14,6 +14,7 @@
 //! supported harness until the #8 Evidence Gate sign-off.
 
 use crate::acp::PermissionPolicy;
+use mace_core::advisory::AdvisoryAttempt;
 use mace_core::traits::{CapabilityProfile, CapabilityStatus, NativeBinding};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -440,6 +441,83 @@ impl NativeBinding for ClaudeCodeBinding {
 
     fn session_namespace(&self) -> &str {
         "claude-code"
+    }
+}
+
+// ---------- advisory runner (M1-10 / #18, TD 10.9) ----------
+
+/// Prompt preamble for advisory sessions. The model is told the exact
+/// response contract; authority-side `validate_advisory` remains the only
+/// enforcement — the prompt is untrusted guidance, not a control.
+const ADVISORY_INSTRUCTIONS: &str = "You are a governance advisory for the Mace ownership protocol. \
+You are in a judgement-only session: do not use tools, do not write files, do not delegate. \
+Respond with ONLY a single JSON object — no prose, no markdown fences — matching this schema: \
+{\"request_id\": <echo>, \"marker_id\": <echo>, \"generation\": <echo>, \"term_id\": <echo>, \
+\"decision\": \"renew\"|\"transfer\"|\"await\"|\"finish\"|\"blocked\", \
+\"candidate\": <execution_id, only for transfer, must be one of eligible_candidates>, \
+\"wait_ref\": <string, only for await, must be one of registered_wait_refs>, \
+\"reason\": <non-empty string>, \"handoff\": <optional string>, \
+\"evidence_refs\": <optional array of citable refs>}. \
+Echo the correlation fields exactly. Never invent candidate or wait IDs.";
+
+/// Advisory runner backed by a fresh Claude Code stream-json session per
+/// attempt (TD 10.9 isolated judgement session). Every tool use is denied
+/// through [`PermissionPolicy::DenyAll`], so the session cannot write,
+/// delegate, or change permissions — isolation is enforced, not prompted.
+/// The binding reports [`AdvisoryIsolation::EnforcedReadOnly`].
+pub struct ClaudeCodeAdvisoryRunner {
+    config: ClaudeCodeConfig,
+}
+
+impl ClaudeCodeAdvisoryRunner {
+    pub fn new(config: ClaudeCodeConfig) -> Self {
+        Self { config }
+    }
+}
+
+impl mace_core::advisory::AdvisoryRunner for ClaudeCodeAdvisoryRunner {
+    fn isolation(&self) -> mace_core::advisory::AdvisoryIsolation {
+        mace_core::advisory::AdvisoryIsolation::EnforcedReadOnly
+    }
+
+    fn advise(
+        &self,
+        payload: &Value,
+        deadline: Duration,
+    ) -> mace_core::advisory::AdvisoryAttempt {
+        let mut client = match ClaudeCodeClient::spawn(
+            &self.config,
+            PermissionPolicy::DenyAll,
+            None,
+        ) {
+            Ok(c) => c,
+            Err(_) => return AdvisoryAttempt::Unavailable,
+        };
+        let text = format!("{ADVISORY_INSTRUCTIONS}\n\nRequest payload:\n{payload}");
+        let until = Instant::now() + deadline;
+        match client.prompt(&text, until) {
+            Ok(outcome) => {
+                if outcome.is_error {
+                    return AdvisoryAttempt::Unavailable;
+                }
+                let text = outcome
+                    .result
+                    .get("result")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string();
+                // Strict parse: free text or fenced JSON is returned as a
+                // string so authority validation rejects it as malformed —
+                // no partial extraction (TD 10).
+                match serde_json::from_str::<Value>(&text) {
+                    Ok(v) if v.is_object() => AdvisoryAttempt::Responded(v),
+                    _ => AdvisoryAttempt::Responded(Value::String(text)),
+                }
+            }
+            Err(ClaudeCodeError::Timeout(_)) => AdvisoryAttempt::Timeout,
+            Err(_) => AdvisoryAttempt::Unavailable,
+        }
     }
 }
 
