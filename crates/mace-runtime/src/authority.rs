@@ -9,14 +9,39 @@ use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryMode};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::time::Timestamp;
+use mace_core::traits::{Clock, StoreError, TransitionRecord};
 use mace_core::types::*;
 use mace_protocol::error::ErrorCode;
 use mace_protocol::jsonrpc::{JsonRpcError, JsonRpcRequest};
 use mace_protocol::methods::{self, *};
 use serde_json::Value;
+use std::sync::OnceLock;
+use std::time::Duration;
+
+/// Technical exclusivity lease TTL (TD 9.4 initial experimental value:
+/// lease 60s). Lease updates never move the ownership generation.
+const LEASE_TTL: Duration = Duration::from_secs(60);
+
+/// Process-wide system clock so every in-process caller shares one
+/// monotonic origin (lease deadlines are only comparable within a single
+/// clock). Tests inject their own [`Clock`] via `dispatch_with_clock`.
+pub(crate) fn system_clock() -> &'static crate::clock::SystemClock {
+    static CLOCK: OnceLock<crate::clock::SystemClock> = OnceLock::new();
+    CLOCK.get_or_init(crate::clock::SystemClock::new)
+}
 
 /// Dispatch one validated request against the store.
 pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, JsonRpcError> {
+    dispatch_with_clock(store, req, system_clock())
+}
+
+/// Dispatch with an injected clock (TD 9.4: wall/monotonic time comes from
+/// the Clock boundary; tests drive lease/term deadlines deterministically).
+pub fn dispatch_with_clock(
+    store: &SqliteStore,
+    req: &JsonRpcRequest,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
     req.validate()
         .map_err(|e| JsonRpcError::from_code(ErrorCode::InvalidRequest, e.to_string()))?;
     let params = req.params.clone();
@@ -234,7 +259,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
         }
         methods::method::ADMIN_MARKER_STOP => {
             let p: AdminMarkerStopParams = parse(params)?;
-            stop_marker(store, p)
+            stop_marker(store, p, clock)
         }
         methods::method::ADMIN_PARTICIPANT_REGISTER => {
             let p: AdminParticipantRegisterParams = parse(params)?;
@@ -260,18 +285,22 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
         }
         methods::method::ADMIN_MARKER_EVENT => {
             let p: AdminMarkerEventParams = parse(params)?;
-            apply_marker_event(store, p)
+            apply_marker_event(store, p, clock)
         }
         methods::method::ADMIN_MARKER_COMMIT => {
             let p: AdminMarkerCommitParams = parse(params)?;
-            commit_marker_transfer(store, p)
+            commit_marker_transfer(store, p, clock)
         }
         methods::method::ADMIN_SESSION_BIND => {
             let p: AdminSessionBindParams = parse(params)?;
             let binding_id = SessionBindingId::new();
-            let now = time::OffsetDateTime::now_utc()
-                .format(&time::format_description::well_known::Rfc3339)
-                .unwrap_or_else(|_| "now".into());
+            let now = time::OffsetDateTime::from_unix_timestamp(clock.now().0)
+                .ok()
+                .and_then(|t| {
+                    t.format(&time::format_description::well_known::Rfc3339)
+                        .ok()
+                })
+                .unwrap_or_else(|| clock.now().0.to_string());
             store
                 .reserve_session(
                     binding_id,
@@ -642,7 +671,11 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
     .unwrap())
 }
 
-fn stop_marker(store: &SqliteStore, p: AdminMarkerStopParams) -> Result<Value, JsonRpcError> {
+fn stop_marker(
+    store: &SqliteStore,
+    p: AdminMarkerStopParams,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
     let mut marker = store
         .get_marker(p.marker_id)
         .map_err(store_err)?
@@ -654,9 +687,11 @@ fn stop_marker(store: &SqliteStore, p: AdminMarkerStopParams) -> Result<Value, J
         })
         .unwrap());
     }
+    // Closure stays available on a fenced marker: stopping is the safe
+    // recovery direction, not a bearer operation.
     let expected_rev = marker.revision;
     let expected_gen = marker.current_generation;
-    let now = Timestamp(time::OffsetDateTime::now_utc().unix_timestamp());
+    let now = Timestamp(clock.now().0);
     marker
         .apply(MarkerEvent::AuthorizedClosure, now, &mut || TermId::new())
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
@@ -673,17 +708,27 @@ fn stop_marker(store: &SqliteStore, p: AdminMarkerStopParams) -> Result<Value, J
 fn apply_marker_event(
     store: &SqliteStore,
     p: AdminMarkerEventParams,
+    clock: &dyn Clock,
 ) -> Result<Value, JsonRpcError> {
     let mut marker = store
         .get_marker(p.marker_id)
         .map_err(store_err)?
         .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    reject_fenced_lease(&marker)?;
     let expected_rev = marker.revision;
     let expected_gen = marker.current_generation;
-    let now = Timestamp(time::OffsetDateTime::now_utc().unix_timestamp());
+    let now = Timestamp(clock.now().0);
+    let is_acquire = matches!(p.event, MarkerEvent::OwnershipAcquired { .. });
     marker
         .apply(p.event, now, &mut || TermId::new())
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    if is_acquire {
+        // Ownership acquisition also takes the technical exclusivity lease
+        // in the same authoritative write (TD 9.4).
+        marker
+            .acquire_lease(LeaseId::new(), LEASE_TTL, clock.mono_now())
+            .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    }
     store
         .cas_update_marker(&marker, expected_rev, expected_gen)
         .map_err(store_err)?;
@@ -697,17 +742,28 @@ fn apply_marker_event(
 fn commit_marker_transfer(
     store: &SqliteStore,
     p: AdminMarkerCommitParams,
+    clock: &dyn Clock,
 ) -> Result<Value, JsonRpcError> {
     let mut marker = store
         .get_marker(p.marker_id)
         .map_err(store_err)?
         .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    reject_fenced_lease(&marker)?;
     let expected_rev = marker.revision;
     let expected_gen = marker.current_generation;
-    let now = Timestamp(time::OffsetDateTime::now_utc().unix_timestamp());
+    let now = Timestamp(clock.now().0);
     marker
         .commit_transfer(p.transfer_id, p.new_bearer, TermId::new(), now)
         .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    // A committed transfer is a new ownership epoch: the previous lease
+    // belonged to the old epoch, so a fresh lease is taken atomically.
+    // A replayed commit does not bump the generation and must not rotate
+    // the lease either.
+    if marker.current_generation != expected_gen {
+        marker
+            .acquire_lease(LeaseId::new(), LEASE_TTL, clock.mono_now())
+            .map_err(|e| err(ErrorCode::PreconditionFailed, e.to_string()))?;
+    }
     store
         .cas_update_marker(&marker, expected_rev, expected_gen)
         .map_err(store_err)?;
@@ -717,6 +773,93 @@ fn commit_marker_transfer(
         generation: marker.current_generation,
     })
     .unwrap())
+}
+
+/// Marker mutations that exercise bearer/ownership authority are refused
+/// while the technical lease is fenced; the explicit re-acquire path is
+/// [`acquire_marker_lease`] (TD 9.4).
+fn reject_fenced_lease(marker: &Marker) -> Result<(), JsonRpcError> {
+    if marker.lease_state == LeaseState::Fenced {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "lease fenced; explicit re-acquire required",
+        ));
+    }
+    Ok(())
+}
+
+/// Explicitly acquires (or re-acquires after fencing) the marker's
+/// technical exclusivity lease. Does not move the ownership generation.
+pub fn acquire_marker_lease(
+    store: &SqliteStore,
+    marker_id: MarkerId,
+    clock: &dyn Clock,
+) -> Result<(), StoreError> {
+    let mut marker = store.get_marker(marker_id)?.ok_or(StoreError::NotFound)?;
+    let expected_rev = marker.revision;
+    let expected_gen = marker.current_generation;
+    marker
+        .acquire_lease(LeaseId::new(), LEASE_TTL, clock.mono_now())
+        .map_err(|e| StoreError::ConstraintViolation(e.to_string()))?;
+    store.cas_update_marker(&marker, expected_rev, expected_gen)
+}
+
+/// Renews the active lease, extending its monotonic deadline. Fails when
+/// the lease is absent, fenced, expired, or the id does not match — leases
+/// are never renewed by inference (TD 9.4).
+pub fn renew_marker_lease(
+    store: &SqliteStore,
+    marker_id: MarkerId,
+    clock: &dyn Clock,
+) -> Result<mace_core::time::MonoMillis, StoreError> {
+    let mut marker = store.get_marker(marker_id)?.ok_or(StoreError::NotFound)?;
+    let lease_id = match &marker.lease_state {
+        LeaseState::Active { lease_id, .. } => *lease_id,
+        _ => {
+            return Err(StoreError::ConstraintViolation(
+                "no active lease to renew".into(),
+            ));
+        }
+    };
+    let expected_rev = marker.revision;
+    let expected_gen = marker.current_generation;
+    marker
+        .renew_lease(lease_id, LEASE_TTL, clock.mono_now())
+        .map_err(|e| StoreError::ConstraintViolation(e.to_string()))?;
+    let expires_at = match &marker.lease_state {
+        LeaseState::Active { expires_at, .. } => *expires_at,
+        _ => unreachable!(),
+    };
+    store.cas_update_marker(&marker, expected_rev, expected_gen)?;
+    Ok(expires_at)
+}
+
+/// Restart/suspend revalidation (TD 9.4): fences every marker lease whose
+/// monotonic deadline has passed and records the transition in the audit
+/// log. Returns the number of leases fenced. Call on Authority startup and
+/// after any clock-continuity gap.
+pub fn revalidate_marker_leases(store: &SqliteStore, clock: &dyn Clock) -> Result<u64, StoreError> {
+    let mut fenced = 0u64;
+    for marker_id in store.list_markers(None)? {
+        let mut marker = store.get_marker(marker_id)?.ok_or(StoreError::NotFound)?;
+        let expected_rev = marker.revision;
+        let expected_gen = marker.current_generation;
+        if !marker.fence_expired_lease(clock.mono_now()) {
+            continue;
+        }
+        store.cas_update_marker(&marker, expected_rev, expected_gen)?;
+        store.record_transition(&TransitionRecord {
+            marker_id: Some(marker_id),
+            entity: "marker".into(),
+            entity_id: marker_id.to_string(),
+            from_state: Some("lease_active".into()),
+            to_state: "lease_fenced".into(),
+            at: Timestamp(clock.now().0),
+            detail: serde_json::json!({"reason": "lease_deadline_elapsed"}),
+        })?;
+        fenced += 1;
+    }
+    Ok(fenced)
 }
 
 fn hex_lower(digest: &sha2::digest::Output<sha2::Sha256>) -> String {
@@ -1437,5 +1580,371 @@ mod tests {
             got["marker"]["bearer_execution_id"].as_str().unwrap(),
             bearer_b.to_string()
         );
+    }
+
+    // ---------- M1-03 ownership / lease / fencing ----------
+
+    struct FakeClock(std::sync::Mutex<(i64, u64)>);
+
+    impl FakeClock {
+        fn new() -> Self {
+            Self(std::sync::Mutex::new((1_700_000_000, 0)))
+        }
+        fn advance_mono(&self, ms: u64) {
+            self.0.lock().unwrap().1 += ms;
+        }
+        fn mono(&self) -> mace_core::time::MonoMillis {
+            mace_core::time::MonoMillis(self.0.lock().unwrap().1)
+        }
+    }
+
+    impl Clock for FakeClock {
+        fn now(&self) -> Timestamp {
+            Timestamp(self.0.lock().unwrap().0)
+        }
+        fn mono_now(&self) -> mace_core::time::MonoMillis {
+            self.mono()
+        }
+    }
+
+    fn marker_event_with_clock(
+        store: &SqliteStore,
+        mid: MarkerId,
+        event: Value,
+        clock: &dyn Clock,
+    ) -> Result<Value, JsonRpcError> {
+        dispatch_with_clock(
+            store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            ),
+            clock,
+        )
+    }
+
+    fn marker_get(store: &SqliteStore, mid: MarkerId) -> Marker {
+        store.get_marker(mid).unwrap().unwrap()
+    }
+
+    fn submit_gen(
+        store: &SqliteStore,
+        mid: MarkerId,
+        expected_generation: u64,
+    ) -> Result<Value, JsonRpcError> {
+        call(
+            store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": mid,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": expected_generation,
+                "address": {"kind": "marker"},
+                "mode": "normal",
+                "payload_ref": "test/task",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        )
+    }
+
+    #[test]
+    fn concurrent_ownership_acquire_has_single_winner() {
+        let dir = std::env::temp_dir().join(format!("mace-test-own-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let mid;
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            let res = dispatch(
+                &store,
+                &JsonRpcRequest::new(
+                    methods::method::ADMIN_MARKER_CREATE,
+                    serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+                ),
+            )
+            .unwrap();
+            mid = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        }
+        // Two independent connections race ownership acquisition; CAS on
+        // (revision, generation) admits exactly one winner (INV-02/03).
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        let mut handles = Vec::new();
+        for bearer in [bearer_a, bearer_b, bearer_a, bearer_b] {
+            let path = path.clone();
+            handles.push(std::thread::spawn(move || {
+                let store = SqliteStore::open(&path).unwrap();
+                dispatch(
+                    &store,
+                    &JsonRpcRequest::new(
+                        methods::method::ADMIN_MARKER_EVENT,
+                        serde_json::json!({
+                            "marker_id": mid,
+                            "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
+                        }),
+                    ),
+                )
+                .is_ok()
+            }));
+        }
+        let wins = handles
+            .into_iter()
+            .map(|h| h.join().unwrap())
+            .filter(|w| *w)
+            .count();
+        assert_eq!(wins, 1);
+        let store = SqliteStore::open(&path).unwrap();
+        let m = marker_get(&store, mid);
+        assert_eq!(m.current_generation, 1);
+        assert_eq!(m.status, MarkerStatus::Active);
+        assert!(matches!(m.lease_state, LeaseState::Active { .. }));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn renew_keeps_generation_and_stale_epoch_is_rejected() {
+        let (store, mid) = store_with_marker();
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        let transfer = TransferId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+        // Ordinary renew boundary: term advances, generation does not, so
+        // in-flight operations pinned to the epoch remain valid (TD 9.4).
+        ev(serde_json::json!({"event": "ordinary_boundary", "renew_allowed": true}));
+        let m = marker_get(&store, mid);
+        assert_eq!(m.current_generation, 1);
+        assert_eq!(m.term_seq, 2);
+        submit_gen(&store, mid, 1).unwrap();
+
+        // Transfer commit is a new epoch: old-epoch submits are fenced.
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": bearer_b,
+        }));
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        )
+        .unwrap();
+        let m = marker_get(&store, mid);
+        assert_eq!(m.current_generation, 2);
+        // The new epoch took a fresh lease; the old one is gone.
+        assert!(matches!(m.lease_state, LeaseState::Active { .. }));
+        let err = submit_gen(&store, mid, 1).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::StaleGeneration));
+        submit_gen(&store, mid, 2).unwrap();
+    }
+
+    #[test]
+    fn lease_expiry_fences_until_explicit_reacquire() {
+        let clock = FakeClock::new();
+        let store = SqliteStore::in_memory().unwrap();
+        let res = dispatch_with_clock(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_CREATE,
+                serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+            ),
+            &clock,
+        )
+        .unwrap();
+        let mid: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let bearer = ExecutionId::new();
+        marker_event_with_clock(
+            &store,
+            mid,
+            serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer}),
+            &clock,
+        )
+        .unwrap();
+        let m = marker_get(&store, mid);
+        assert!(matches!(m.lease_state, LeaseState::Active { .. }));
+        let generation = m.current_generation;
+
+        // Renew at t=30s extends the deadline to t=90s; generation unchanged.
+        clock.advance_mono(30_000);
+        let exp = renew_marker_lease(&store, mid, &clock).unwrap();
+        assert_eq!(exp, mace_core::time::MonoMillis(90_000));
+        assert_eq!(marker_get(&store, mid).current_generation, generation);
+
+        // Past the deadline the lease is fenced by explicit revalidation.
+        clock.advance_mono(65_000); // t=95s
+        assert_eq!(revalidate_marker_leases(&store, &clock).unwrap(), 1);
+        assert_eq!(marker_get(&store, mid).lease_state, LeaseState::Fenced);
+        // Bearer operations are refused while fenced; renew is impossible.
+        assert!(matches!(
+            marker_event_with_clock(
+                &store,
+                mid,
+                serde_json::json!({"event": "ordinary_boundary", "renew_allowed": true}),
+                &clock,
+            ),
+            Err(e) if e.mace_code == Some(ErrorCode::PreconditionFailed)
+        ));
+        assert!(matches!(
+            renew_marker_lease(&store, mid, &clock),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+
+        // Explicit re-acquire restores operations without a new epoch.
+        acquire_marker_lease(&store, mid, &clock).unwrap();
+        let m = marker_get(&store, mid);
+        assert!(matches!(m.lease_state, LeaseState::Active { .. }));
+        assert_eq!(m.current_generation, generation);
+        marker_event_with_clock(
+            &store,
+            mid,
+            serde_json::json!({"event": "ordinary_boundary", "renew_allowed": true}),
+            &clock,
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn authority_restart_revalidates_expired_lease() {
+        let dir = std::env::temp_dir().join(format!("mace-test-lease-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let mid;
+        {
+            let clock = FakeClock::new(); // mono starts at 0
+            let store = SqliteStore::open(&path).unwrap();
+            let res = dispatch_with_clock(
+                &store,
+                &JsonRpcRequest::new(
+                    methods::method::ADMIN_MARKER_CREATE,
+                    serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+                ),
+                &clock,
+            )
+            .unwrap();
+            mid = serde_json::from_value(res["marker_id"].clone()).unwrap();
+            let bearer = ExecutionId::new();
+            marker_event_with_clock(
+                &store,
+                mid,
+                serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer}),
+                &clock,
+            )
+            .unwrap();
+        }
+        // Restart: reopen and revalidate. At t=30s the lease is still live.
+        let clock = FakeClock::new();
+        clock.advance_mono(30_000);
+        let store = SqliteStore::open(&path).unwrap();
+        assert_eq!(revalidate_marker_leases(&store, &clock).unwrap(), 0);
+        assert!(matches!(
+            marker_get(&store, mid).lease_state,
+            LeaseState::Active { .. }
+        ));
+        // At t=61s the deadline elapsed while down: fenced on revalidation.
+        clock.advance_mono(31_000);
+        assert_eq!(revalidate_marker_leases(&store, &clock).unwrap(), 1);
+        assert_eq!(marker_get(&store, mid).lease_state, LeaseState::Fenced);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn old_db_restore_fails_closed_on_stale_epoch() {
+        let dir = std::env::temp_dir().join(format!("mace-test-restore-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let mid;
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            let res = dispatch(
+                &store,
+                &JsonRpcRequest::new(
+                    methods::method::ADMIN_MARKER_CREATE,
+                    serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+                ),
+            )
+            .unwrap();
+            mid = serde_json::from_value(res["marker_id"].clone()).unwrap();
+            let bearer = ExecutionId::new();
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
+                }),
+            )
+            .unwrap();
+            submit_gen(&store, mid, 1).unwrap();
+        }
+        // Snapshot the gen-1 database (WAL sidecars included), then move to
+        // gen 2 via a committed transfer.
+        for suffix in ["", "-wal", "-shm"] {
+            let src = dir.join(format!("authority.db{suffix}"));
+            if src.exists() {
+                std::fs::copy(&src, dir.join(format!("snapshot.db{suffix}"))).unwrap();
+            }
+        }
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            let transfer = TransferId::new();
+            let bearer_b = ExecutionId::new();
+            for event in [
+                serde_json::json!({"event": "reevaluation_required"}),
+                serde_json::json!({
+                    "event": "transfer_selected",
+                    "transfer_id": transfer,
+                    "candidate": bearer_b,
+                }),
+            ] {
+                call(
+                    &store,
+                    methods::method::ADMIN_MARKER_EVENT,
+                    serde_json::json!({"marker_id": mid, "event": event}),
+                )
+                .unwrap();
+            }
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_COMMIT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "transfer_id": transfer,
+                    "new_bearer": bearer_b,
+                }),
+            )
+            .unwrap();
+            assert_eq!(marker_get(&store, mid).current_generation, 2);
+        }
+        // Restore the older database: generation rolls back to 1. Operations
+        // pinned to the lost epoch fail closed; the restored state stays
+        // self-consistent and explicit recovery (reconcile + re-acquire) is
+        // required before gen-2 work may resume (TD 9.4/15).
+        for suffix in ["", "-wal", "-shm"] {
+            let dst = dir.join(format!("authority.db{suffix}"));
+            let _ = std::fs::remove_file(&dst);
+            let snap = dir.join(format!("snapshot.db{suffix}"));
+            if snap.exists() {
+                std::fs::copy(&snap, &dst).unwrap();
+            }
+        }
+        let store = SqliteStore::open(&path).unwrap();
+        assert_eq!(marker_get(&store, mid).current_generation, 1);
+        let err = submit_gen(&store, mid, 2).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::StaleGeneration));
+        submit_gen(&store, mid, 1).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
