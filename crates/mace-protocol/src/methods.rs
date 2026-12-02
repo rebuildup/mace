@@ -4,6 +4,7 @@
 //! the M2 product surface; the TD 12.3 methods below are the frozen contract.
 
 use mace_core::delivery::Delivery;
+use mace_core::governance::VerificationPolicy;
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::types::*;
@@ -389,6 +390,10 @@ pub struct WireMarkerCreate {
     pub objective_anchor: serde_json::Value,
     pub policy_ref: String,
     pub budget: Option<TermBudget>,
+    /// Optional verification policy: registered verifiers and the
+    /// consecutive-failure threshold for this marker (TD 7.7/9).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub verification_policy: Option<VerificationPolicy>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
