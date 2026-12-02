@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod advisory;
 pub mod delivery;
 pub mod execution;
 pub mod governance;
