@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod advisory;
 pub mod authority;
 pub mod clock;
 pub mod host;

@@ -462,7 +462,10 @@ fn at_consecutive_term_cap(snapshot: &GovernanceSnapshot) -> bool {
     snapshot.marker.consecutive_terms >= snapshot.marker.term_budget.max_consecutive_terms
 }
 
-fn renew_budget_ok(snapshot: &GovernanceSnapshot) -> bool {
+/// Renew budget gate shared by the mandatory policy and advisory request
+/// construction (the advisor may only be offered decisions the policy
+/// could express).
+pub fn renew_budget_ok(snapshot: &GovernanceSnapshot) -> bool {
     let marker = &snapshot.marker;
     marker.bearer_execution_id.is_some()
         && !at_consecutive_term_cap(snapshot)
@@ -489,12 +492,13 @@ fn forced_reevaluation(snapshot: &GovernanceSnapshot) -> bool {
         || verification_threshold_exceeded(snapshot)
 }
 
-/// Deterministic candidate selection (TD 10.9): eligible registered
-/// candidates only, configured priority first, then independence from the
-/// current responsible participant, then stable execution-id order. Failed
+/// Eligible candidates in deterministic selection order (TD 10.9):
+/// configured priority first, then independence from the current
+/// responsible participant, then stable execution-id order. Failed
 /// candidates are never repeated; `exclude_current` removes the current
-/// owner participant/execution at the consecutive-term cap.
-fn select_candidate(snapshot: &GovernanceSnapshot, exclude_current: bool) -> Option<ExecutionId> {
+/// owner participant/execution at the consecutive-term cap. Advisory
+/// requests present exactly this set as `eligible_candidates`.
+pub fn ranked_candidates(snapshot: &GovernanceSnapshot, exclude_current: bool) -> Vec<ExecutionId> {
     let mut rows: Vec<&GovernanceCandidate> = snapshot
         .candidates
         .iter()
@@ -510,7 +514,13 @@ fn select_candidate(snapshot: &GovernanceSnapshot, exclude_current: bool) -> Opt
         let independent = Some(c.participant_id) != snapshot.current_participant_id;
         (c.priority, !independent, c.execution_id)
     });
-    rows.first().map(|c| c.execution_id)
+    rows.into_iter().map(|c| c.execution_id).collect()
+}
+
+fn select_candidate(snapshot: &GovernanceSnapshot, exclude_current: bool) -> Option<ExecutionId> {
+    ranked_candidates(snapshot, exclude_current)
+        .into_iter()
+        .next()
 }
 
 /// Evaluates the mandatory policy in the TD 10 order. Pure and

@@ -1384,25 +1384,19 @@ fn execution_cancel(store: &SqliteStore, p: ExecutionCancelParams) -> Result<Val
     .unwrap())
 }
 
-/// `admin.marker.evaluate` — read-only mandatory-policy evaluation (TD 10).
 /// Builds the [`governance::GovernanceSnapshot`] from authoritative store
-/// state and returns the deterministic decision. Inputs the store cannot
-/// yet source are conservative: capability profiles are not persisted, so
-/// every candidate reports `Unverified` (ineligible) until a capability
-/// registry lands; `verified_wait_ref` is always `None` (no verified wait
-/// source exists yet); `finish_requested` stays `false` because Finish is
-/// driven through `admin.marker.event` + evidence, not this surface.
-fn evaluate_marker(
+/// state. Shared by `admin.marker.evaluate` and the advisory path so both
+/// see identical inputs. Inputs the store cannot yet source are
+/// conservative: capability profiles are not persisted, so every candidate
+/// reports `Unverified` (ineligible) until a capability registry lands;
+/// `verified_wait_ref` is always `None`; `finish_requested` stays `false`
+/// because Finish is driven through `admin.marker.event` + evidence.
+pub(crate) fn governance_snapshot(
     store: &SqliteStore,
-    p: AdminMarkerEvaluateParams,
+    marker: &Marker,
+    forced_reevaluation: bool,
     clock: &dyn Clock,
-) -> Result<Value, JsonRpcError> {
-    let marker = store
-        .get_marker(p.marker_id)
-        .map_err(store_err)?
-        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
-    reject_fenced_lease(&marker)?;
-
+) -> Result<governance::GovernanceSnapshot, JsonRpcError> {
     let terms = store.list_terms(marker.marker_id).map_err(store_err)?;
     let term = match marker.current_term_id {
         Some(id) => store.get_term(id).map_err(store_err)?,
@@ -1460,7 +1454,7 @@ fn evaluate_marker(
         .filter(|d| d.state != DeliveryState::Consumed)
         .count();
 
-    let snapshot = governance::GovernanceSnapshot {
+    Ok(governance::GovernanceSnapshot {
         marker: marker.clone(),
         now: Timestamp(clock.now().0),
         term,
@@ -1474,7 +1468,7 @@ fn evaluate_marker(
         permission_violation: false,
         old_side_effect_unknown: false,
         owner_unusable,
-        forced_reevaluation: p.forced_reevaluation,
+        forced_reevaluation,
         verified_wait_ref: None,
         registered_wait_refs,
         executable_inputs,
@@ -1484,8 +1478,28 @@ fn evaluate_marker(
             .get_verification_policy(marker.marker_id)
             .map_err(store_err)?
             .unwrap_or_default(),
-    };
+    })
+}
 
+/// `admin.marker.evaluate` — read-only mandatory-policy evaluation (TD 10).
+/// Builds the [`governance::GovernanceSnapshot`] from authoritative store
+/// state and returns the deterministic decision. Inputs the store cannot
+/// yet source are conservative: capability profiles are not persisted, so
+/// every candidate reports `Unverified` (ineligible) until a capability
+/// registry lands; `verified_wait_ref` is always `None` (no verified wait
+/// source exists yet); `finish_requested` stays `false` because Finish is
+/// driven through `admin.marker.event` + evidence, not this surface.
+fn evaluate_marker(
+    store: &SqliteStore,
+    p: AdminMarkerEvaluateParams,
+    clock: &dyn Clock,
+) -> Result<Value, JsonRpcError> {
+    let marker = store
+        .get_marker(p.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    reject_fenced_lease(&marker)?;
+    let snapshot = governance_snapshot(store, &marker, p.forced_reevaluation, clock)?;
     let decision = governance::evaluate(&snapshot);
     let (kind, candidate, wait_ref) = match &decision {
         governance::GovernanceDecision::Stop { .. } => ("stop", None, None),
