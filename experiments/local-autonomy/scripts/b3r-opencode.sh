@@ -25,6 +25,9 @@ execseed_bin="$repo_root/target/debug/execseed.exe"
 [ -x "$execseed_bin" ] || execseed_bin="$repo_root/target/debug/execseed"
 model="${MACE_B3R_MODEL:-minimax/MiniMax-M3.1-Flash}"
 kill_at="${MACE_B3R_KILL_AT:-240}"
+kill_file="${MACE_B3R_KILL_FILE:-}"
+kill_lines="${MACE_B3R_KILL_LINES:-4}"
+kill_timeout="${MACE_B3R_KILL_TIMEOUT:-900}"
 inj_enabled="${MACE_B3R_INJECT:-1}"
 
 ws="$(pwd)"
@@ -167,7 +170,13 @@ fired=0; fired_disc=0; fired_rec=0
 
 while kill -0 "$agent_pid" 2>/dev/null; do
   elapsed=$((SECONDS - agent_start))
-  if [ "$inj_enabled" = "1" ] && [ "$fired" = 0 ] && [ "$elapsed" -ge "$kill_at" ]; then
+  trigger=0; why=""
+  if [ "$inj_enabled" = "1" ] && [ "$fired" = 0 ]; then
+    if [ "$kill_at" -gt 0 ] && [ "$elapsed" -ge "$kill_at" ]; then trigger=1; why="scheduled +${elapsed}s"; fi
+    if [ -n "$kill_file" ] && [ -f "$ws/$kill_file" ] && [ "$(wc -l < "$ws/$kill_file" 2>/dev/null || echo 0)" -ge "$kill_lines" ]; then trigger=1; why="checkpoint $kill_file +${elapsed}s"; fi
+    if [ "$trigger" = 1 ] && [ "$elapsed" -ge "$kill_timeout" ]; then trigger=0; fi
+  fi
+  if [ "$trigger" = 1 ]; then
     fired=1
     if [ "$layout" = "two-project" ]; then
       note_fault "inject agent-kill + delivery-disconnect at +${elapsed}s"
