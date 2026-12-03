@@ -4,16 +4,23 @@
 //! rejection and undelivered-result retention over the real dispatch
 //! surface (`authority::dispatch` + `SqliteStore`).
 
-use mace_core::ids::{ExecutionId, InvocationId, MarkerId, ParticipantId, TargetId, TransferId};
+use mace_core::ids::{
+    ExecutionId, InvocationId, MarkerId, OperationId, ParticipantId, TargetId, TransferId,
+};
 use mace_core::types::{ConnectivityState, Execution, ExecutionState, NativeRef};
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
-use mace_runtime::authority::dispatch;
+use mace_runtime::authority::{dispatch, requires_operation_id};
 use mace_runtime::store::SqliteStore;
 use serde_json::{Value, json};
 
 fn call(store: &SqliteStore, method: &str, params: Value) -> Result<Value, String> {
     let req = JsonRpcRequest::new(method, params);
+    let req = if requires_operation_id(method) {
+        req.with_operation(OperationId::new())
+    } else {
+        req
+    };
     dispatch(store, &req).map_err(|e| format!("{e:?}"))
 }
 

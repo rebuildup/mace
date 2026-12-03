@@ -5,7 +5,7 @@
 //! Hooks must never block the harness: every failure path exits 0 with empty
 //! or minimal output.
 
-use mace_core::ids::ParticipantId;
+use mace_core::ids::{OperationId, ParticipantId};
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
@@ -44,12 +44,13 @@ fn try_rpc(method: &str, params: Value, deadline: Instant, cap: Duration) -> Opt
     if remaining.is_zero() {
         return None;
     }
-    net::rpc_failover(
-        &endpoint(),
-        &JsonRpcRequest::new(method, params),
-        remaining.min(cap),
-    )
-    .ok()
+    let req = JsonRpcRequest::new(method, params);
+    let req = if mace_runtime::authority::requires_operation_id(method) {
+        req.with_operation(OperationId::new())
+    } else {
+        req
+    };
+    net::rpc_failover(&endpoint(), &req, remaining.min(cap)).ok()
 }
 
 /// Marker summary for context injection: counts by status.

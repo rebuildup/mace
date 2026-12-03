@@ -25,19 +25,49 @@ function readEndpoint(): { port: number } | null {
   }
 }
 
+// TD 12.3: state-changing methods are journaled by operation_id and the
+// authority rejects them without one. Mirrors `journaled_method` in
+// mace-runtime authority.rs; keep in sync when methods are added.
+const JOURNALED_METHODS = new Set([
+  "delivery.submit",
+  "delivery.transition",
+  "delivery.complete",
+  "invocation.request",
+  "execution.prepare",
+  "execution.start",
+  "execution.quiesce",
+  "execution.cancel",
+  "execution.grant",
+  "host.attach",
+  "artifact.verify",
+  "advisory.request",
+  "evidence.record",
+  "events.ack",
+  "admin.marker.create",
+  "admin.marker.stop",
+  "admin.marker.event",
+  "admin.marker.advise",
+  "admin.marker.commit",
+  "admin.session.bind",
+  "admin.participant.register",
+  "admin.target.register",
+])
+
 function rpc(method: string, params: unknown, timeoutMs = 5000): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const ep = readEndpoint()
     if (!ep) return reject(new Error("mace authority endpoint not found"))
     const sock = net.connect({ host: "127.0.0.1", port: ep.port })
     const id = crypto.randomUUID()
+    const msg: any = { jsonrpc: "2.0", id, method, params }
+    if (JOURNALED_METHODS.has(method)) msg.operation_id = randomUUID()
     let buf = ""
     const timer = setTimeout(() => {
       sock.destroy()
       reject(new Error("mace rpc timeout"))
     }, timeoutMs)
     sock.on("connect", () => {
-      sock.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n")
+      sock.write(JSON.stringify(msg) + "\n")
     })
     sock.on("data", (chunk) => {
       buf += chunk.toString()
