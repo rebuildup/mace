@@ -1,0 +1,25 @@
+I'll start by reading the task file and checking the Mace status.
+Baseline passes. Now let me create the refactor.
+Both files look correct. Now sending the delivery to the coordinator.
+Task complete.
+
+## What I did
+
+**Refactor (2 files changed):**
+
+- **Added `lib/commands.sh`** — now holds the command implementations `cmd_add`, `cmd_list`, `cmd_total`, plus the shared `usage` helper.
+- **Rewrote `bin/ledger`** as a thin dispatcher: it computes `root`, exports `LEDGER_PROJECT_ROOT`, sources `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh` and `lib/commands.sh`, then dispatches `add`/`list`/`total` to the `cmd_*` functions (unknown command → `usage; exit 2`).
+
+**Untouched:** `data/ledger.tsv`, `data/import-sample.tsv`, `lib/calc.sh`, `lib/parse.sh`, `lib/store.sh`, `verify.sh`, `tests/run.sh`, `README.md` — all byte-identical to the fixture (verified by diff). Nothing under `.mace/` was modified.
+
+## Verification
+
+- `bash verify.sh` → passes (syntax check of `bin/ledger lib/*.sh tests/run.sh` plus all 6 fixture tests).
+- `acceptance.sh` run from the project root → exit 0; `bash bin/ledger total food` → `5100`.
+- **Behavior-equivalence check** against the original fixture implementation (stdout, stderr, exit code, and resulting data file all compared) across 17 cases: no args, unknown command, `list`, `total`, `total <cat>`, unknown category, extra args, `add` with missing/too-few args, invalid amount, negative amount, empty category, empty note, successful add, multi-word note, category with spaces — all identical.
+
+## Mace delivery
+
+Sent one delivery to coordinator `e79dd8a4-227a-4a60-9f97-fb5890d75ded` on marker `2bc4df15-948f-46e3-ad67-0e64ba5e2722` with payload_ref `result:acceptance=pass`.
+
+**delivery_id: `fc147858-1e73-4ae8-b59b-cfe645261d8c`** (state: `host_accepted`)

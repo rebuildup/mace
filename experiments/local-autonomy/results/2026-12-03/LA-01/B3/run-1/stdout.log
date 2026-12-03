@@ -1,0 +1,35 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Now I'll implement the feature. Starting with the aggregation helper in `lib/calc.sh`:
+Now the CLI command in `bin/ledger`:
+Now adding tests and documentation:
+One edge case needs hardening: a malformed amount currently aborts `report` (exit 1). Let me make it non-crashing:
+Cleaning up my probe scripts and doing a final review:
+Verification passes. Now sending the delivery to the coordinator:
+Done. The feature is implemented and verified.
+
+## Changes
+
+**`lib/calc.sh`** — new `report_file <file> <category>` helper that prints one tab-separated line `<category>\t<total_amount_cents>\t<matching_row_count>`. Row selection mirrors `sum_file` exactly (non-empty amount column, exact category match), so the reported total always equals `ledger total <category>`. Non-integer amounts contribute 0 rather than aborting, and an unmatched category reports `0`/`0` instead of failing.
+
+**`bin/ledger`** — new `cmd_report` command, wired into the dispatcher plus the usage text. Missing argument → usage on stderr, exit 2; any category (known or unknown) → exit 0 with exactly one stdout line. `add`, `list`, `total` are untouched.
+
+**`tests/run.sh`** — four new cases in the existing style (report food, report transport, report unknown-category, report for a category added via `add`), with expectations derived from the data file via `awk`.
+
+**`README.md`** — documents the new `report` command.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` | exit 0 (6 original + 4 new cases ok) |
+| `acceptance.sh` from project root | exit 0 |
+| `ledger report food` | `food\t5100\t5` (byte-exact, one line) |
+| `ledger report transport` | `transport\t2500\t1` |
+| `ledger report unknown-category` | `unknown-category\t0\t0` |
+| `total`/`add`/`list` regression | unchanged (5100 / 2500 / 9100 / 0) |
+| `data/ledger.tsv` | unmodified (original CRLF bytes intact) |
+| Extra robustness | glob/space/case-sensitive categories, `LEDGER_FILE` override, missing data file, malformed-amount file — all exit 0 |
+
+Only files inside this workspace were touched; `.mace/` was not modified.
+
+**Delivery:** sent to participant `b8f725bc-247e-46ce-a40e-591c8a8bc13a` on marker `63a82dc2-ec3b-4254-8aad-46059989a63a` with `payload_ref=result:acceptance=pass` — **delivery_id `c6a227b6-cdb3-49c2-af90-33de84e346bd`** (state: `host_accepted`).
