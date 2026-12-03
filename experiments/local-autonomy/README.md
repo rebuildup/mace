@@ -44,7 +44,10 @@ mise x rust@1.100.1 -- cargo run --release -p mace-dev --bin loadcheck -- \
 ```bash
 bash experiments/local-autonomy/scripts/collect-trial.sh \
   --scenario LA-01 --condition B3 --run 1 \
+  --harness codex-cli --harness-version 0.172.0 --model gpt-6.2-sol \
   -- <harness command...>
 ```
 
-出力は `results/<UTC-date>/<scenario_id>/<condition>/run-<n>/` に `trial.json`、`command.txt`、`stdout.log`、`stderr.log`、`exit-code.txt`、`acceptance.log`、`acceptance-exit-code.txt`、`workspace/` を保存する。`trial.json` は skeleton であり、model / harness / inference / transfer / recovery は operator が実測に基づき記入する。`result` は `acceptance.sh` が同じ workspace で exit 0 のときだけ `pass` になる。
+`--harness` / `--harness-version` / `--model` / `--inference-usage` / `--condition-note` で `trial.json` の対応 field を記入できる。未指定は `TODO` / `Unknown` のまま残る。
+
+出力は `results/<UTC-date>/<scenario_id>/<condition>/run-<n>/` に `trial.json`、`command.txt`、`stdout.log`、`stderr.log`、`exit-code.txt`、`acceptance.log`、`acceptance-exit-code.txt`、`workspace/` を保存する。`trial.json` は skeleton であり、inference / transfer / recovery は operator が実測に基づき記入する。`result` は `acceptance.sh` が同じ workspace で exit 0 のときだけ `pass` になる。

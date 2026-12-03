@@ -20,21 +20,31 @@ condition=""
 run_no=""
 results_root="$RESULTS"
 note=""
+harness="TODO"
+harness_version="TODO"
+model="TODO"
+inference_usage="Unknown"
+condition_note=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
-    --scenario)     scenario_arg="$2"; shift 2 ;;
-    --condition)    condition="$2"; shift 2 ;;
-    --run)          run_no="$2"; shift 2 ;;
-    --results-root) results_root="$2"; shift 2 ;;
-    --note)         note="$2"; shift 2 ;;
-    --)             shift; break ;;
-    *)              echo "unknown argument: $1" >&2; exit 2 ;;
+    --scenario)          scenario_arg="$2"; shift 2 ;;
+    --condition)         condition="$2"; shift 2 ;;
+    --run)               run_no="$2"; shift 2 ;;
+    --results-root)      results_root="$2"; shift 2 ;;
+    --note)              note="$2"; shift 2 ;;
+    --harness)           harness="$2"; shift 2 ;;
+    --harness-version)   harness_version="$2"; shift 2 ;;
+    --model)             model="$2"; shift 2 ;;
+    --inference-usage)   inference_usage="$2"; shift 2 ;;
+    --condition-note)    condition_note="$2"; shift 2 ;;
+    --)                  shift; break ;;
+    *)                   echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
 
 if [ -z "$scenario_arg" ] || [ -z "$condition" ] || [ "$#" -eq 0 ]; then
-  echo "usage: $0 --scenario <LA-01|LA-01-new-feature|...> --condition B0|B1|B2|B3 [--run N] [--results-root DIR] [--note TEXT] -- <command...>" >&2
+  echo "usage: $0 --scenario <LA-01|LA-01-new-feature|...> --condition B0|B1|B2|B3 [--run N] [--results-root DIR] [--note TEXT] [--harness NAME] [--harness-version VER] [--model NAME] [--inference-usage DESC] [--condition-note TEXT] -- <command...>" >&2
   exit 2
 fi
 case "$condition" in B0|B1|B2|B3) ;; *) echo "invalid condition: $condition" >&2; exit 2 ;; esac
@@ -123,6 +133,7 @@ cat > "${outdir}/trial.json" <<EOF
   "trial_id": "${scenario_id}-${condition}-run-${run_no}",
   "scenario_id": "${scenario_id}",
   "condition": "${condition}",
+  "condition_note": "${condition_note}",
   "run": ${run_no},
   "candidate_sha": "${candidate_sha}",
   "environment": {
@@ -130,9 +141,9 @@ cat > "${outdir}/trial.json" <<EOF
     "arch": "$(uname -m)",
     "shell": "bash"
   },
-  "model": "TODO",
-  "harness": "TODO",
-  "harness_version": "TODO",
+  "model": "${model}",
+  "harness": "${harness}",
+  "harness_version": "${harness_version}",
   "initial_state_ref": {
     "scenario_dir": "experiments/local-autonomy/tasks/${scenario_dir##*/}",
     "fixture": "experiments/local-autonomy/fixture/project @ ${candidate_sha}",
@@ -151,7 +162,7 @@ cat > "${outdir}/trial.json" <<EOF
     "ended_at": "${ended_at}",
     "wall_time_s": ${wall_time_s}
   },
-  "inference_usage": "Unknown",
+  "inference_usage": "${inference_usage}",
   "timings": {
     "wall_time_s": ${wall_time_s}
   },
