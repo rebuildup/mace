@@ -1,0 +1,58 @@
+I'll read the task file first.
+Now let me explore the fixture project to ground the plan in reality.
+The fixture lives two levels up. Let me examine it.
+I have everything I need. Baseline confirmed: `bash verify.sh` passes (6 ok), while acceptance currently fails with `lib/commands.sh missing` (exit 1). Writing the plan.
+93 lines — needs trimming to stay under 80.
+Still 93. Trimming further to fit under 80.
+`PLAN.md` written (79 lines) in the workspace root. No project files were modified — only `PLAN.md` was added.
+
+**What I did as Supervisor:**
+- Read `task.md`, `acceptance.sh`, and the whole fixture (`bin/ledger`, `lib/*.sh`, `tests/run.sh`, `verify.sh`, `data/ledger.tsv`).
+- Confirmed the current directory is the assembled project root (a clean copy of the fixture).
+- Ran a read-only baseline: `bash verify.sh` → 6x "ok"; `acceptance.sh` → fails with `lib/commands.sh missing` (exit 1). Recorded `data/ledger.tsv` checksum `1080427755 209` as the immutability baseline.
+
+**Plan contents (4 required sections, all grounded in the actual code):**
+1. **Acceptance checklist** (A1–A8) covering both the task requirements and the implicit checks in `acceptance.sh` (the `grep` for `cmd_total`, the `grep` for `commands.sh`, and `total food == 5100`).
+2. **Files likely to change** — `lib/commands.sh` (new) and `bin/ledger` (shrunk to dispatcher), with an explicit "untouched" list.
+3. **Verification commands** — acceptance run, `verify.sh`, `bash -n`, greps, and full CLI behavior checks with expected outputs (`5100`, `9100`, `2500`, `0`, exit code 2 for usage errors).
+4. **Risks** — most notably the non-obvious `usage()` coupling (it's called by `cmd_add` *and* the dispatcher's default arm, so it must move with the commands), absolute source path vs. relative, inherited `set -euo pipefail`, the risk that a manual `bin/ledger add` mutates the real `data/ledger.tsv`, and that `bash -n` doesn't follow `source`.
+I'll start by reading the plan and task files.
+Git Bash is available. Let me establish a baseline.
+Baseline confirmed. Now let me set up a byte-level capture harness for before/after comparison.
+Now I'll perform the refactor with byte-exact extraction (preserving CRLF endings used by the repo).
+Now let me verify comprehensively.
+All plan checks pass. Now let me prove byte-level behavioral equivalence by reconstructing the original file and diffing captured outputs.
+The equivalence run revealed my capture script mutated `data/ledger.tsv` (plan risk 4). I must restore it byte-exactly.
+Only the random temp-dir names in metadata differ. Let me diff just the behavioral outputs.
+All 24 behavioral cases are byte-identical. Let me run the final checks, then clean up my helper files.
+Now cleaning up my temporary helper files.
+LA-03 is complete. The refactor is implemented exactly as specified in PLAN.md.
+
+## Changes
+
+**`lib/commands.sh` (new)** — holds `usage`, `cmd_add`, `cmd_list`, `cmd_total`, moved byte-for-byte from `bin/ledger` (extracted with `head`/`tail` to preserve the repo's CRLF line endings). Header matches the other libs' style (`#!/usr/bin/env bash` + description comment).
+
+**`bin/ledger` (edited)** — now a pure dispatcher. Kept the shebang, `set -euo pipefail`, the `root`/`LEDGER_PROJECT_ROOT` block, the three existing `source` lines, and the `cmd="${1:-}"` / `shift` / `case` block verbatim. Added `source "$root/lib/commands.sh"` (with a matching `# shellcheck source=` comment) after the other sources, and deleted the four function definitions.
+
+Untouched: `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `tests/run.sh`, `verify.sh`, `README.md`, `data/ledger.tsv`.
+
+## Acceptance results
+
+| Check | Result |
+|---|---|
+| A1 `lib/commands.sh` defines `cmd_add`/`cmd_list`/`cmd_total` | ok (lines 14/31/35) |
+| A2 `bin/ledger` sources it and dispatches | ok (lines 14–15, case block intact) |
+| A3 CLI behavior unchanged | 24 cases (stdout, stderr, exit code) **byte-identical** to the pre-refactor binary |
+| A4 `bash verify.sh` | 6× "ok", exit 0; `bash -n` clean |
+| A5 `acceptance.sh` | exit 0 |
+| A6 `total food` | `5100` (also `9100` / `2500` / `0`, `list` = 7 rows) |
+| A7 `data/ledger.tsv` | `cksum` = `1080427755 209` |
+| A8 deps | only coreutils + `awk` as before |
+
+Equivalence was proven by reconstructing the original `bin/ledger` from the moved bytes, capturing stdout/stderr/exit-code for 24 invocations both before and after, and comparing with `cmp` — all identical.
+
+## Notes / deviations
+
+- **No plan changes were needed.** One point needed a judgment call: PLAN.md §2 says `lib/commands.sh` should "keep the `#!/usr/bin/env bash` header and `# shellcheck source=` style of the other libs". The other libs have the shebang but no `shellcheck source=` directives, so I read this as: `lib/commands.sh` gets the other libs' shebang+description header, and the `# shellcheck source=../lib/commands.sh` directive goes in `bin/ledger` alongside its three existing source lines.
+- **Fixture uses CRLF line endings** (including `data/ledger.tsv`). The new/edited files were written with CRLF to match. Note this means the fixture only runs under MSYS/Cygwin-style bash, which strips CR when reading scripts — a native Linux bash would reject the pre-existing files too, so this is a fixture property, not something introduced here.
+- **Caution worth flagging (plan risk 4 is real):** my own capture harness initially appended a row to the real `data/ledger.tsv` when invoking `bin/ledger add` without `LEDGER_FILE` set. I restored the file to its exact baseline bytes (`cksum 1080427755 209` verified) and re-ran the equivalence proof with all `add` cases redirected to a temp copy. The final workspace state is confirmed clean.

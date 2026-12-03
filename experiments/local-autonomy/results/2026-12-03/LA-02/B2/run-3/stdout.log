@@ -1,0 +1,30 @@
+I'll start by reading the task file.
+Now applying the fix to `lib/calc.sh`:
+Adding a regression test for the remaining category (books) to the fixture test suite:
+Done. The bug is fixed and everything passes.
+
+## Root cause
+`lib/calc.sh` → `sum_file()` parsed each row (date, amount, category, note) but never compared `row_category` against the requested `category`, so every `total` call summed all rows and returned the same value (9100).
+
+## Changes (both in the workspace root)
+
+**`lib/calc.sh`** — honor the category filter:
+- Skip rows whose category doesn't match when a category is given.
+- Track `matched`; return 1 when a category filter matches no rows, so `cmd_total` in `bin/ledger` (which already prints `0` on a non-zero return) yields `0` for unknown categories.
+- Updated the stale `BUG: category filter is ignored.` comment.
+
+**`tests/run.sh`** — added a regression test for the third category (`total books`) alongside the existing food/transport checks.
+
+## Verification (MINGW64 bash, from the project root)
+
+| command | result |
+|---|---|
+| `bash verify.sh` | exit 0 — all 7 checks ok |
+| `acceptance.sh` | exit 0 (3 repeat runs) |
+| `ledger total food` | 5100 |
+| `ledger total transport` | 2500 |
+| `ledger total books` | 1500 |
+| `ledger total` | 9100 |
+| `ledger total unknown-category` | 0 |
+
+Constraints respected: POSIX bash with coreutils only, no new dependencies, `data/ledger.tsv` untouched (sha256 identical to the shipped fixture: `8671b400…812810e`), and no stray files added to the workspace.

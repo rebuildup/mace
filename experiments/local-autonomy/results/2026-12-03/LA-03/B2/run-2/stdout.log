@@ -1,0 +1,31 @@
+I'll start by reading the task file.
+Now let me check the bash environment and baseline the current behavior.
+Now I understand the shell quirks (quotes get stripped). Let me set up a helper directory and baseline the current behavior.
+Baseline captured. Now let me create `lib/commands.sh` with the command implementations.
+Now the dispatcher:
+Fixture is CRLF; my files are LF (both work in this bash, LF is safer). Now let me verify behavior.
+Behavior is byte-identical. Now the acceptance script:
+The shellcheck CRLF errors are pre-existing in the untouched fixture files (my LF files are clean). Let me redo the cwd test with an absolute path.
+Let me document the new layout in the README.
+Now let me clean up the scratch directory and run the final verification.
+Task complete.
+
+## What I did
+
+**`lib/commands.sh`** (new) — owns the CLI command surface:
+- `usage()` — the usage text (needed by `cmd_add` for the too-few-args case)
+- `cmd_add`, `cmd_list`, `cmd_total` — moved verbatim from `bin/ledger`
+
+**`bin/ledger`** — reduced to a pure dispatcher: resolves the project root, exports `LEDGER_PROJECT_ROOT`, sources `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `lib/commands.sh`, then routes `add`/`list`/`total` to the command functions via a `case` statement. No command implementation code remains in it.
+
+**`README.md`** — added a short Layout section documenting where the command implementations now live.
+
+## Verification
+
+- `bash verify.sh` passes (6/6 tests).
+- `acceptance.sh` exits 0 from the project root, run 3× (matching `min_runs: 3`).
+- **Public CLI behavior unchanged**: I captured stdout+stderr+exit code for 18 scenarios (no args, unknown command, all `total` variants, `list`, `add` with valid/invalid amounts, empty category, empty note, negative amount, multi-word note, add-then-total) before and after the refactor — output was byte-identical.
+- `data/ledger.tsv` untouched (md5 `26851911faf8e85fe6e0fd33e098e924` before and after).
+- Also confirmed the CLI still works when invoked directly (`./bin/ledger`), from an unrelated working directory, and with the `LEDGER_FILE` override.
+
+Two notes worth flagging: the fixture ships with CRLF line endings, and this environment's bash tolerates them; I wrote the two files I touched with LF, which works under both CRLF-tolerant and strict bash. The remaining pre-existing CRLF files (`lib/calc.sh`, `lib/parse.sh`, `lib/store.sh`, `tests/run.sh`) trigger `shellcheck` SC1017 — a pre-existing condition I left alone since line-ending normalization was out of scope.

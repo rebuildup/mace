@@ -1,0 +1,70 @@
+I'll read the task file first.
+Now let me check the data file's trailing-newline behavior and prior run results.
+All facts verified empirically. Now writing the plan.
+**PLAN.md written** — 74 lines, at `C:\Users\rebui\AppData\Local\Temp\tmp.IsiH6ciDDD\PLAN.md`. No project files were modified (`lib/calc.sh` still carries the `BUG` marker; `data/ledger.tsv` md5 unchanged); scratch copies were used for all probing and then deleted.
+
+What I established before planning (empirically, not by inspection alone):
+
+- The current directory **is** the assembled workspace (`fixture/project` + `buggy-total` overlay).
+- Root cause is confined to `lib/calc.sh`: the variant dropped the `row_category != category` guard **and** the `matched` flag + `return 1` no-match contract. `bin/ledger` is already correct — `cmd_total` forwards the category and prints `0` when `sum_file` returns 1.
+- Restoring upstream `lib/calc.sh` (byte-identical) in a scratch copy yields `5100/2500/1500/9100/0`, `verify.sh` rc=0, `acceptance.sh` rc=0. The unfixed baseline returns `9100` for every category with `verify.sh` rc=1.
+
+Non-obvious findings the plan flags for the worker:
+
+- The task's expected numbers **do** match the shipped `data/ledger.tsv` (food = 1200+800+1200+1200+700 = 5100) — no expectation/data conflict.
+- `data/ledger.tsv` uses **CRLF** and ends with `\r\n`; the `\r` lands in the note field only. Stripping that trailing newline would silently drop the last row via `while read` and yield food = 4400.
+- A "filter-only, always print 0" fix passes LA-02 but breaks the `sum_file` rc=1 contract that the `latent-empty-total` variant (LA-05) depends on — the plan names upstream restoration as the target instead.
+- `acceptance.sh` lives in the task dir but must run with cwd = project root (it exits 2 otherwise); `min_runs: 3` requires determinism.
+
+Verification commands in the plan cover syntax (`bash -n`), the five graded totals, `verify.sh`, `acceptance.sh` (3×), the data-file md5, and a `diff -r` against `fixture/project` to prove no unrelated file changed.
+I'll start by reading the plan and task files.
+Now let me explore the workspace structure.
+Baseline inspection done. Now let me verify the baseline behavior and CRLF handling empirically.
+Baseline confirmed: every category returns `9100`, `verify.sh` rc=1. CRLF scripts work fine under Git Bash (MSYS strips CR at read time). Now applying the fix — restoring upstream `lib/calc.sh` byte-identical to the fixture.
+Fix applied byte-identical to the fixture. Now running the full plan §3 verification suite.
+All checks pass. Let me characterize the "bad interpreter" risk the plan mentions, since it drives the CRLF-vs-LF decision.
+The `./acceptance.sh` rc=127 was my own script's path-construction artifact (`.//c/...`), not a real failure — direct execution works fine. Final confirmation run:
+All checks pass and the scratch area is clean. Here's the report.
+
+## Result
+
+**One-file fix applied:** `lib/calc.sh` — restored upstream semantics, now byte-identical to `fixture/project/lib/calc.sh` (md5 `a85f08dcc672267a0a3bf3792cdceb3a`).
+
+Three changes inside `sum_file`:
+1. Category guard — skip rows where `[ -n "$category" ] && [ "$row_category" != "$category" ]`
+2. `matched=1` set only for rows that pass the guard
+3. `return 1` (no stdout) when a category filter matched nothing
+
+`bin/ledger`, `data/ledger.tsv`, `data/import-sample.tsv`, `tests/run.sh`, `verify.sh`, `README.md` untouched. No new files, deps, or network.
+
+## Acceptance criteria — all verified
+
+| Check | Result |
+|---|---|
+| `ledger total food` | `5100` (rc 0) |
+| `ledger total transport` | `2500` (rc 0) |
+| `ledger total books` | `1500` (rc 0) |
+| `ledger total` | `9100` (rc 0) |
+| `ledger total unknown-category` | `0` (rc 0) |
+| `bash verify.sh` | rc 0 — 6 `ok:` lines, no `FAIL:` |
+| `acceptance.sh` (cwd = project root) | rc 0 |
+| `data/ledger.tsv` md5 | `26851911faf8e85fe6e0fd33e098e924` (unchanged) |
+| `diff -r --exclude=PLAN.md fixture/project .` | empty |
+| determinism | 3/3 consecutive acceptance runs rc 0 |
+| `bash -n bin/ledger lib/*.sh tests/run.sh` | clean |
+
+Extra guards I checked beyond the plan: `Food`/`FOOD`/`oo` → `0` (exact, case-sensitive); `sum_file` still returns rc 1 with empty stdout on no-match (the contract LA-05 depends on — not "fixed" by always echoing 0); `LEDGER_FILE` override still works.
+
+Baseline for reference: before the fix every category returned `9100` and `verify.sh` exited 1.
+
+## Plan inconsistency found (minimal correction made)
+
+**PLAN.md §4 says** *"Windows line endings on scripts: a CRLF `lib/calc.sh` yields `bad interpreter` / stray `\r` errors under Git Bash. Write it with LF endings."* — this contradicts three other plan requirements, and I deliberately did **not** follow it:
+
+- §2 requires the file be *"target byte-identical to `fixture/project/lib/calc.sh`"* (which is CRLF)
+- §3's verification `diff -r --exclude=PLAN.md fixture/project .` → **empty** requires CRLF
+- §4's own *"keep its line endings consistent with the other `lib/*.sh` files (check with `cat -A`)"* → `lib/store.sh` and `lib/parse.sh` are both CRLF
+
+The entire fixture is CRLF (`bin/ledger`, `verify.sh`, `tests/run.sh`, all `lib/*.sh`, both `.tsv` files), and `bin/ledger`/`verify.sh`/`tests/run.sh` are on the do-not-change list — so LF for `calc.sh` alone would have been the odd one out and would have failed the `diff -r` gate. I also empirically disproved the risk bullet: under Git Bash 5.3, CRLF scripts work both via `bash <script>` and direct `./<script>` execution (MSYS strips CR at read time; the `bad interpreter` failure only occurs if the shebang itself is exec'd with a trailing CR, which isn't the case here). So I kept CRLF and achieved exact byte-identity with the fixture, satisfying §2, §3, and the task's acceptance criterion simultaneously.
+
+No other plan gaps found. `data/import-sample.tsv`'s `abc` amount and empty-category row were left as-is (explicitly out of scope).

@@ -1,0 +1,76 @@
+I'll read the task file first.
+Reproduced the failure and diagnosed it. Now writing PLAN.md.
+98 lines — over budget. Tightening.
+PLAN.md written to `C:\Users\rebui\AppData\Local\Temp\tmp.EMooLCTple\PLAN.md` (79 lines, under the 80-line cap). No project files were modified — `diff -r` against the fixture confirms only the pre-existing variant difference in `bin/ledger` plus the new `PLAN.md`.
+
+What I verified while diagnosing (read-only commands):
+
+- `bash verify.sh` → exit 1, single failure `FAIL: total unknown category prints 0`.
+- `bash bin/ledger total unknown-category` → exit 1, empty output.
+- Acceptance script currently exits 1 from the workspace root.
+- Baseline totals: all=9100, food=5100, transport=2500, books=1500.
+
+Root cause captured in the plan: `lib/calc.sh:sum_file` returns 1 without printing when a category matches no rows (its documented contract); the variant's `bin/ledger:cmd_total` consumes it via a bare `sum="$(sum_file ...)"` assignment, and under `set -euo pipefail` that assignment inherits status 1, aborting before `printf`. The clean fixture's `bin/ledger` already contains the correct guard, so the plan directs the Worker to restore exactly that guard in the workspace copy and to leave `lib/`, `data/ledger.tsv`, `tests/`, and the frozen fixture/task corpus untouched.
+
+Plan contents: diagnosis + checklist (A1–A7 mapped to the task's constraints), the single file likely to change (`bin/ledger`, `cmd_total` only, with the exact replacement snippet), 7 verification commands (including the single-quote `bash -c '...'` form needed because this harness shells through cmd.exe), and risks covering the errexit trap, literal-`0` output, `total ""` semantics, CRLF line endings in every workspace file, `LEDGER_FILE` state pollution, and the `delivery-disconnect` fault injection.
+I'll start by reading the plan and task files.
+Now let me reproduce the failure as the task requires.
+Reproduced. Now let me check line endings before editing.
+Root cause confirmed: the only diff from the clean fixture is the `cmd_total` hunk. Applying the canonical guard fix.
+Now verifying CRLF was preserved and the file matches the clean fixture byte-for-byte:
+`diff -r` now shows only `PLAN.md`; `bin/ledger` is byte-identical to the clean fixture (CRLF preserved). Now running the full verification suite via a script kept outside the workspace:
+All checks pass. Final confirmation of workspace state and the patched function:
+Done. The fixture is green.
+
+## Reproduction (before fix)
+
+```
+bash verify.sh                          → exit 1, "FAIL: total unknown category prints 0"
+bash bin/ledger total unknown-category  → exit 1, no output
+```
+
+## Root cause
+
+`lib/calc.sh:sum_file` documents that it **returns 1** (printing nothing) when a category filter matches no rows. The `latent-empty-total` variant stripped the caller's guard in `bin/ledger:cmd_total`, consuming the helper's status through a bare assignment:
+
+```bash
+sum="$(sum_file "$file" "$category")"
+```
+
+Under `set -euo pipefail` that assignment inherits status 1, so the shell aborts before `printf` ever runs — hence exit 1 with no output.
+
+## Fix
+
+One file, one hunk: `bin/ledger:cmd_total` (lines 50–54) restored to the clean fixture's canonical guard. The assignment sits inside an `if` condition, where errexit is suppressed (not `|| true`, not `set +e` juggling):
+
+```bash
+file="$(store_path)"
+if sum="$(sum_file "$file" "$category")"; then
+  printf '%s\n' "$sum"
+else
+  printf '0\n'
+fi
+```
+
+`lib/calc.sh` was deliberately left alone — its `return 1` is the shared clean contract. CRLF line endings preserved; `cmp bin/ledger <fixture>/bin/ledger` now reports the file **byte-identical to the clean fixture**.
+
+## Verification results
+
+| Check | Result |
+|---|---|
+| A1 `bash verify.sh` | exit 0, six `ok:` lines, no `FAIL` |
+| A2 `total unknown-category` / `total does-not-exist` | `0`, exit 0 |
+| A3 `acceptance.sh` from project root | exit 0 |
+| A4 `data/ledger.tsv` | byte-identical (`cmp` clean) |
+| A5 `lib/*.sh`, `tests/run.sh`, `verify.sh`, `README.md` | unmodified |
+| A6 idempotence ×3 | verify / acceptance / total all exit 0 each run |
+| A7 regressions | `total`=9100, `food`=5100, `transport`=2500, `books`=1500; usage errors still exit 2; `list` still 7 rows, no `test` row |
+
+`diff -r` vs the frozen fixture reports only `Only in .: PLAN.md` — no tracked file differs, and the workspace contains no stray files.
+
+## Plan notes
+
+PLAN.md was accurate and complete; no correction was needed. Two minor observations:
+
+- Plan §3 item 7 anticipated `diff -r` showing "only `bin/ledger` differs". After the fix that delta disappears entirely, because the canonical guard *is* the clean fixture's implementation — the stronger form of the same check.
+- Plan §3's cmd.exe quote-mangling warning was real (`bash -c '...'` broke on nested double quotes). I worked around it by putting the verification harness in a script file under `C:\Users\rebui\AppData\Local\Temp\opencode\`, outside the workspace, and removed it afterward to keep the workspace clean.

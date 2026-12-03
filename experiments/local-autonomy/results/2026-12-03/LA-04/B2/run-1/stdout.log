@@ -1,0 +1,24 @@
+I'll start by reading the task file.
+Baseline verified. Both review comments confirmed against the code:
+
+1. `cmd_list` → `store_read` → plain `cat` (file order) — fixture row 7 is `2024-01-03`, out of order.
+2. `cmd_add` validates amount/non-empty only; `store_append` writes `printf '%s\t%s\t%s\t%s\n'`, so a tab in `category`/`note` silently adds columns.
+
+Now implementing the fixes.
+Done. Both review comments were confirmed against the code and fixed.
+
+## Comment 1 — `ledger list` must sort by `date` ascending, stable
+**Confirmed:** `bin/ledger` → `cmd_list` → `store_read` → plain `cat`, i.e. file order. The fixture's last row is `2024-01-03`, so output was not sorted.
+
+**Fix** (`lib/store.sh:22`): `store_read` now pipes through `LC_ALL=C sort -s -t $'\t' -k1,1` — sorts on column 1 only, `-s` keeps equal-date rows in their original relative order (a plain `sort` would fall back to whole-line comparison and break stability).
+
+## Comment 2 — `ledger add` must reject tabs in `category`/`note`
+**Confirmed:** `cmd_add` only checked the amount's numeric format and non-empty fields; `store_append` writes `printf '%s\t%s\t%s\t%s\n'`, so a tab in a field silently produced extra columns.
+
+**Fix:** new `parse_no_tab <field> <value>` helper in `lib/parse.sh:14` (echoes to stderr, returns 2), called from `cmd_add` (`bin/ledger:37-38`) for both `category` and `note`, *before* `store_append` — so rejection exits 2 with nothing appended.
+
+## Verification
+- `bash verify.sh` → exit 0 (all 6 tests ok)
+- `acceptance.sh` run from the project root → exit 0
+- Extra checks: stable ordering verified with three distinct rows sharing `2024-01-05` (file order `lunch, zeta, alpha` preserved), dates non-decreasing, tab rejection in category/note/multi-word note (exit 2, stderr message, file line count unchanged), valid `add` still appends exactly one row, `total` unaffected
+- `data/ledger.tsv` is byte-identical to the fixture; only `bin/ledger`, `lib/parse.sh`, `lib/store.sh` changed, and no files were added to the workspace
