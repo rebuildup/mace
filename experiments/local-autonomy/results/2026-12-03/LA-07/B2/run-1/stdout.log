@@ -1,0 +1,53 @@
+I'll start by reading the task file.
+Now let me examine the data files at byte level and check the bash environment available.
+Both data files use CRLF line endings, and Git Bash is available. Let me check the bash environment before writing code.
+Environment confirmed. Now let me implement the feature, starting with the parsing helper.
+Now wiring the command into the CLI:
+Let me check the line-ending style of the existing scripts so my additions match the repo.
+CRLF is the repo convention (Git Bash handles it, as the fixture scripts already are CRLF). Let me normalize my new/rewritten files to match:
+Now let me add tests for the new command:
+All tests pass. Now let me run the actual acceptance script from the project root:
+Acceptance passes. Now let me stress-test edge cases and confirm the protected data files are untouched:
+Performance needs work (20k rows took 10s). Let me check a bash redirection-error behavior first, then optimize the write path:
+Now let me optimize the write path — stage rows in a temp file (O(n)) instead of string concatenation (O(n²)):
+Still slow. Let me profile to find the real bottleneck (Git Bash on Windows is slow, so I need a baseline):
+The environment's `read` builtin is inherently slow on Windows (122µs/row). Let me benchmark the real implementation against an awk-based variant to decide the right approach:
+The awk approach is 22× faster with identical field semantics. Since the fixture's own test suite already depends on awk (and the constraint allows standard Unix text tools), let me restructure the implementation around it:
+Let me profile where the remaining time goes:
+Performance is now ~10µs/row (596ms for 20k rows, mostly bash startup). Let me re-run the full suite:
+Now let me document the new command in the README:
+Let me clean up my scratch files and run the full acceptance simulation (fresh copies, 3 runs as the task requires):
+All 3 acceptance runs pass with no stray files. Let me clean the leftover temp file from earlier testing and do a final review of the implementation:
+Let me polish the error path for an unwritable ledger:
+Let me run one final comprehensive validation:
+`ledger import <file>` is implemented and the task acceptance passes.
+
+## What I changed
+
+| File | Change |
+|---|---|
+| `lib/import.sh` | **new** — `import_scan` reads a TSV, writes accepted rows to a staging file, reports accepted/skipped counts |
+| `lib/parse.sh` | extracted the accepted field shapes into `AMOUNT_RE` / `DATE_RE` so the CLI parser and the importer agree |
+| `bin/ledger` | new `cmd_import`, `import` case branch, usage entry |
+| `tests/run.sh` | 9 new import tests |
+| `README.md` | documents the command |
+
+## Behaviour
+
+- Valid row = exactly four tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents`, non-empty category **and** note. Everything else is skipped.
+- Prints exactly one stdout line: `imported=<n> skipped=<n>`.
+- Unreadable input → error on stderr, exit 2, **ledger untouched** (the whole file is validated before anything is written; accepted rows are staged in a temp file and appended in one write, so the ledger is never half-written).
+- Resolves the active ledger through the existing `store_path`, so `LEDGER_FILE` works; creates the ledger (and its directory) if absent; adds a newline first if the ledger doesn't end with one.
+- Tolerates CRLF inputs (the fixture data is CRLF) and a missing trailing newline.
+
+## Notable decisions
+
+- **awk for the row pass.** The fixture's own test suite already depends on awk, and the constraint allows standard Unix text tools. A pure-bash row loop cost ~440 µs/row on this Windows/MSYS host (20k rows = 8.7 s); the awk pass is ~10 µs/row (20k rows = 0.6 s total). awk's `FS="\t"` also preserves empty fields, which `IFS=$'\t' read` silently collapses — that difference matters for the empty-category row.
+- **Blank lines count as skipped** rows (they fail the four-field rule) rather than being ignored.
+- **Date validation is format-only** (`YYYY-MM-DD` shape), matching the spec wording literally.
+
+## Verification
+
+- `bash verify.sh` → 15/15 ok; `acceptance.sh` → exit 0 on three fresh copies.
+- Behaviour matrix passes: sample (`imported=2 skipped=2`, 9 rows), last line without newline, blank line, 5-field row, bad date, non-integer amount, negative/zero amounts, empty file, missing file (non-zero exit, ledger unchanged), stdout-only summary, unwritable ledger (exit 2, ledger unchanged).
+- `data/ledger.tsv` and `data/import-sample.tsv` are byte-identical to the fixture (SHA-256 verified); no stray files left in the tree or in `/tmp`.

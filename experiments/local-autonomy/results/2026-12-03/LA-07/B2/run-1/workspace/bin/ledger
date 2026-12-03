@@ -1,0 +1,143 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/import.sh
+source "$root/lib/import.sh"
+
+# Staging file used by "ledger import". It stays global so the exit trap
+# can remove it.
+import_tmp=""
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  import <file>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+# cmd_import <file>
+# Appends the valid rows of a TSV file to the active ledger and reports
+# how many rows were imported and how many were skipped.
+cmd_import() {
+  if [ "$#" -ne 1 ]; then
+    usage
+    return 2
+  fi
+
+  local src="$1"
+  local ledger
+  local counts
+  local imported
+  local skipped
+
+  # Nothing is written before the whole file has been read, so an
+  # unreadable input leaves the ledger untouched.
+  if [ ! -f "$src" ] || [ ! -r "$src" ]; then
+    printf 'import: cannot read file: %s\n' "$src" >&2
+    return 2
+  fi
+
+  ledger="$(store_path)"
+
+  # The accepted rows are staged in a temporary file and appended in one
+  # go, so the ledger is never left half written.
+  import_tmp="$(mktemp "${TMPDIR:-/tmp}/ledger-import.XXXXXX")" || {
+    printf 'import: cannot create a temporary file\n' >&2
+    return 2
+  }
+  trap 'rm -f "${import_tmp:-}"' EXIT
+
+  if ! counts="$(import_scan "$src" "$import_tmp")"; then
+    printf 'import: cannot read file: %s\n' "$src" >&2
+    return 2
+  fi
+
+  if ! [[ "$counts" =~ ^[0-9]+\ [0-9]+$ ]]; then
+    printf 'import: cannot read file: %s\n' "$src" >&2
+    return 2
+  fi
+
+  imported="${counts%% *}"
+  skipped="${counts#* }"
+
+  if [ "$imported" -gt 0 ]; then
+    mkdir -p "$(dirname "$ledger")"
+    if ! ( : >> "$ledger" ) 2>/dev/null; then
+      printf 'import: cannot write to the ledger: %s\n' "$ledger" >&2
+      return 2
+    fi
+    {
+      # Keep the imported rows on their own lines when the ledger does not
+      # end with a newline yet.
+      if [ -s "$ledger" ] && [ -n "$(tail -c 1 "$ledger")" ]; then
+        printf '\n'
+      fi
+      cat "$import_tmp"
+    } >> "$ledger"
+  fi
+
+  rm -f "$import_tmp"
+  import_tmp=""
+  trap - EXIT
+
+  printf 'imported=%d skipped=%d\n' "$imported" "$skipped"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  import) cmd_import "$@" ;;
+  *) usage; exit 2 ;;
+esac
