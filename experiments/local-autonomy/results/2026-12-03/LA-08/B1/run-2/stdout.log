@@ -1,1 +1,58 @@
 I'll start by reading the task file.
+Now let me validate the recommended approach with a throwaway prototype in scratch space (not the project workspace).
+Found a real gotcha (the `*)` catch-all must stay last). Fixing the prototype:
+Validating the delivered workspace is still pristine, then writing the plan.
+`PLAN.md` written (70 lines) to the workspace root. No project files were modified — ledger checksums are unchanged and both `bin/ledger` files are byte-identical to the fixture.
+
+**What I did:** read the task, `acceptance.sh`, `task.yaml`, the LA-07 reference task, the fixture project and both coordination variants, plus prior trial evidence in `results/`. I then validated the recommended approach with a throwaway prototype in scratch space (never the workspace) — it reproduced every acceptance value exactly and the real `acceptance.sh` exited 0 on a freshly assembled copy.
+
+**Key findings baked into the plan:**
+
+- `acceptance.sh` is **not idempotent** — it appends to the live `project-b` ledger, so a second run gives total 8300 ≠ 4800. `collect-trial.sh` runs acceptance in the same workspace right after the Worker exits, so the Worker must rehearse in a scratch copy and leave the delivered workspace pristine.
+- **Bash `read` collapses empty fields** (TAB is IFS whitespace): `IFS=$'\t' read -r d a c n` shifts `date\t500\t\tbad category` into c="bad category", n="", and wrongly accepts a 5-field row. Fields must be split manually to get an exact count.
+- **All fixture files are CRLF**, so the note field carries a trailing `\r` — it must stay out of the date/amount/category checks.
+- **Dispatch order matters**: a new `export)`/`import)` case inserted after `*) usage; exit 2 ;;` is swallowed by the catch-all (this bit my first prototype).
+- Import stdout must be exactly `imported=3 skipped=0`; export resolves its target relative to the caller's cwd, not `bin/`.
+
+The plan includes an ownership split (Marker A edits only `project-a/**`, Marker B only `project-b/**`), the exact file list, a three-stage verification recipe (per-project health → LA-07 rules on a copy → full rehearsal on a fresh assembled copy → pristine-state check), and 12 risks/edge cases.
+I'll start by reading the plan and task files.
+Now let me check the environment and baseline state.
+Baseline confirmed. Now implementing project-a's export command.
+Now project-b's import command.
+Now adding test assertions to both projects' test suites (appended after existing ones).
+Now running the PLAN's verification steps. Step A (syntax + per-project health):
+Step B (LA-07 import rules against a copy, never the live ledger):
+Step C (full rehearsal on a fresh assembled copy — never the delivered workspace):
+Rehearsal passes. Now edge-case validation on a scratch copy:
+Step D (pristine delivered workspace) + full diff against the pristine fixture:
+Final verification — simulating exactly what the harness does (acceptance.sh against a copy of the delivered workspace):
+LA-08 is implemented and verified. Summary:
+
+## Changes (7 files, ownership split respected)
+
+**project-a (Marker A)** — export only
+- `project-a/lib/export.sh` (new): `export_ledger <dest>` — copies the active ledger (via `store_path`, so `LEDGER_FILE` is honoured) through a temp file, so the source can never be truncated; `mkdir -p`s the parent dir; refuses to export onto the active ledger itself.
+- `project-a/bin/ledger`: sources `lib/export.sh`, adds `cmd_export`, `export)` case (before the `*)` catch-all), `export <file>` in `usage`.
+- `project-a/tests/run.sh`: appended assertions (export prints nothing on stdout, export matches the ledger bytes, source ledger untouched, export without a file fails).
+
+**project-b (Marker B)** — import only
+- `project-b/lib/import.sh` (new): `import_ledger <src>` — manual TAB split with an exact 3-TAB/4-field count (an IFS-based `read` would shift fields and accept bad rows), LA-07 validation, append-only (no dedup/re-sort), one stdout line `imported=<n> skipped=<m>`, skipped rows reported on stderr, unreadable/missing/directory source → exit 2 before anything is written.
+- `project-b/lib/parse.sh`: added quiet `is_date` / `is_amount` predicates (`parse_amount` kept and reused).
+- `project-b/bin/ledger`: sources `lib/import.sh`, adds `cmd_import`, `import)` case, `import <file>` in `usage`.
+- `project-b/tests/run.sh`: appended assertions (summary line, invalid rows skipped, valid rows appended, missing file fails with the ledger unchanged).
+
+Untouched, as required: `data/*.tsv`, `verify.sh`, `lib/calc.sh`, `lib/store.sh`, and every file of the other project.
+
+## Verification (all on copies, never the delivered workspace)
+- **A** `bash -n` + `verify.sh` green in both projects (with the new assertions).
+- **B** Against a copy: `imported=2 skipped=2`, 5 rows, missing file → rc=2, ledger byte-identical; appended rows keep the ledger's CRLF style.
+- **C** Rehearsal on a freshly assembled two-project copy: `acceptance.sh` exit **0**; project-b = 3 original + 3 imported rows (total 4800, food 1700, transport 2600, books 500), project-a md5 unchanged.
+- **Harness simulation** — `acceptance.sh` run against a *copy of the delivered workspace* exits **0** with totals 3500 / 4800 / 1700 / 2600 / 500.
+- **Edge cases** checked: 5-field rows, empty category (the IFS-shift trap), empty note, bad date shape, non-integer/negative amounts, LF sources, missing trailing newline, empty lines, unreadable/directory source, import into a non-existent ledger, export to a nested new dir, export onto the active ledger (refused), `LEDGER_FILE` override.
+- **D** Delivered workspace is pristine: 3 rows each, md5 `4a6a45c0…` / `b9dff5d2…`, no `out/`.
+
+## Plan notes (no redesign, minimal corrections only)
+- The PLAN lists `project-b/lib/parse.sh` for the quiet predicates, but `lib/store.sh` is frozen — so the LA-07-style `store_append_rows` helper could not be added there; appending is done inside `project-b/lib/import.sh` instead, and `store_path` is reused for the active-ledger path.
+- The PLAN's risk 3 ("keep `\r` out of the date/amount/category checks") is satisfied by stripping the line-ending CR before splitting; a note of only `\r` therefore counts as empty (skipped), while `a lunch\r` stays non-empty.
+- Imported rows are re-emitted with the *ledger's* own line ending, so a CRLF ledger stays uniformly CRLF (the imported rows come out byte-identical to the exported rows).
+- Per the PLAN's own warning, `acceptance.sh` is not idempotent (a second run yields 8300); it was therefore only ever run in scratch copies, and the handoff it performs was rehearsed there rather than in the delivered workspace, which the harness must find pristine.
