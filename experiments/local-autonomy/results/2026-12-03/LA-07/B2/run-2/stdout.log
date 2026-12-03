@@ -1,0 +1,33 @@
+I'll start by reading the task file.
+Now I understand the task. Let me check the ledger file's byte-level ending and then implement.
+Both data files use CRLF line endings. Now let me implement the import command.
+Now let me test the implementation:
+Let me add a privilege-independent readability guard:
+Now let me add tests for the import command to the fixture test suite:
+Now let me run the acceptance script from the project root (multiple runs for determinism):
+Let me verify the data files are untouched and test edge cases plus long-running performance:
+Let me review the final implementation:
+Now let me update the README to document the new command:
+Let me polish the shellcheck cleanliness:
+Task complete. Here's what I implemented and verified.
+
+## Changes
+
+**`lib/import.sh`** (new) — the guarded import engine:
+- `LEDGER_IMPORT_AWK`: a POSIX awk program that **streams** the source one row at a time. A row is valid only if it has exactly 4 tab-separated fields, the date matches `YYYY-MM-DD`, `amount_cents` is an integer (`^-?[0-9]+$`, same rule as `parse_amount`), and `category`/`note` are non-empty. Valid rows are written to a staging file; the counters are printed in the `END` block.
+- `file_is_readable`: refuses non-regular files and unreadable files. The permission bits are checked explicitly in addition to `test -r`, so a mode-000 file is rejected even when running as root (which bypasses `access(2)`).
+- `import_tsv`: validates the source, stages the valid rows in a temp dir, and **only then appends** them to the ledger. If the source cannot be read (or fails mid-read), the ledger is never touched and the command exits non-zero.
+
+**`bin/ledger`** — sources `lib/import.sh`, adds `cmd_import` (resolves the active ledger via `store_path`, so `LEDGER_FILE` is honoured), the `import` case, and the usage entry.
+
+**`tests/run.sh`** — 5 new checks: summary line, only valid rows appended, invalid rows excluded, missing file → non-zero exit, failed import leaves the ledger byte-identical.
+
+**`README.md`** — documents the new command.
+
+## Verification- `bash verify.sh` → all 11 checks `ok`, exit 0.
+- `acceptance.sh` → **PASS 3/3 runs** (from the project root): prints `imported=2 skipped=2`, leaves 9 ledger rows, valid notes present, invalid notes absent, missing file rejected.
+- `data/ledger.tsv` and `data/import-sample.tsv` are byte-for-byte untouched.
+- Edge cases checked: file without trailing newline (last row still imported), empty category, empty note, 3-field and 5-field rows (skipped), CRLF input (carriage return stripped so notes stay clean), empty file, directory as input, paths with spaces, dash-prefixed filenames.
+- Long-running check: 500,000 rows imported in a single pass with a flat memory profile (awk streams; only valid rows are staged on disk).
+
+Two judgement calls worth flagging: a blank line is treated as an invalid row (counted in `skipped`), and since the fixture data files are CRLF-encoded while `ledger add` writes LF, imported rows are written LF-normalised rather than copying the source's `\r` verbatim.
