@@ -10,6 +10,8 @@ Issue #22（M1-14: Local Autonomy EvaluationとM1成立ゲート）の証跡置�
 | `tasks/` | LA-01〜LA-08 の task package。`task.md` / `task.yaml` / `acceptance.sh` と `run.sh` を持ち、初回 B0〜B3 実行前に freeze する。 |
 | `fixture/` | task が使う clean project と scenario variant。variant は clean project への overlay。 |
 | `scripts/collect-trial.sh` | B0〜B3 試行を assemble・実行・acceptance 判定し、`trial.json` とログを `results/` に記録する collector。 |
+| `scripts/b1-codex.sh` / `scripts/b1-opencode.sh` | B1 固定 Supervisor/Worker 分担 runner（計画を先に PLAN.md へ書かせ、Worker が実装）。 |
+| `scripts/b3-opencode.sh` | B3 Mace 統制 runner。workspace 内で `mace authority serve` を起動し、marker/participant を登録したうえで `opencode run --standalone` を実行する。 |
 | `scripts/self-test.sh` | collector の smoke test。一時 results root で LA-01/B0 と LA-08/B3 を記録し、必須ファイルと two-project workspace を確認する。 |
 | `results/` | loadcheck と B0〜B3 試行の証跡。 |
 
@@ -51,3 +53,7 @@ bash experiments/local-autonomy/scripts/collect-trial.sh \
 `--harness` / `--harness-version` / `--model` / `--inference-usage` / `--condition-note` で `trial.json` の対応 field を記入できる。未指定は `TODO` / `Unknown` のまま残る。
 
 出力は `results/<UTC-date>/<scenario_id>/<condition>/run-<n>/` に `trial.json`、`command.txt`、`stdout.log`、`stderr.log`、`exit-code.txt`、`acceptance.log`、`acceptance-exit-code.txt`、`workspace/` を保存する。`trial.json` は skeleton であり、inference / transfer / recovery は operator が実測に基づき記入する。`result` は `acceptance.sh` が同じ workspace で exit 0 のときだけ `pass` になる。
+
+### B3 runner の前提
+
+`b3-opencode.sh` は試行ごとに `<workspace>/.mace/authority.db` へ authority を立て、endpoint を `<workspace>/.mace/authority.json` に書く。opencode plugin（`~/.config/opencode/plugins/mace.ts`、正本は `crates/mace-cli/assets/opencode/mace.ts`）が `mace_status` / `mace_send` / `mace_await` / `mace_complete` を提供する。`--standalone` で private server を立てるため、plugin は試行ごとの `MACE_ENDPOINT` / `.mace` を解決する（共有 background service では server 側の cwd/env が使われ endpoint を解決できない）。plugin が古い場合は `mace plugin install --harness opencode` で更新する。LA-08 は `two-project` 引数で Marker A/B・participant A/B・coordinator を登録し、handoff を delivery 経由にする。
