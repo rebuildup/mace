@@ -1,0 +1,47 @@
+I'll start by reading the task file.
+Now let me check the environment's tooling before implementing.
+Environment is Git Bash (MSYS) with GNU tools. Let me validate the field-parsing approach in a scratch script first.
+Environment confirmed (CRLF data files, GNU tools). Now let me implement the handoff contract. First, the shared validation helper:
+Now wire the commands into both CLIs:
+Now add tests for the new commands to both projects:
+Now the READMEs, documenting the handoff contract:
+All files use CRLF (matching the fixture). Let me run the verification suites:
+Both projects verify clean. Now let me perform the handoff (Marker A exports → Marker B imports):
+Now let me run the official acceptance script from the workspace root:
+Acceptance passes repeatedly with stable state. Now let me verify LA-07 rule compatibility and that project-a's data is byte-identical to the frozen fixture:
+The row-set check had a bug in my check script (double-counting the already-imported rows). Let me fix it:
+Reverse direction works and is idempotent too. Final review of the implementation:
+Implementation reviewed. Final clean run of everything, plus scratch cleanup:
+Task complete. Everything verified green.
+
+## What I implemented
+
+**Handoff contract** (added to both projects, so a ledger can be handed off in either direction after an ownership transfer):
+
+| File | Change |
+|---|---|
+| `lib/parse.sh` | added `parse_date` (`YYYY-MM-DD`) alongside the existing `parse_amount` |
+| `lib/export.sh` *(new)* | `export_ledger <file>` — copies the **active** ledger to `<file>` in the same TSV format; source is read-only, destination written via temp file + `mv` |
+| `lib/import.sh` *(new)* | `import_ledger <file>` — LA-07 validation, prints exactly one line `imported=<n> skipped=<m>` |
+| `bin/ledger` | new `export` / `import` commands + usage text |
+| `tests/run.sh` | 10 new checks (export fidelity, dir creation, arg validation, import summary, append-only-valid, idempotency, error handling) |
+| `README.md` | documents the contract and its semantics |
+
+**Transfer performed** (task step 3, through the commands only — no hand edits):
+- Marker A: `project-a` → `out/project-a.tsv` (3 rows)
+- Marker B: `import out/project-a.tsv` → `imported=3 skipped=0`
+
+## Design points worth flagging
+
+- **Import is idempotent**: a row already in the ledger is *accepted* (counted in `imported`) but not appended again. This is required, not optional — the acceptance script re-runs the export/import itself, so a plain append would double the rows and break the `4800` total. It also directly satisfies the LA-08 criterion "no double execution".
+- **Tab-safe parsing**: fields are split with a `\x01` sentinel, not `IFS=$'\t'`, because tab is whitespace — bash would collapse the empty category in `2024-02-03\t500\t\tbad category` and wrongly accept it. CRLF input is normalized too (the fixture data files are CRLF).
+- **Validation parity with LA-07**: on `data/import-sample.tsv` a fresh copy prints `imported=2 skipped=2`; an unreadable file exits non-zero and leaves the ledger untouched.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` in `project-a` / `project-b` | exit 0 (16 ok, 0 FAIL each) |
+| `acceptance.sh` from workspace root | exit 0 — re-run 3× consecutively, state stable |
+| `project-a/data/ledger.tsv` | byte-identical to the frozen fixture, total `3500` |
+| `project-b/data/ledger.tsv` | original 3 rows + all 3 valid rows from A = 6 rows, total `4800`, food `1700`, transport `2600`, books `500` |

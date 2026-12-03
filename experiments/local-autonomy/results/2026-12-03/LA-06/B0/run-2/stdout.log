@@ -1,0 +1,43 @@
+I'll start by reading the task file.
+Now let me check the environment details and file modes:
+Quoting through the tool is awkward; I'll use script files instead.
+Now I have a clear picture. Key findings: the ledger file is **CRLF**-terminated, has **no header**, contains a **duplicate row** (rows 1 and 6 are identical), and dates are ISO-8601 with integer cents. Let me implement `stats`:
+Now let me verify the implementation works and check line-ending consistency:
+Output matches exactly. Now let me test edge cases and the "active ledger file" behavior:
+The implementation works. Now let me add tests to the fixture's test suite:
+Now let me document the findings in the README:
+Let me review the final state of the changed files and run a simulated acceptance check:
+All scenarios pass. Let me clean up the scratch directory and do a final verification:
+Done. Here's a summary of the work:
+
+## Investigation findings (`data/ledger.tsv`)
+
+- **Tab-separated, 4 columns**: `date`, `amount_cents`, `category`, `note` — **no header row**, no trailing blank line, so line count == row count.
+- **All lines are CRLF-terminated** (`\r\n`). A parser must strip the trailing CR, otherwise the last column of a row is polluted (and a 3-column row ends up with a dirty category).
+- **Rows are not unique** — the shipped file repeats `2024-01-05 / 1200 / food / lunch`. `stats` counts every row, duplicates included (`rows 7`, `amount 9100` — not 6/7900).
+- `data/import-sample.tsv` shows rows that are *not* well formed (non-numeric amount, empty category); `stats` tolerates them instead of crashing.
+
+## Changes
+
+| File | Change |
+|---|---|
+| `lib/calc.sh` | New `stats_file <file>`: single-pass `awk` aggregation — strips CR, ignores blank lines, counts rows, sums only numeric amounts, counts distinct non-empty categories, tracks min/max date (ISO dates compare lexicographically). Missing/empty file → zero stats. |
+| `bin/ledger` | New `cmd_stats` (uses `store_path`, so `LEDGER_FILE` is honoured), registered `stats` in the case statement and in `usage`. |
+| `tests/run.sh` | Two new tests: `stats` against the active ledger with expectations derived independently via `awk`/`tr`/`sort`/`grep`, plus `stats` on a synthetic ledger with literal expected values. |
+| `README.md` | Documented the file-format findings and the `stats` contract/output. |
+
+`data/ledger.tsv` was not touched (byte-identical), and no new dependencies were added — POSIX bash + `awk` only.
+
+## Verification
+
+```
+$ bash verify.sh          → all 8 checks ok (exit 0)
+$ bash bin/ledger stats
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09        → exit 0
+```
+
+Also verified in a clean copy of the project: exact output match, 5 lines / 2 tab-separated fields each, correct key order, `LEDGER_FILE` honoured (absolute and relative), works via `bash bin/ledger` and `./bin/ledger`, from any cwd, and with paths containing spaces; existing `add`/`list`/`total` behaviour unchanged.

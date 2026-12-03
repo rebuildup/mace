@@ -1,0 +1,21 @@
+I'll start by reading the task file.
+No CRLF issues. Now creating `lib/commands.sh`:
+Now rewriting `bin/ledger` as a pure dispatcher:
+Now let me verify public CLI behavior is byte-identical to the pristine fixture:
+Done. Task LA-03 is complete.
+
+## Changes
+
+**New file `lib/commands.sh`** — holds the command implementations, moved verbatim from `bin/ledger`:
+- `cmd_add`, `cmd_list`, `cmd_total` (required by the task)
+- `usage` also moved here, since `cmd_add` calls it and the dispatcher's fallback case needs it — keeping it here leaves `bin/ledger` with zero logic.
+
+**`bin/ledger`** — reduced to a pure dispatcher: resolves the project root, exports `LEDGER_PROJECT_ROOT`, sources the four libraries (`parse.sh`, `calc.sh`, `store.sh`, `commands.sh`) with the existing shellcheck source directives, then a `case` statement routing `add`/`list`/`total` to the `cmd_*` functions.
+
+## Verification
+
+- `bash verify.sh` → all 6 fixture tests pass (`bash -n` syntax check now also covers `lib/commands.sh` via the `lib/*.sh` glob).
+- `acceptance.sh` run from the project root → exit 0, including `bash bin/ledger total food` = `5100`.
+- Behavior equivalence: ran 15 CLI invocations (no args, unknown command, missing/short/invalid `add` args, negative amounts, multi-word notes, `list`, `total` with/without category, unknown category) against both the pristine fixture and the refactored tree, comparing stdout, stderr, exit codes, and resulting ledger file contents — byte-identical (`IDENTICAL_BEHAVIOR`).
+- `data/ledger.tsv` confirmed unchanged via `cmp` against the fixture copy.
+- Executable permission on `bin/ledger` preserved; scratch comparison script was removed, so the tree contains only the intended two-file refactor.

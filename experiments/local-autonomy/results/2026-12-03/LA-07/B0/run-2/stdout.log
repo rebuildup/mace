@@ -1,0 +1,42 @@
+I'll start by reading the task file.
+Now I understand the requirements. Let me check the evaluation plan for any extra context, then implement.
+Now let me implement. First the new import library:
+Now the parse helpers:
+Now wire the command into the CLI:
+Now let me test the implementation:
+The RETURN trap leaked to the script scope. Let me fix that with a proper scoping approach:
+Acceptance passes. Now let me test edge cases thoroughly:
+Most "failures" were wrong expectations in my own test (verified by recomputing sums: 9100 + 1700 = 10800 ✓, and case 9 "deep empty note" is legitimately non-empty). Let me refine the input-file check and re-verify:
+All25 edge cases pass. Now let me add tests to the project's own suite and update the README:
+Bash tolerates CRLF here, and my new file uses LF (portable to Linux too). Let me review the final state of all changed files:
+All findings are pre-existing CRLF artifacts of the fixture checkout, not introduced by my changes. Let me clean up scratch files and do a final check of the workspace:
+The acceptance script exits 0 (no error output, exit code clean). Task complete.
+
+## Summary
+
+Implemented `ledger import <file>` in the workspace project at `C:\Users\rebui\AppData\Local\Temp\tmp.IWlpI0wOF0`.
+
+**Files changed:**
+
+| File | Change |
+|---|---|
+| `lib/import.sh` | **new** — import logic: row splitting/validation, guarded append |
+| `lib/parse.sh` | added `is_amount` / `is_date` predicates (reused `parse_amount` logic) |
+| `bin/ledger` | added `import` subcommand, usage entry, sources `lib/import.sh` |
+| `tests/run.sh` | added 7 import regression tests |
+| `README.md` | documented the `import` command |
+
+**Design notes:**
+
+- **Validation** — a row is valid only with exactly 4 tab-separated fields, `date` matching `YYYY-MM-DD`, integer `amount_cents`, and non-empty `category`/`note`. Fields are split with parameter expansion rather than `IFS=$'\t' read`, so empty fields are preserved exactly (`a\t\tb` must stay 3 fields, not 2).
+- **Fail-safe** — the input is fully read and validated *before* the ledger is touched; valid rows are buffered and appended in a single write. An unreadable input exits non-zero with the ledger byte-identical.
+- **CRLF tolerance** — the fixture's TSVs use CRLF, so a trailing `\r` is stripped from each line, otherwise every `note` field would carry a stray CR.
+- **Clean state** — scratch buffering happens in a subshell with its own `EXIT` trap, so no trap leaks into the caller and no temp file is left behind. (My first attempt used a `RETURN` trap, which bash does *not* scope to the function — it fired at script exit and broke the exit code.)
+- **Line-ending safety** — if the ledger doesn't end with a newline, the last row is terminated before appending, so rows can't be glued together.
+
+**Verification:**
+- `bash verify.sh` → all 13 checks pass
+- `acceptance.sh` → exit 0, stable across 3 consecutive runs
+- `data/ledger.tsv` and `data/import-sample.tsv` byte-identical to the fixture before and after
+- 25 additional edge cases pass (missing file, directory input, wrong arg count, 3/5-field rows, empty file, LF-only input, ledger without trailing newline, non-existent ledger path, `/dev/stdin`, totals consistency, single stdout line, no stderr noise, no temp-file leak)
+- `shellcheck` clean on the new file; the only findings elsewhere are pre-existing CRLF artifacts of the fixture checkout, unchanged by this work

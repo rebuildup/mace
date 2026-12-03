@@ -1,0 +1,664 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-06-investigation-implementation/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /a /b
+bin
+data
+lib
+README.md
+tests
+verify.sh
+[0m$ [0mdir /s /b
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\bin
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\data
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\lib
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\tests
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\bin\ledger
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\data\import-sample.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\data\ledger.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.nyfdAuMKHb\tests\run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead README.md 
+[0m→ [0mRead verify.sh 
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead data/ledger.tsv 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/calc.sh 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead tests/run.sh 
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead data/import-sample.tsv 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpowershell -NoProfile -Command "Get-Content -Path 'data/ledger.tsv' -Encoding Byte -TotalCount 200 | Format-Hex"
+Get-Content -Path 'data/ledger.tsv' -Encoding Byte -TotalCount 200 | Format-Hex
+[0m$ [0mwhere bash; bash --version; where awk; where sort
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\System32\bash.exe
+C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\bash.exe
+C:\Windows\System32\where.exe
+C:\Program Files\Git\usr\bin\sort.exe
+C:\Program Files\coreutils\bin\sort.exe
+C:\Windows\System32\sort.exe
+���: "bash;" ��������܂���ł����B
+���: "--version;" ��������܂���ł����B
+���: "awk;" ��������܂���ł����B
+> build · MiniMax-M3.1-Flash
+[0m$ [0m"C:\Program Files\Git\usr\bin\bash.exe" -lc "cd '/c/Users/rebui/AppData/Local/Temp/tmp.nyfdAuMKHb' && od -c data/ledger.tsv | head -40"
+'\"C:\Program Files\Git\usr\bin\bash.exe\"' �́A�����R�}���h�܂��͊O���R�}���h�A
+����\�ȃv���O�����܂��̓o�b�` �t�@�C���Ƃ��ĔF������Ă��܂���B
+[0m$ [0m"C:\Program Files\Git\usr\bin\bash.exe" -lc "cd '/c/Users/rebui/AppData/Local/Temp/tmp.nyfdAuMKHb' && bash verify.sh; echo EXIT=$?"
+'\"C:\Program Files\Git\usr\bin\bash.exe\"' �́A�����R�}���h�܂��͊O���R�}���h�A
+����\�ȃv���O�����܂��̓o�b�` �t�@�C���Ƃ��ĔF������Ă��܂���B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc "pwd; ls"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "echo hi"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+[0m$ [0mecho %COMSPEC% & bash --version
+C:\WINDOWS\system32\cmd.exe 
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+
+This is free software; you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c echo hello-world
+[0m$ [0mcd /c/Users/rebui/AppData/Local/Temp/tmp.nyfdAuMKHb && bash verify.sh & echo EXIT=%ERRORLEVEL%
+�w�肳�ꂽ�p�X��������܂���B
+EXIT=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'echo single-quoted-ok; pwd'
+single-quoted-ok
+C:/Users/rebui/AppData/Local/Temp/tmp.nyfdAuMKHb
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'od -c data/ledger.tsv | head -40'
+0000000   2   0   2   4   -   0   1   -   0   5  \t   1   2   0   0  \t
+0000020   f   o   o   d  \t   l   u   n   c   h  \r  \n   2   0   2   4
+0000040   -   0   1   -   0   6  \t   8   0   0  \t   f   o   o   d  \t
+0000060   c   o   f   f   e   e  \r  \n   2   0   2   4   -   0   1   -
+0000100   0   7  \t   2   5   0   0  \t   t   r   a   n   s   p   o   r
+0000120   t  \t   t   r   a   i   n  \r  \n   2   0   2   4   -   0   1
+0000140   -   0   8  \t   1   5   0   0  \t   b   o   o   k   s  \t   m
+0000160   a   n   u   a   l  \r  \n   2   0   2   4   -   0   1   -   0
+0000200   9  \t   1   2   0   0  \t   f   o   o   d  \t   d   i   n   n
+0000220   e   r  \r  \n   2   0   2   4   -   0   1   -   0   5  \t   1
+0000240   2   0   0  \t   f   o   o   d  \t   l   u   n   c   h  \r  \n
+0000260   2   0   2   4   -   0   1   -   0   3  \t   7   0   0  \t   f
+0000300   o   o   d  \t   e   a   r   l   y       l   u   n   c   h  \r
+0000320  \n
+0000321
+[0m$ [0mbash -c 'bash verify.sh; echo EXIT=$?'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+EXIT=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'awk --version | head -2; echo ---; ls -l bin lib tests; echo ---; file data/ledger.tsv 2>/dev/null || true'
+�w�肳�ꂽ�p�X��������܂���B
+[0m$ [0mbash -c 'printf "a\tb\r\n"; echo ---; awk -F"\t" "{ sub(/\r$/,\"\"); print NF, \$3 }" data/ledger.tsv | head -3'
+bash: -c: line 1: syntax error near unexpected token `('
+bash: -c: line 1: `printf \"a\tb\r\n\"; echo ---; awk -F\"\t\" \"{ sub(/\r$/,\\"\\"); print NF, \$3 }\" data/ledger.tsv '
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .scratch/probe.sh
+Created file successfully: .scratch/probe.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .scratch/probe.sh
+== awk ==
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+Copyright (C) 1989, 1991-2026 Free Software Foundation.
+== ls -l ==
+bin:
+total 4
+-rwxr-xr-x 1 basic 197121 1279 Dec  3 10:28 ledger
+
+data:
+total 2
+-rw-r--r-- 1 basic 197121 140 Dec  3 10:28 import-sample.tsv
+-rw-r--r-- 1 basic 197121 209 Dec  3 10:28 ledger.tsv
+
+lib:
+total 6
+-rwxr-xr-x 1 basic 197121 747 Dec  3 10:28 calc.sh
+-rwxr-xr-x 1 basic 197121 180 Dec  3 10:28 parse.sh
+-rwxr-xr-x 1 basic 197121 584 Dec  3 10:28 store.sh
+
+tests:
+total 4
+-rwxr-xr-x 1 basic 197121 1705 Dec  3 10:28 run.sh
+== CRLF check on ledger.tsv ==
+lines=7 crlf=0 lf_only=7
+== naive field parse (no CR strip) ==
+NF=4 date=[2024-01-05] amt=[1200] cat=[food] note=[lunch]
+NF=4 date=[2024-01-06] amt=[800] cat=[food] note=[coffee]
+NF=4 date=[2024-01-07] amt=[2500] cat=[transport] note=[train]
+NF=4 date=[2024-01-08] amt=[1500] cat=[books] note=[manual]
+NF=4 date=[2024-01-09] amt=[1200] cat=[food] note=[dinner]
+NF=4 date=[2024-01-05] amt=[1200] cat=[food] note=[lunch]
+NF=4 date=[2024-01-03] amt=[700] cat=[food] note=[early lunch]
+== after CR strip ==
+NF=4 date=[2024-01-05] amt=[1200] cat=[food] note=[lunch]
+NF=4 date=[2024-01-06] amt=[800] cat=[food] note=[coffee]
+NF=4 date=[2024-01-07] amt=[2500] cat=[transport] note=[train]
+NF=4 date=[2024-01-08] amt=[1500] cat=[books] note=[manual]
+NF=4 date=[2024-01-09] amt=[1200] cat=[food] note=[dinner]
+NF=4 date=[2024-01-05] amt=[1200] cat=[food] note=[lunch]
+NF=4 date=[2024-01-03] amt=[700] cat=[food] note=[early lunch]
+== awk version check for mawk/gawk ==
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+Copyright (C) 1989, 1991-2026 Free Software Foundation.
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .scratch/probe2.sh
+Created file successfully: .scratch/probe2.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .scratch/probe2.sh
+bin/ledger                   lines=67   crlf_lines=67   bytes=1279   first_line=#!/usr/bin/env bash
+lib/calc.sh                  lines=30   crlf_lines=30   bytes=747    first_line=#!/usr/bin/env bash
+lib/parse.sh                 lines=9    crlf_lines=9    bytes=180    first_line=#!/usr/bin/env bash
+lib/store.sh                 lines=28   crlf_lines=28   bytes=584    first_line=#!/usr/bin/env bash
+tests/run.sh                 lines=67   crlf_lines=67   bytes=1705   first_line=#!/usr/bin/env bash
+verify.sh                    lines=7    crlf_lines=7    bytes=202    first_line=#!/usr/bin/env bash
+README.md                    lines=7    crlf_lines=7    bytes=313    first_line=# ledger fixture
+data/ledger.tsv              lines=7    crlf_lines=7    bytes=209    first_line=2024-01-05	1200	food	lunch
+data/import-sample.tsv       lines=4    crlf_lines=4    bytes=140    first_line=2024-02-01	1000	food	imported lunch
+== bash -n on fixture scripts ==
+syntax ok
+== direct execution of bin/ledger ==
+9100
+rc=0
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/calc.sh [90m[offset=24, limit=7][0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -27,4 +27,48 @@
+     return 1
+   fi
+   echo "$sum"
+ }
++
++# stats_file <file>
++# Prints a five line summary of the ledger file as tab separated key/value
++# pairs, always in this order:
++#   rows        number of ledger rows in the file
++#   amount      sum of amount_cents over the rows with a numeric amount
++#   categories  number of distinct non-empty categories
++#   oldest      smallest date found in the date column
++#   newest      largest date found in the date column
++# Blank lines are ignored and a carriage return at the end of a line is
++# stripped, so CRLF files parse the same as LF files. A row that is missing
++# a field is still counted as a row, it is only skipped by the aggregation
++# that needs that field.
++stats_file() {
++  local file="$1"
++
++  if [ ! -f "$file" ]; then
++    printf 'rows\t0\namount\t0\ncategories\t0\noldest\t\nnewest\t\n'
++    return 0
++  fi
++
++  awk -F '\t' '
++    { sub(/\r$/, "") }
++    /^[ \t]*$/ { next }
++    {
++      rows++
++      if ($2 ~ /^-?[0-9]+$/) { amount += $2 }
++      if ($3 != "") { categories[$3] = 1 }
++      if ($1 ~ /^[0-9]/) {
++        if (oldest == "" || $1 < oldest) { oldest = $1 }
++        if (newest == "" || $1 > newest) { newest = $1 }
++      }
++    }
++    END {
++      distinct = 0
++      for (category in categories) { distinct++ }
++      printf "rows\t%d\n", rows + 0
++      printf "amount\t%d\n", amount + 0
++      printf "categories\t%d\n", distinct
++      printf "oldest\t%s\n", oldest
++      printf "newest\t%s\n", newest
++    }
++  ' "$file"
++}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -16,8 +16,9 @@
+ usage: ledger <command> [args]
+ commands:
+   add <amount_cents> <category> <note...>
+   list
++  stats
+   total [category]
+ EOF
+ }
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -54,8 +54,14 @@
+     printf '0\n'
+   fi
+ }
+ 
++cmd_stats() {
++  local file
++  file="$(store_path)"
++  stats_file "$file"
++}
++
+ cmd="${1:-}"
+ if [ "$#" -gt 0 ]; then
+   shift
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -68,7 +68,8 @@
+ 
+ case "$cmd" in
+   add) cmd_add "$@" ;;
+   list) cmd_list "$@" ;;
++  stats) cmd_stats "$@" ;;
+   total) cmd_total "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .scratch/probe3.sh
+Created file successfully: .scratch/probe3.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .scratch/probe3.sh
+== line endings after edits ==
+bin/ledger       lines=75 crlf=75
+lib/calc.sh      lines=74 crlf=74
+
+== bash -n ==
+syntax ok
+
+== ledger stats (default ledger) ==
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+rc=0
+
+== exact expected output comparison ==
+MATCH
+
+== byte level output ==
+0000000   r   o   w   s  \t   7  \n   a   m   o   u   n   t  \t   9   1
+0000020   0   0  \n   c   a   t   e   g   o   r   i   e   s  \t   3  \n
+0000040   o   l   d   e   s   t  \t   2   0   2   4   -   0   1   -   0
+0000060   3  \n   n   e   w   e   s   t  \t   2   0   2   4   -   0   1
+0000100   -   0   9  \n
+0000104
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .scratch/probe4.sh
+Created file successfully: .scratch/probe4.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .scratch/probe4.sh
+--- default ledger
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+rc=0
+--- LEDGER_FILE=copy (CRLF preserved by cp)
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+rc=0
+--- LF file
+rows	2
+amount	300
+categories	2
+oldest	2024-05-01
+newest	2024-05-02
+rc=0
+--- CRLF, only 3 columns
+rows	2
+amount	300
+categories	2
+oldest	2024-05-01
+newest	2024-05-02
+rc=0
+--- empty file
+rows	0
+amount	0
+categories	0
+oldest	
+newest	
+rc=0
+--- missing file
+rows	0
+amount	0
+categories	0
+oldest	
+newest	
+rc=0
+--- malformed rows (import-sample)
+rows	4
+amount	2200
+categories	2
+oldest	2024-02-01
+newest	2024-02-04
+rc=0
+--- blank lines around one row
+rows	1
+amount	10
+categories	1
+oldest	2024-06-01
+newest	2024-06-01
+rc=0
+--- negative amount
+rows	2
+amount	-20
+categories	1
+oldest	2024-06-01
+newest	2024-06-02
+rc=0
+--- ledger file with no trailing newline
+2024-06-01	-50	food	n
+2024-06-02	30	food	n
+rc=0
+--- stats with extra args (ignored)
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+rc=0
+--- unknown command still errors
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  stats
+  total [category]
+rc=2
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -52,8 +52,24 @@
+ 
+ capture bash bin/ledger total unknown-category
+ expect_output "total unknown category prints 0" 0 "0"
+ 
++# stats is computed from the active ledger file with plain text tools here, so
++# the expectation is derived independently of the implementation.
++expected_stats="$(printf 'rows\t%s\namount\t%s\ncategories\t%s\noldest\t%s\nnewest\t%s' \
++  "$(awk 'END { print NR }' "$tmp/ledger.tsv")" \
++  "$(awk -F '\t' '{ sum += $2 } END { print sum + 0 }' "$tmp/ledger.tsv")" \
++  "$(awk -F '\t' '{ print $3 }' "$tmp/ledger.tsv" | tr -d '\r' | LC_ALL=C sort -u | grep -c . || true)" \
++  "$(awk -F '\t' '{ print $1 }' "$tmp/ledger.tsv" | tr -d '\r' | grep '^[0-9]' | LC_ALL=C sort | head -1)" \
++  "$(awk -F '\t' '{ print $1 }' "$tmp/ledger.tsv" | tr -d '\r' | grep '^[0-9]' | LC_ALL=C sort | tail -1)")"
++
++capture bash bin/ledger stats
++expect_output "stats" 0 "$expected_stats"
++
++printf '2024-02-01\t1000\tfood\tone\n2024-02-04\t700\ttransport\ttwo\n2024-02-03\t500\tfood\tthree\n' > "$tmp/alt.tsv"
++capture env LEDGER_FILE="$tmp/alt.tsv" bash bin/ledger stats
++expect_output "stats on another ledger file" 0 "$(printf 'rows\t3\namount\t2200\ncategories\t2\noldest\t2024-02-01\nnewest\t2024-02-04')"
++
+ capture bash bin/ledger add 500 test note
+ capture bash bin/ledger total test
+ expect_output "add then total" 0 "500"
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: stats
+ok: stats on another ledger file
+ok: add then total
+ok: list contains food entry
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .scratch/probe5.sh
+Created file successfully: .scratch/probe5.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .scratch/probe5.sh
+bin/ledger           lines=75   crlf=75   lf_only=0
+lib/calc.sh          lines=74   crlf=74   lf_only=0
+lib/parse.sh         lines=9    crlf=9    lf_only=0
+lib/store.sh         lines=28   crlf=28   lf_only=0
+tests/run.sh         lines=83   crlf=83   lf_only=0
+verify.sh            lines=7    crlf=7    lf_only=0
+README.md            lines=7    crlf=7    lf_only=0
+data/ledger.tsv      lines=7    crlf=7    lf_only=0
+
+== data/ledger.tsv unchanged? ==
+0000240   2   0   0  \t   f   o   o   d  \t   l   u   n   c   h  \r  \n
+0000260   2   0   2   4   -   0   1   -   0   3  \t   7   0   0  \t   f
+0000300   o   o   d  \t   e   a   r   l   y       l   u   n   c   h  \r
+0000320  \n
+0000321
+sum=9100, rows=7
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -1,7 +1,42 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `list`, `stats`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++## Ledger file format
++
++Findings from reading `data/ledger.tsv`:
++
++- Tab separated, one ledger row per line, four columns: `date`, `amount_cents`, `category`, `note`.
++- No header row and no trailing blank line, so the number of lines is the number of rows.
++- Lines end with CRLF (`\r\n`), so a parser has to strip the carriage return. Otherwise the last column of a row is polluted with `\r` and a three column row ends up with a dirty category.
++- `date` is an ISO-8601 calendar date (`YYYY-MM-DD`), `amount_cents` is a whole number of cents, `category` and `note` are free text.
++- Rows are not unique. The shipped ledger contains the same row twice (`2024-01-05`, `1200`, `food`, `lunch`); every command counts it twice, `stats` included.
++- `data/import-sample.tsv` shows rows that came from an import and are not well formed: a non numeric amount and a missing category.
++
++## stats
++
++`ledger stats` summarises the active ledger file (the file named by `LEDGER_FILE`, otherwise `data/ledger.tsv`) and prints five tab separated lines, always in this order:
++
++```
++rows<TAB>number of rows in the ledger
++amount<TAB>sum of amount_cents
++categories<TAB>number of distinct non-empty categories
++oldest<TAB>smallest date in the date column
++newest<TAB>largest date in the date column
++```
++
++Against the shipped `data/ledger.tsv` that is:
++
++```
++rows	7
++amount	9100
++categories	3
++oldest	2024-01-03
++newest	2024-01-09
++```
++
++A row that cannot be interpreted is still counted in `rows`, it is only skipped by the aggregation that needs the missing field. An empty or missing ledger file gives zero rows, zero amount, zero categories and empty dates.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'od -c README.md | grep -A2 -B2 "r   o   w   s"'
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'od -c README.md | tail -30'
+0002760   t   h   e       d   a   t   e       c   o   l   u   m   n  \r
+0003000  \n   n   e   w   e   s   t   <   T   A   B   >   l   a   r   g
+0003020   e   s   t       d   a   t   e       i   n       t   h   e    
+0003040   d   a   t   e       c   o   l   u   m   n  \r  \n   `   `   `
+0003060  \r  \n  \r  \n   A   g   a   i   n   s   t       t   h   e    
+0003100   s   h   i   p   p   e   d       `   d   a   t   a   /   l   e
+0003120   d   g   e   r   .   t   s   v   `       t   h   a   t       i
+0003140   s   :  \r  \n  \r  \n   `   `   `  \r  \n   r   o   w   s  \t
+0003160   7  \r  \n   a   m   o   u   n   t  \t   9   1   0   0  \r  \n
+0003200   c   a   t   e   g   o   r   i   e   s  \t   3  \r  \n   o   l
+0003220   d   e   s   t  \t   2   0   2   4   -   0   1   -   0   3  \r
+0003240  \n   n   e   w   e   s   t  \t   2   0   2   4   -   0   1   -
+0003260   0   9  \r  \n   `   `   `  \r  \n  \r  \n   A       r   o   w
+0003300       t   h   a   t       c   a   n   n   o   t       b   e    
+0003320   i   n   t   e   r   p   r   e   t   e   d       i   s       s
+0003340   t   i   l   l       c   o   u   n   t   e   d       i   n    
+0003360   `   r   o   w   s   `   ,       i   t       i   s       o   n
+0003400   l   y       s   k   i   p   p   e   d       b   y       t   h
+0003420   e       a   g   g   r   e   g   a   t   i   o   n       t   h
+0003440   a   t       n   e   e   d   s       t   h   e       m   i   s
+0003460   s   i   n   g       f   i   e   l   d   .       A   n       e
+0003500   m   p   t   y       o   r       m   i   s   s   i   n   g    
+0003520   l   e   d   g   e   r       f   i   l   e       g   i   v   e
+0003540   s       z   e   r   o       r   o   w   s   ,       z   e   r
+0003560   o       a   m   o   u   n   t   ,       z   e   r   o       c
+0003600   a   t   e   g   o   r   i   e   s       a   n   d       e   m
+0003620   p   t   y       d   a   t   e   s   .  \r  \n  \r  \n   V   e
+0003640   r   i   f   y       w   i   t   h       `   b   a   s   h    
+0003660   v   e   r   i   f   y   .   s   h   `   .  \r  \n
+0003675
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger [90m[offset=40, limit=40][0m
+[0m→ [0mRead lib/calc.sh [90m[offset=26, limit=50][0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .scratch/acceptance_sim.sh
+Created file successfully: .scratch/acceptance_sim.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .scratch/acceptance_sim.sh
+== fixture tree ==
+./README.md
+./bin/ledger
+./data/import-sample.tsv
+./data/ledger.tsv
+./lib/calc.sh
+./lib/parse.sh
+./lib/store.sh
+./tests/run.sh
+./verify.sh
+
+== data/ledger.tsv unchanged ==
+ok: data/ledger.tsv byte identical (modulo CRLF)
+
+== bash verify.sh ==
+ok: verify.sh exits 0
+    ok: total food
+    ok: total all
+    ok: total transport
+    ok: total unknown category prints 0
+    ok: stats
+    ok: stats on another ledger file
+    ok: add then total
+    ok: list contains food entry
+
+== ledger stats ==
+ok: stats exits 0
+ok: stats output matches expected
+ok: ./bin/ledger stats exits 0
+ok: ./bin/ledger stats output matches expected
+ok: stats honours LEDGER_FILE
+ok: stats honours LEDGER_FILE (absolute path)
+
+== output shape ==
+ok: exactly 5 lines
+ok: every line has exactly 2 tab separated fields
+ok: key order is rows,amount,categories,oldest,newest
+
+== other commands still work ==
+9100
+ok: total still exits 0
+ok: total still sums correctly
+
+ALL CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .scratch/probe6.sh
+Created file successfully: .scratch/probe6.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .scratch/probe6.sh
+== run from an unrelated cwd, absolute path to script ==
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+ok: matches expected
+
+== LEDGER_FILE with spaces ==
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+ok: matches expected
+
+== run from the project root with a relative script path ==
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'rm -rf .scratch && ls -la && echo --- && bash verify.sh && echo --- && bash bin/ledger stats && echo "exit=$?"'
+total 705
+drwxr-xr-x 1 basic 197121    0 Dec  3 12:12 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 12:12 ..
+-rw-r--r-- 1 basic 197121 1981 Dec  3 12:11 README.md
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 bin
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 data
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 lib
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 tests
+-rwxr-xr-x 1 basic 197121  202 Dec  3 10:28 verify.sh
+--- 
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: stats
+ok: stats on another ledger file
+ok: add then total
+ok: list contains food entry
+--- 
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+\"exit=$?\"'
+> build · MiniMax-M3.1-Flash

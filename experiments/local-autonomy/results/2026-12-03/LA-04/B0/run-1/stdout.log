@@ -1,0 +1,54 @@
+I'll start by reading the task file.
+Now I understand the task. Let me check the data file's exact bytes and then implement.
+Confirmed: the repo stores LF; this Windows checkout has CRLF. My code must handle both. Now implementing the fixes.
+Now the `add` validation in `bin/ledger`:
+Now let me add regression tests to `tests/run.sh`:
+Now let's verify everything works:
+Now let me run the actual acceptance script against the workspace:
+Acceptance passes. Now let me test edge cases, including an LF-only copy (as the Linux grader would see):
+Test A failed due to a bug in my test script (recursive copy). Let me redo it properly:
+LF-only copy passes too. Now let me update the README and clean up scratch files:
+Let me do a final review of the complete diff against the original fixture:
+Both review comments were confirmed against the code and fixed.
+
+## Comment 1 — `ledger list` printed rows in file order
+
+**Confirmed:** `store_read` in `lib/store.sh` was a plain `cat "$file"`.
+
+**Fix** (`lib/store.sh`): `store_read` now decorates each row with the date and the original line number, sorts, then strips the decoration:
+
+```sh
+awk -F '\t' '{ printf "%s\t%09d\t%s\n", $1, NR, $0 }' "$file" \
+  | LC_ALL=C sort \
+  | awk '{ sub(/^[^\t]*\t[0-9]+\t/, ""); print }'
+```
+
+- Date ascending: `sort` compares the leading date column first.
+- Stable for equal dates: the zero-padded original line number is the tiebreaker, so rows sharing a date keep their file order.
+- `LC_ALL=C` pins byte-order comparison, so ISO dates sort chronologically regardless of locale.
+
+## Comment 2 — `ledger add` accepted tabs in `category`/`note`
+
+**Confirmed:** `cmd_add` in `bin/ledger` validated amount/emptiness only, so `add 100 $'bad\tcat' note` wrote a 5-column row.
+
+**Fix:** new `reject_tab` validator in `lib/parse.sh` (next to the other input validators), called from `cmd_add` before `store_append`:
+
+```sh
+reject_tab "$category" "category" || return 2
+reject_tab "$note" "note" || return 2
+```
+
+Rejection prints to stderr (`category must not contain a tab character`), exits non-zero (2), and appends nothing.
+
+## Also changed
+
+- `tests/run.sh` — regression tests: date-ascending order, equal-date stability, tab rejection in category and note (including stderr message + non-zero exit), and ledger untouched after a rejected add.
+- `README.md` — documents the `list` ordering and the tab rejection.
+- `data/ledger.tsv` — **unchanged** (verified byte-identical to the fixture).
+
+## Verification
+
+- `bash verify.sh` → exit 0 (all 11 checks pass, including the 5 new ones).
+- `acceptance.sh` from the project root → exit 0.
+- Also re-ran both against an LF-normalized copy of the project (matching the repo blob, since this Windows checkout has `core.autocrlf=true`) → exit 0.
+- Edge cases checked: empty file, missing file, file without trailing newline, pre-existing tab in a note, multi-word notes.
