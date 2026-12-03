@@ -92,5 +92,6 @@ B3 の注入実測: LA-07 全 3 run で delivery disconnect（+150s）→ reconn
 
 - §6 非劣化・安全性: **PASS**
 - §6 自走価値: **NOT MET**（local screening では検出不能）
-- §8 Kill criteria: 設計/接続起因の kill 事由は確認されず。自走価値未達の扱い（local screening の限界として M3-02 製品比較へ送るか、M1 gate 不合格とするか）は**人間 Sign-off に付す**。
-- 独立レビューと明示的な人間 Sign-off が記録されるまで、M1-14 の gate 判定は保留。coverage の EG-09 / AC-14 / AC-15 は他 work unit（M3-02 等）を含むため `NOT RUN` のまま。
+- §8 Kill criteria: 設計/接続起因の kill 事由は確認されず。
+- **人間判定（2026-12-03、Issue #22 comment に記録）**: 非劣化・安全性の結果は採用するが、自走価値は未実証として **Sign-off は保留**。既存閾値を維持したまま、実際の開発における停滞・中断・任期移譲・復旧を対象とした識別可能な比較評価を Git 正本に固定して実施する。実装上の欠陥は改善し、G2 達成に向けて独立作業を継続する。
+- coverage の EG-09 / AC-14 / AC-15 は他 work unit（M3-02 等）を含むため `NOT RUN` のまま。
