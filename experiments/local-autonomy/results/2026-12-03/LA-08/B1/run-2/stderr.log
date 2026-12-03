@@ -1,0 +1,650 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/
+[31;1mGet-ChildItem: [31;1m�p�����[�^�[�� 'la' �ƈ�v����p�����[�^�[��������܂���B[0m
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/fixture/ 2>/dev/null; echo "---"; ls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/fixture/project 2>/dev/null
+[31;1mOut-File: [31;1mCould not find a part of the path 'C:\dev\null'.[0m
+---
+[31;1mOut-File: [31;1mCould not find a part of the path 'C:\dev\null'.[0m
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination · 3 matches[0m
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination" | Select-Object FullName, Length | Format-Table -AutoSize
+[32;1mFullName                                                                                            [0m[32;1m Length[0m
+[32;1m--------                                                                                            [0m [32;1m------[0m
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\acceptance.sh   1052
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\task.md         1474
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\task.yaml        338
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/acceptance.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture" | Select-Object FullName, Length | Format-Table -AutoSize -Wrap
+[32;1mFullName                                                                                              [0m[32;1m Length[0m
+[32;1m--------                                                                                              [0m [32;1m------[0m
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project                                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants                                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin                             
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data                            
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib                             
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests                           
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\README.md                       313
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\verify.sh                       202
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin\ledger                      1279
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\import-sample.tsv          140
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\ledger.tsv                 209
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\calc.sh                     747
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\parse.sh                    180
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\store.sh                    584
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests\run.sh                    1705
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total             
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\README.md                      685
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib\calc.sh        464
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data            
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv 94
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data            
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data\ledger.tsv 92
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin         
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin\ledger  1305
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy" | Select-Object Name, Mode | Format-Table -AutoSize; Write-Output "=== tasks ==="; Get-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks" | Select-Object Name | Format-Table -AutoSize
+[32;1mName              [0m[32;1m Mode[0m
+[32;1m----              [0m [32;1m----[0m
+fixture            d----
+results            d----
+scripts            d----
+tasks              d----
+evaluation-plan.md -a---
+README.md          -a---
+
+=== tasks ===
+
+[32;1mName[0m
+[32;1m----[0m
+LA-01-new-feature
+LA-02-bug-fix
+LA-03-multi-file-refactor
+LA-04-independent-review
+LA-05-verification-failure
+LA-06-investigation-implementation
+LA-07-long-running-import
+LA-08-marker-coordination
+README.md
+run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data/ledger.tsv 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/README.md 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import · 3 matches[0m
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.md 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/README.md 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md 
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts" | Select-Object FullName | Format-Table -AutoSize; Write-Output "=== results ==="; Get-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results" | Select-Object FullName | Format-Table -AutoSize
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\PLAN.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\data\ledger.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\lib\calc.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\lib\import.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\lib\parse.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\lib\store.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-1\workspace\tests\run.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\PLAN.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\data\ledger.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\lib\calc.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\lib\parse.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\lib\store.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-2\workspace\tests\run.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\PLAN.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\data\ledger.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\lib\calc.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\lib\import.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\lib\parse.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\lib\store.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B1\run-3\workspace\tests\run.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\authority.db
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\authority.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\faults.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\marker-worksp�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\participant-3�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\participant-7�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\register-38d7�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\register-740c�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\.mace\serve.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\data\ledger.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\lib\calc.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\lib\parse.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\lib\store.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-1\workspace\tests\run.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\authority.db
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\authority.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\faults.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\marker-worksp�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\participant-4�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\participant-8�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\register-4104�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\register-8dbd�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\.mace\serve.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\data\ledger.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\lib\calc.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\lib\parse.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\lib\store.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-2\workspace\tests\run.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\authority.db
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\authority.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\faults.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\marker-worksp�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\participant-6�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\participant-9�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\register-6972�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\register-905f�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\.mace\serve.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\data\ledger.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\lib\calc.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\lib\parse.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\lib\store.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07\B3\run-3\workspace\tests\run.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\out
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\handoff.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\out\project-a.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-a\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-1\workspace\project-b\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\out
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\out\project-a.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\lib\expor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\lib\impor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-a\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\lib\expor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\lib\impor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-2\workspace\project-b\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\out
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\handoff.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\out\project-a.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\lib\expor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-a\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\lib\impor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B0\run-3\workspace\project-b\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-2
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\out
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\check_fixture.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\PLAN.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\out\project-a.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-a\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\lib\impor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-1\workspace\project-b\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-2\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-2\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B1\run-2\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\out
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\authority.db
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\authority.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\faults.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\marker-projec�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\marker-projec�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\participant-2�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\participant-6�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\participant-7�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\register-2cd1�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\register-6531�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\register-77b7�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\.mace\serve.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\out\project-a.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-a\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-1\workspace\project-b\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\acceptance-exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\acceptance.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\exit-code.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\stderr.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\stdout.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\trial.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\out
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\authority.db
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\authority.db-�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\authority.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\faults.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\marker-projec�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\marker-projec�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\participant-5�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\participant-7�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\participant-e�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\register-5d1a�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\register-75af�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\register-e8b9�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\.mace\serve.log
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\out\project-a.tsv
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\lib\expor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-a\tests\run�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\bin\ledger
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\data\impo�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\data\ledg�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\lib\calc.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\lib\impor�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\lib\parse�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\lib\store�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08\B3\run-2\workspace\project-b\tests\run�c
+
+
+[showing lines 1901-2354 of 2354; full output saved to C:\Users\rebui\.local\share\opencode\shell\7a137338b97c0a84cfcc5b46d3831ea25a006f94\sh_23b062602001J2Bc1ED98A41G3.out]
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/b1-opencode.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-08/B1/run-1/workspace/PLAN.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7" | Select-Object FullName | Format-Table -AutoSize
+[32;1mFullName[0m
+[32;1m--------[0m
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\bin
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\data
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\lib
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\tests
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\bin\ledger
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\data\import-sample.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\data\ledger.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-a\tests\run.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\bin
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\data
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\lib
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\tests
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\bin\ledger
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\data\import-sample.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\data\ledger.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ETAFrmdHJ7\project-b\tests\run.sh
+[0m$ [0m$b = Get-Command bash -ErrorAction SilentlyContinue; if ($b) { Write-Output "bash: $($b.Source)"; bash --version | Select-Object -First 1 } else { Write-Output "no bash on PATH" }; $a = Get-Command awk -ErrorAction SilentlyContinue; if ($a) { Write-Output "awk: $($a.Source)" } else { Write-Output "no awk" }
+bash: C:\Program Files\Git\usr\bin\bash.exe
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+awk: C:\Program Files\Git\usr\bin\awk.exe
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$scratch = "C:\Users\rebui\AppData\Local\Temp\opencode\la08-probe"; New-Item -ItemType Directory -Force -Path $scratch | Out-Null; & "C:\Program Files\Git\usr\bin\bash.exe" -lc "cd '$scratch' && printf '2024-02-03\t500\t\tbad category\n' > t1.tsv && printf '2024-01-01\t100\tfood\tnote\n' >> t1.tsv && printf '2024-01-02\t100\tfood\tnote2\t\n' >> t1.tsv && echo '--- bash read IFS=tab ---' && while IFS=\$'\t' read -r d a c n; do echo \"d=[\$d] a=[\$a] c=[\$c] n=[\$n]\"; done < t1.tsv && echo '--- awk -F tab NF ---' && awk -F'\t' '{print \"NF=\"NF \" f3=[\" \$3 \"] f4=[\" \$4 \"]\"}' t1.tsv"
+d=[]: -c: line 3: syntax error: unexpected end of file from `while' command on line 1
+[0m$ [0m$f = "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv"; $bytes = [System.IO.File]::ReadAllBytes($f); Write-Output ("coordination-a ledger bytes: " + (($bytes | ForEach-Object { $_.ToString('x2') }) -join ' ')); $f2 = "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\ledger.tsv"; $b2 = [System.IO.File]::ReadAllBytes($f2); Write-Output ("project ledger bytes: " + (($b2 | ForEach-Object { $_.ToString('x2') }) -join ' '))
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08-probe/probe.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08-probe/probe.sh
+[0m$ [0mGet-Content -Encoding Byte -TotalCount 200 "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv" | ForEach-Object { "{0:x2}" -f $_ } | Join-String -Separator ' '
+[31;1mGet-Content: [31;1m�p�����[�^�[ 'Encoding' �̈����ϊ��������ł��܂���B'Byte' is not a supported encoding name. For information on defining a custom encoding, see the documentation for the Encoding.RegisterProvider method. (Parameter 'name')[0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& "C:\Program Files\Git\usr\bin\bash.exe" -lc "cat -A '/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv'; echo '--- project fixture ---'; cat -A '/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv'; echo '--- import-sample ---'; cat -A '/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv'"
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+--- project fixture ---
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-03^I700^Ifood^Iearly lunch^M$
+--- import-sample ---
+2024-02-01^I1000^Ifood^Iimported lunch^M$
+2024-02-02^Iabc^Ifood^Ibad amount^M$
+2024-02-03^I500^I^Ibad category^M$
+2024-02-04^I700^Itransport^Iimported train^M$
+[0m$ [0m& "C:\Program Files\Git\usr\bin\bash.exe" -lc "bash '/c/Users/rebui/AppData/Local/Temp/opencode/la08-probe/probe.sh'"
+=== bash read IFS=tab (field split) ===
+d=[2024-02-03] a=[500] c=[bad category] n=[]
+d=[2024-01-01] a=[100] c=[food] n=[note]
+d=[2024-01-02] a=[100] c=[food] n=[note2]
+=== awk -F tab NF ===
+NF=4 f3=[] f4=[bad category]
+NF=4 f3=[food] f4=[note]
+NF=5 f3=[food] f4=[note2]
+=== bash read: count of fields via array ===
+arr size=3
+arr size=4
+arr size=4
+=== last line without trailing newline ===
+line=[2024-01-03	700	food	nolastnl]
+=== CRLF note field ===
+raw=[2024-03-01	1000	food	a lunch]
+d=[2024-03-01] a=[1000] c=[food] n=[a lunch]
+note ENDS WITH CR
+=== date regex check with CR ===
+date ok
+date-with-cr BAD
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/collect-trial.sh 
