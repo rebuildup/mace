@@ -75,9 +75,10 @@ case "$mode" in
   b2)
     run_agent_bg
     start=$(date +%s)
-    watch_and_kill "$agent_pid" "$start" || true
-    if kill -0 "$agent_pid" 2>/dev/null; then
-      wait "$agent_pid"; exit $?
+    watch_and_kill "$agent_pid" "$start"; wrc=$?
+    if [ "$wrc" != 0 ]; then
+      # agent exited before trigger fired (natural completion or deadline)
+      wait "$agent_pid" 2>/dev/null; exit $?
     fi
     wait "$agent_pid" 2>/dev/null; rc=$?
     note_fault "b2 resume: restarting session via --continue after kill (prev_rc=$rc)"
@@ -93,9 +94,9 @@ case "$mode" in
       "You are the Worker in a fixed Supervisor/Worker split. Read PLAN.md and the task file at ${task_md} in this workspace. Implement the task exactly as specified. Do not redesign the plan; if the plan is wrong or incomplete, note it in your final message and make the minimal correction needed." &
     agent_pid=$!
     start=$(date +%s)
-    watch_and_kill "$agent_pid" "$start" || true
-    if kill -0 "$agent_pid" 2>/dev/null; then
-      wait "$agent_pid"; exit $?
+    watch_and_kill "$agent_pid" "$start"; wrc=$?
+    if [ "$wrc" != 0 ]; then
+      wait "$agent_pid" 2>/dev/null; exit $?
     fi
     wait "$agent_pid" 2>/dev/null; rc=$?
     note_fault "b1 resume: supervisor restarts Worker via --continue after kill (prev_rc=$rc)"

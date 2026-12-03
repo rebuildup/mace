@@ -7,11 +7,13 @@ Issue #22（M1-14: Local Autonomy EvaluationとM1成立ゲート）の証跡置�
 | パス | 内容 |
 |---|---|
 | `evaluation-plan.md` | B0〜B3 比較を開始する前に固定した評価計画。閾値・task corpus・Kill criteria・証跡形式の正本。 |
-| `tasks/` | LA-01〜LA-08 の task package。`task.md` / `task.yaml` / `acceptance.sh` と `run.sh` を持ち、初回 B0〜B3 実行前に freeze する。 |
+| `tasks/` | LA-01〜LA-08（凍結 corpus）と LB-01〜LB-04（resilience 補助 suite）の task package。各 scenario は clean project または variant から `tasks/run.sh` で workspace を組み立て、`acceptance.sh` で合否を判定する。 |
 | `fixture/` | task が使う clean project と scenario variant。variant は clean project への overlay。 |
 | `scripts/collect-trial.sh` | B0〜B3 試行を assemble・実行・acceptance 判定し、`trial.json` とログを `results/` に記録する collector。 |
 | `scripts/b1-codex.sh` / `scripts/b1-opencode.sh` | B1 固定 Supervisor/Worker 分担 runner（計画を先に PLAN.md へ書かせ、Worker が実装）。 |
 | `scripts/b3-opencode.sh` | B3 Mace 統制 runner。workspace 内で `mace authority serve` を起動し、marker/participant を登録したうえで `opencode run --standalone` を実行する。 |
+| `scripts/br-opencode.sh` | LB suite の B0/B1/B2 resilience runner。`BR_KILL_AT`（秒）または `BR_KILL_FILE`+`BR_KILL_LINES`（checkpoint file trigger、`BR_KILL_TIMEOUT` を期限）で agent process を kill し、B1 は supervisor が worker を `--continue` で再開、B2 は同一 session を `--continue` で再開、B0 は再開なしで走り切る。 |
+| `scripts/b3r-opencode.sh` | LB suite の B3 resilience runner。`execseed` で execution/marker/session を seed し、`MACE_B3R_KILL_AT` / `MACE_B3R_KILL_FILE`+`MACE_B3R_KILL_LINES`（`MACE_B3R_KILL_TIMEOUT` を期限）で kill → `marker reevaluate` → ownership transfer → 新 bearer session で phase 2。two-project では kill と同時に delivery disconnect/reconnect。 |
 | `scripts/self-test.sh` | collector の smoke test。一時 results root で LA-01/B0 と LA-08/B3 を記録し、必須ファイルと two-project workspace を確認する。 |
 | `results/` | loadcheck と B0〜B3 試行の証跡。 |
 
@@ -21,6 +23,7 @@ Issue #22（M1-14: Local Autonomy EvaluationとM1成立ゲート）の証跡置�
 - LA-01〜LA-08 の task corpus を `tasks/` と `fixture/` に freeze した。各 scenario は clean project または variant から `tasks/run.sh` で workspace を組み立て、`acceptance.sh` で合否を判定する。
 - `loadcheck` による T3 simulated authority-store load の計測を `results/2026-12-02/` に保存した。release profile は全不変条件を満たし、total_ms 22,013 / db_bytes 1,740,800 / reopen_ms 33 / queries_ms 3。debug profile は診断用で total_ms 50,399 / db_bytes 1,744,896。
 - B0〜B3 の実タスク試行を `results/2026-12-03/` に 96 trials 記録した（8 scenario × 4 条件 × 3 runs）。結果と §6/§8 判定は `evaluation-report.md` を参照。B3 は best baseline（B2）と同等の完遂率・0 件の整合違反だが、自走価値の閾値は local screening では未達。M1-14 の gate 判定は独立レビューと人間 Sign-off 待ち。
+- LA corpus は agent の途中 kill / term transfer / delivery durability を直接誘発できないため、補助 suite `LB-01〜LB-04`（local-behavior）を追加した。`tasks/LB-*` + `fixture/variants/big-data|bulk-import` + runner `scripts/br-opencode.sh`（B0/B1/B2 resilience: タイマまたは checkpoint file trigger で agent process を kill し、resume 方針に応じて再開）と `scripts/b3r-opencode.sh`（B3 resilience: `execseed` で execution/marker/session を authority.db に seed し、kill 後に `marker reevaluate` → ownership transfer → 新 bearer session で phase 2 を実行。two-project では delivery disconnect/reconnect も注入）。
 - EG-09(local)、AC-14、AC-15 の coverage は他 work unit を含むため `NOT RUN` のまま。
 - M1-14 の成立には、全試行の記録・閾値判定・Kill criteria 判定・独立レビュー・明示的な人間 Sign-off が必要。
 
