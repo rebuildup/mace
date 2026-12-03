@@ -448,6 +448,13 @@ fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> 
 
 fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     let req = JsonRpcRequest::new(method, params.clone());
+    // TD 12.3: state-changing methods are journaled by operation_id; mint
+    // one per invocation so transport retries replay instead of duplicating.
+    let req = if mace_runtime::authority::requires_operation_id(method) {
+        req.with_operation(mace_core::ids::OperationId::new())
+    } else {
+        req
+    };
     // Long-poll methods need a client read timeout beyond the server wait.
     let read_timeout = if method == methods::method::DELIVERY_AWAIT {
         let wait_ms = params

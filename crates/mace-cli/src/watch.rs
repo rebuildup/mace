@@ -15,6 +15,7 @@
 //! the harness-specific resume/notify command is supplied via
 //! `--wake-command` with `{placeholder}` substitution.
 
+use mace_core::ids::OperationId;
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
@@ -120,7 +121,8 @@ fn report_native_accepted(endpoint: &Path, b: &WatchBinding, delivery_id: &str) 
         "event": { "event": "native_accepted" },
         "actor": format!("mace-watch:{}:{}", b.session_namespace, b.session_ref),
     });
-    let request = JsonRpcRequest::new(methods::method::DELIVERY_TRANSITION, params);
+    let request = JsonRpcRequest::new(methods::method::DELIVERY_TRANSITION, params)
+        .with_operation(OperationId::new());
     match net::rpc_failover(endpoint, &request, Duration::from_secs(10)) {
         Ok(res) => eprintln!(
             "[mace-watch] native_accepted delivery={} state={}",
