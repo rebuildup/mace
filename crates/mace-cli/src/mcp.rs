@@ -5,7 +5,7 @@
 //! (`mace_status` / `mace_send` / `mace_await` / `mace_complete`) and call the
 //! local authority over the same endpoint file the CLI/hooks use.
 
-use mace_core::ids::{DeliveryId, ExecutionId, MarkerId, ParticipantId};
+use mace_core::ids::{DeliveryId, ExecutionId, MarkerId, OperationId, ParticipantId};
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
 use mace_runtime::net;
@@ -68,12 +68,13 @@ fn rpc(method: &str, params: Value) -> Result<Value, String> {
     } else {
         Duration::from_secs(30)
     };
-    net::rpc_failover(
-        &endpoint(),
-        &JsonRpcRequest::new(method, params),
-        read_timeout,
-    )
-    .map_err(|e| e.to_string())
+    let req = JsonRpcRequest::new(method, params);
+    let req = if mace_runtime::authority::requires_operation_id(method) {
+        req.with_operation(OperationId::new())
+    } else {
+        req
+    };
+    net::rpc_failover(&endpoint(), &req, read_timeout).map_err(|e| e.to_string())
 }
 
 fn text_result(value: &Value) -> Value {

@@ -61,25 +61,20 @@ pub fn dispatch_with_advisory(
 ) -> Result<Value, JsonRpcError> {
     req.validate()
         .map_err(|e| JsonRpcError::from_code(ErrorCode::InvalidRequest, e.to_string()))?;
-    if req.method == methods::method::ADMIN_MARKER_ADVISE {
-        if let Some(op) = req.operation_id {
-            // Each advise call is a distinct advisory cycle, so
-            // operation_id is accepted but not journaled; `apply` commits
-            // through the CAS-guarded event path instead.
-            let _ = op;
-        }
-        let p: AdminMarkerAdviseParams = parse(req.params.clone())?;
-        return advise_marker(store, p, clock, advisory_runner);
-    }
-    if let Some(op) = req.operation_id {
-        if journaled_method(&req.method) {
-            return dispatch_journaled(store, req, op, clock, advisory_runner);
-        }
+    if journaled_method(&req.method) {
+        let op = req.operation_id.ok_or_else(|| {
+            err(
+                ErrorCode::InvalidRequest,
+                "operation_id required for journaled method",
+            )
+        })?;
+        return dispatch_journaled(store, req, op, clock, advisory_runner);
     }
     dispatch_inner(store, req, clock, advisory_runner)
 }
 
-/// State-changing methods whose `operation_id` is journaled (TD 12.3).
+/// Methods whose `operation_id` is journaled (TD 12.3), including
+/// advisory cycles that can launch external evaluation work.
 /// Read-only queries are excluded: their results are not recorded state.
 fn journaled_method(method: &str) -> bool {
     use methods::method as m;
@@ -102,11 +97,19 @@ fn journaled_method(method: &str) -> bool {
             | m::ADMIN_MARKER_CREATE
             | m::ADMIN_MARKER_STOP
             | m::ADMIN_MARKER_EVENT
+            | m::ADMIN_MARKER_ADVISE
             | m::ADMIN_MARKER_COMMIT
             | m::ADMIN_SESSION_BIND
             | m::ADMIN_PARTICIPANT_REGISTER
             | m::ADMIN_TARGET_REGISTER
     )
+}
+
+/// Whether `method` is journaled and therefore requires a persistent
+/// `operation_id` on the request envelope (TD 12.3). Clients use this to
+/// attach an operation id only where the contract demands one.
+pub fn requires_operation_id(method: &str) -> bool {
+    journaled_method(method)
 }
 
 /// Digest over the canonical parsed params: key order and whitespace in
@@ -479,6 +482,10 @@ fn dispatch_inner(
         methods::method::ADMIN_MARKER_EVENT => {
             let p: AdminMarkerEventParams = parse(params)?;
             apply_marker_event(store, p, clock)
+        }
+        methods::method::ADMIN_MARKER_ADVISE => {
+            let p: AdminMarkerAdviseParams = parse(params)?;
+            advise_marker(store, p, clock, advisory_runner)
         }
         methods::method::ADMIN_MARKER_COMMIT => {
             let p: AdminMarkerCommitParams = parse(params)?;
@@ -2015,7 +2022,8 @@ mod tests {
         let req = JsonRpcRequest::new(
             methods::method::ADMIN_MARKER_CREATE,
             serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-        );
+        )
+        .with_operation(OperationId::new());
         let res = dispatch(&store, &req).unwrap();
         let marker_id: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
         (store, marker_id)
@@ -2034,13 +2042,20 @@ mod tests {
                 "payload_ref": "test/task",
                 "payload_digest": format!("sha256:{}", "0".repeat(64))
             }}),
-        );
+        )
+        .with_operation(OperationId::new());
         let res = dispatch(store, &req).unwrap();
         serde_json::from_value(res["delivery_id"].clone()).unwrap()
     }
 
     fn call(store: &SqliteStore, method: &str, params: Value) -> Result<Value, JsonRpcError> {
-        dispatch(store, &JsonRpcRequest::new(method, params))
+        let req = JsonRpcRequest::new(method, params);
+        let req = if requires_operation_id(method) {
+            req.with_operation(OperationId::new())
+        } else {
+            req
+        };
+        dispatch(store, &req)
     }
 
     #[test]
@@ -2357,7 +2372,8 @@ mod tests {
                 },
                 "policy_ref": "test"
             }}),
-        );
+        )
+        .with_operation(OperationId::new());
         let res = dispatch(&store, &req).unwrap();
         let mid: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
         let got = call(
@@ -2381,7 +2397,8 @@ mod tests {
                 "objective_anchor": {"source_kind": "git"},
                 "policy_ref": "test"
             }}),
-        );
+        )
+        .with_operation(OperationId::new());
         let err = dispatch(&store, &req).unwrap_err();
         assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
     }
@@ -2418,7 +2435,8 @@ mod tests {
         let req = JsonRpcRequest::new(
             methods::method::ADMIN_MARKER_CREATE,
             serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-        );
+        )
+        .with_operation(OperationId::new());
         let res = dispatch(&store, &req).unwrap();
         let mid2: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
         let err = submit_reply(&store, mid2, Some(other)).unwrap_err();
@@ -2829,7 +2847,8 @@ mod tests {
         let req = JsonRpcRequest::new(
             methods::method::ADMIN_MARKER_CREATE,
             serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-        );
+        )
+        .with_operation(OperationId::new());
         let res = dispatch(&store, &req).unwrap();
         let mid_b: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
 
@@ -3610,7 +3629,8 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_EVENT,
                 serde_json::json!({"marker_id": mid, "event": event}),
-            ),
+            )
+            .with_operation(OperationId::new()),
             clock,
         )
     }
@@ -3653,7 +3673,8 @@ mod tests {
                 &JsonRpcRequest::new(
                     methods::method::ADMIN_MARKER_CREATE,
                     serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-                ),
+                )
+                .with_operation(OperationId::new()),
             )
             .unwrap();
             mid = serde_json::from_value(res["marker_id"].clone()).unwrap();
@@ -3675,7 +3696,8 @@ mod tests {
                             "marker_id": mid,
                             "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
                         }),
-                    ),
+                    )
+                    .with_operation(OperationId::new()),
                 )
                 .is_ok()
             }));
@@ -3753,7 +3775,8 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_CREATE,
                 serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-            ),
+            )
+            .with_operation(OperationId::new()),
             &clock,
         )
         .unwrap();
@@ -3823,7 +3846,8 @@ mod tests {
                 &JsonRpcRequest::new(
                     methods::method::ADMIN_MARKER_CREATE,
                     serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-                ),
+                )
+                .with_operation(OperationId::new()),
                 &clock,
             )
             .unwrap();
@@ -3866,7 +3890,8 @@ mod tests {
                 &JsonRpcRequest::new(
                     methods::method::ADMIN_MARKER_CREATE,
                     serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-                ),
+                )
+                .with_operation(OperationId::new()),
             )
             .unwrap();
             mid = serde_json::from_value(res["marker_id"].clone()).unwrap();
@@ -4040,6 +4065,73 @@ mod tests {
         .unwrap();
     }
 
+    #[test]
+    fn journaled_methods_require_operation_id() {
+        let store = SqliteStore::in_memory().unwrap();
+        for method in [
+            methods::method::DELIVERY_SUBMIT,
+            methods::method::ADMIN_MARKER_EVENT,
+            methods::method::ADMIN_MARKER_ADVISE,
+            methods::method::EVIDENCE_RECORD,
+            methods::method::HOST_ATTACH,
+            methods::method::EVENTS_ACK,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+        ] {
+            let err = dispatch(&store, &JsonRpcRequest::new(method, Value::Null)).unwrap_err();
+            assert_eq!(
+                err.mace_code,
+                Some(ErrorCode::InvalidRequest),
+                "{method} must require operation_id"
+            );
+        }
+
+        // Read-only surfaces still accept requests without operation_id.
+        dispatch(
+            &store,
+            &JsonRpcRequest::new(methods::method::ADMIN_MARKER_LIST, serde_json::json!({})),
+        )
+        .unwrap();
+        dispatch(
+            &store,
+            &JsonRpcRequest::new(methods::method::HOST_STATUS, Value::Null),
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn marker_event_operation_receipt_dedups_ordinary_boundary() {
+        let (store, mid) = store_with_marker();
+        let bearer = ExecutionId::new();
+        dispatch(
+            &store,
+            &JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": {
+                    "event": "ownership_acquired",
+                    "bearer_execution_id": bearer
+                }}),
+            )
+            .with_operation(OperationId::new()),
+        )
+        .unwrap();
+
+        let op = OperationId::new();
+        let req = || {
+            JsonRpcRequest::new(
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": {
+                    "event": "ordinary_boundary",
+                    "renew_allowed": true
+                }}),
+            )
+            .with_operation(op)
+        };
+        let first = dispatch(&store, &req()).unwrap();
+        let second = dispatch(&store, &req()).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(marker_get(&store, mid).term_seq, 2);
+    }
+
     fn store_with_evidence_marker() -> (SqliteStore, MarkerId) {
         let store = SqliteStore::in_memory().unwrap();
         let res = dispatch(
@@ -4064,7 +4156,8 @@ mod tests {
                         ]
                     }
                 }}),
-            ),
+            )
+            .with_operation(OperationId::new()),
         )
         .unwrap();
         let marker_id: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
@@ -4253,7 +4346,8 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_ADVISE,
                 serde_json::json!({"marker_id": mid, "trigger": "undecidable"}),
-            ),
+            )
+            .with_operation(OperationId::new()),
         )
         .unwrap();
         assert_eq!(res["outcome"], "fallback");
@@ -4267,7 +4361,8 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_ADVISE,
                 serde_json::json!({"marker_id": mid, "trigger": "undecidable"}),
-            ),
+            )
+            .with_operation(OperationId::new()),
         )
         .unwrap_err();
         assert_eq!(err.mace_code, Some(ErrorCode::PreconditionFailed));
@@ -4306,7 +4401,8 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_ADVISE,
                 serde_json::json!({"marker_id": mid, "trigger": "undecidable", "apply": true}),
-            ),
+            )
+            .with_operation(OperationId::new()),
         )
         .unwrap();
         assert_eq!(res["outcome"], "fallback");
@@ -4322,7 +4418,8 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_ADVISE,
                 serde_json::json!({"marker_id": mid, "trigger": "undecidable"}),
-            ),
+            )
+            .with_operation(OperationId::new()),
         )
         .unwrap();
         assert_eq!(res["applied"], false);
@@ -4331,12 +4428,24 @@ mod tests {
 
     /// Advisory runner that echoes the request correlation ids and
     /// proposes `renew` (always allowed while the renew budget holds).
-    struct RenewRunner;
+    struct RenewRunner {
+        calls: std::sync::Mutex<u32>,
+    }
+
+    impl RenewRunner {
+        fn new() -> Self {
+            Self {
+                calls: std::sync::Mutex::new(0),
+            }
+        }
+    }
+
     impl crate::advisory::AdvisoryRunner for RenewRunner {
         fn isolation(&self) -> crate::advisory::AdvisoryIsolation {
             crate::advisory::AdvisoryIsolation::EnforcedReadOnly
         }
         fn advise(&self, payload: &Value, _deadline: Duration) -> crate::advisory::AdvisoryAttempt {
+            *self.calls.lock().unwrap() += 1;
             let req = &payload["request"];
             crate::advisory::AdvisoryAttempt::Responded(serde_json::json!({
                 "request_id": req["request_id"],
@@ -4361,9 +4470,10 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_ADVISE,
                 serde_json::json!({"marker_id": mid, "trigger": "undecidable", "apply": true}),
-            ),
+            )
+            .with_operation(OperationId::new()),
             system_clock(),
-            Some(&RenewRunner),
+            Some(&RenewRunner::new()),
         )
         .unwrap();
         assert_eq!(res["outcome"], "proposed");
@@ -4376,6 +4486,53 @@ mod tests {
         // correlation data and must not be reused.
         assert_ne!(after.current_term_id, before.current_term_id);
         assert_eq!(store.list_terms(mid).unwrap().len(), terms_before + 1);
+    }
+
+    fn advise_request(
+        marker_id: MarkerId,
+        operation_id: OperationId,
+        apply: bool,
+    ) -> JsonRpcRequest {
+        JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_ADVISE,
+            serde_json::json!({
+                "marker_id": marker_id,
+                "trigger": "undecidable",
+                "apply": apply,
+            }),
+        )
+        .with_operation(operation_id)
+    }
+
+    #[test]
+    fn marker_advise_operation_receipt_replays_without_second_run() {
+        let (store, mid) = store_with_evidence_marker();
+        evaluating_marker(&store, mid);
+        let runner = RenewRunner::new();
+        let op = OperationId::new();
+        let req = || advise_request(mid, op, false);
+
+        let first = dispatch_with_advisory(&store, &req(), system_clock(), Some(&runner)).unwrap();
+        let second = dispatch_with_advisory(&store, &req(), system_clock(), Some(&runner)).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(*runner.calls.lock().unwrap(), 1);
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Evaluating);
+    }
+
+    #[test]
+    fn marker_advise_apply_operation_receipt_replays_committed_result() {
+        let (store, mid) = store_with_evidence_marker();
+        evaluating_marker(&store, mid);
+        let runner = RenewRunner::new();
+        let op = OperationId::new();
+        let req = || advise_request(mid, op, true);
+
+        let first = dispatch_with_advisory(&store, &req(), system_clock(), Some(&runner)).unwrap();
+        let second = dispatch_with_advisory(&store, &req(), system_clock(), Some(&runner)).unwrap();
+        assert_eq!(first, second);
+        assert_eq!(first["applied"], true);
+        assert_eq!(*runner.calls.lock().unwrap(), 1);
+        assert_eq!(marker_get(&store, mid).status, MarkerStatus::Active);
     }
 
     /// Scripted advisory runner for `advisory.request` tests.
@@ -4425,7 +4582,7 @@ mod tests {
         let req = JsonRpcRequest::new(methods::method::ADVISORY_REQUEST, params);
         let req = match operation_id {
             Some(op) => req.with_operation(op),
-            None => req,
+            None => req.with_operation(OperationId::new()),
         };
         dispatch_with_advisory(store, &req, system_clock(), runner)
     }
@@ -4663,7 +4820,8 @@ mod tests {
                 "payload_ref": "test/task",
                 "payload_digest": format!("sha256:{}", "0".repeat(64))
             }}),
-        );
+        )
+        .with_operation(OperationId::new());
         let res = dispatch(store, &req).unwrap();
         serde_json::from_value(res["delivery_id"].clone()).unwrap()
     }
@@ -4871,7 +5029,8 @@ mod tests {
             &JsonRpcRequest::new(
                 methods::method::ADMIN_MARKER_CREATE,
                 serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-            ),
+            )
+            .with_operation(OperationId::new()),
         )
         .unwrap();
         let mid2: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
@@ -4924,7 +5083,8 @@ mod tests {
                 &JsonRpcRequest::new(
                     methods::method::ADMIN_MARKER_CREATE,
                     serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
-                ),
+                )
+                .with_operation(OperationId::new()),
             )
             .unwrap();
             mid = serde_json::from_value(res["marker_id"].clone()).unwrap();
