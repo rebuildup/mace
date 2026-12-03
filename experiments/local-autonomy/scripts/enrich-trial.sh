@@ -46,6 +46,45 @@ for run_dir in "${run_dirs[@]}"; do
 
   # --- B3 governance evidence -------------------------------------------
   db="$run_dir/workspace/.mace/authority.db"
+  if [ ! -f "$db" ] && [ -f "$run_dir/workspace/faults.log" ]; then
+    # br-opencode.sh resilience runs: no authority DB, but faults.log at
+    # workspace root records kill/resume events.
+    python - "$run_dir" <<'PYEOF'
+import json, os, sys
+run_dir = sys.argv[1]
+ws = os.path.join(run_dir, "workspace")
+faults = []
+fp = os.path.join(ws, "faults.log")
+if os.path.exists(fp):
+    with open(fp, encoding="utf-8", errors="replace") as fh:
+        faults = [l.rstrip("\n") for l in fh if l.strip()]
+tj_path = os.path.join(run_dir, "trial.json")
+tj = json.load(open(tj_path, encoding="utf-8"))
+kills = [l for l in faults if "agent-kill" in l]
+resumes = [l for l in faults if "resume" in l.lower() or "restarting" in l.lower()]
+nr = [l for l in faults if "never fired" in l or "no resume" in l.lower()]
+parts = []
+if kills:
+    parts.append(f"agent-kill injected x{len(kills)}")
+if resumes:
+    parts.append(f"resume attempted x{len(resumes)}")
+if nr:
+    parts.append("kill trigger did not fire (" + "; ".join(nr) + ")")
+tj["recovery"] = "; ".join(parts) if parts else "faults.log present but no recognized events"
+tj["operational_footprint"] = "no authority store (baseline condition); CPU/RSS/process telemetry Unknown"
+tj["unknowns"] = [u for u in tj.get("unknowns", [])
+                  if tj.get(u, "Unknown") in ("Unknown", "TODO", None, "")]
+refs = tj.setdefault("evidence_refs", [])
+for extra in ("workspace/faults.log",):
+    if os.path.exists(os.path.join(run_dir, extra)) and extra not in refs:
+        refs.append(extra)
+with open(tj_path, "w", encoding="utf-8") as fh:
+    json.dump(tj, fh, indent=2)
+    fh.write("\n")
+print(f"{run_dir}: baseline resilience fields updated")
+PYEOF
+    continue
+  fi
   [ -f "$db" ] || continue
 
   python - "$run_dir" "$db" <<'PYEOF'
@@ -194,7 +233,13 @@ if inj_lines:
     disc = any("disconnect" in l for l in inj_lines)
     rec = any("reconnect" in l for l in inj_lines)
     ev = any("reevaluation" in l for l in inj_lines)
+    kill = any("agent-kill" in l for l in inj_lines)
+    xfer = any("term-transfer" in l for l in inj_lines)
     parts = []
+    if kill:
+        parts.append("agent-kill injected")
+    if xfer:
+        parts.append("term transfer lifecycle exercised")
     if disc:
         parts.append("delivery disconnect injected")
     if rec:
@@ -213,7 +258,7 @@ tj["operational_footprint"] = f"authority.db(+wal)={db_bytes} bytes; CPU/RSS/pro
 tj["unknowns"] = [u for u in tj.get("unknowns", [])
                   if tj.get(u, "Unknown") in ("Unknown", "TODO", None, "")]
 refs = tj.setdefault("evidence_refs", [])
-for extra in ("governance.json", "workspace/.mace/faults.log", "workspace/.mace/authority.db"):
+for extra in ("governance.json", "workspace/.mace/faults.log", "workspace/.mace/lifecycle.log", "workspace/.mace/authority.db"):
     p = os.path.join(run_dir, extra)
     if os.path.exists(p) and extra not in refs:
         refs.append(extra)
