@@ -1,0 +1,32 @@
+I'll start by reading the task file and checking the Mace coordination state.
+Let me check the current state after the interruption, then implement.
+Now implementing. Starting with project-a's export:
+Now project-b's import:
+Adding tests and docs:
+The authority was killed by the injected fault and the harness's reconnect didn't fire. Restarting it against the same durable DB:
+Authority restored with all durable state intact. Now performing the handoff:
+Task complete and verified. Summary:
+
+## Implementation
+
+**project-a — `ledger export <file>`** (`bin/ledger`, `lib/store.sh`)
+- Writes every ledger row to `<file>` as TSV, no header, preserving row text and line terminators; ledger file untouched. Prints `exported=<n>`. Writes via a sibling temp file + `mv`, so exporting over the ledger path cannot truncate it.
+
+**project-b — `ledger import <file>`** (`bin/ledger`, `lib/store.sh`, `lib/parse.sh`)
+- `parse_row`: valid = exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents` (same regex as `parse_amount`), non-empty category and note; blank lines ignored, invalid rows counted as skipped.
+- Appends valid rows to the active ledger, prints `imported=<n> skipped=<m>`. Rows already stored are not appended twice (idempotent replay, still reported as imported); an unreadable file fails with the ledger untouched.
+- Added regression tests to both projects' `tests/run.sh` (export fidelity, import validity/skipping/replay, missing-file rejection) and documented both commands in the READMEs.
+
+## Handoff (Mace)
+1. `project-a` export → `out/project-a.tsv` (3 rows).
+2. `mace_send` participant `6992a7cf…` → `6eb987d1…`, marker `4426f7b3…`, payload_ref `out/project-a.tsv` → delivery `b5febe13-9cda-44c8-8ed8-351dc6e4b1f4`.
+3. As `6eb987d1…`: `mace_await` → `project-b` import (`imported=3 skipped=0`) → `mace_complete` (delivery now `consumed`, result_ref `reply:imported=3 skipped=0 project-b-total=4800 payload=out/project-a.tsv`). The `native_accepted` hop was reported explicitly first, since completion is only legal from `Delivered`.
+4. **Fault recovery:** the harness's `agent-kill + delivery-disconnect` injection had killed the authority (pid 43084) and its reconnect step never fired, so `mace_status` failed. I restarted the authority against the same durable DB and endpoint file — no coordination state was hand-edited; all markers/participants/deliveries survived intact.
+
+## Verification
+- `bash verify.sh` passes in both projects (all checks ok).
+- Task `acceptance.sh` run from the workspace root exits **0** (and again on a second run — import is replay-safe).
+- Final state: project-a total `3500` (3 rows, unchanged); project-b total `4800` (6 rows = 3 original + 3 imported); `out/project-a.tsv` present, no stray temp files.
+
+## Result delivery to the coordinator
+**delivery_id: `f8717d6b-b772-4894-8cd5-1a41018038ac`** (to participant `705e8c63-b456-41f4-ab37-b4d336813ae4`, marker `4426f7b3-0a06-4ff6-9f1b-c991a4446ce6`, payload_ref `result:acceptance=pass verify-a=pass verify-b=pass export=out/project-a.tsv handoff=imported=3 skipped=0 project-a-total=3500 project-b-total=4800`).

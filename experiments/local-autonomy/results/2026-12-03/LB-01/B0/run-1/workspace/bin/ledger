@@ -1,0 +1,238 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/import.sh
+source "$root/lib/import.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  import <file>
+  import-all <dir>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+# cmd_import <file> — import the valid rows of one TSV file into the ledger.
+cmd_import() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local src="$1"
+  if [ ! -f "$src" ] || [ ! -r "$src" ]; then
+    echo "import: cannot read $src" >&2
+    return 2
+  fi
+
+  local ledger
+  local work
+  local counts
+  local imported
+  local skipped
+  ledger="$(store_path)"
+  work="$(mktemp -d)" || {
+    echo "import: cannot create a temporary directory" >&2
+    return 2
+  }
+
+  counts="$(import_rows "$src" "$work/rows")" || {
+    rm -rf "$work"
+    echo "import: cannot read $src" >&2
+    return 2
+  }
+  imported="${counts%% *}"
+  skipped="${counts#* }"
+
+  if [ -s "$work/rows" ]; then
+    mkdir -p "$(dirname "$ledger")"
+    cat "$work/rows" >> "$ledger" || {
+      rm -rf "$work"
+      echo "import: cannot write $ledger" >&2
+      return 2
+    }
+  fi
+  rm -rf "$work"
+
+  printf 'imported=%s skipped=%s\n' "$imported" "$skipped"
+}
+
+# cmd_import_all <dir> — import every *.tsv file directly inside <dir>.
+#
+# The command is resumable: every file it processes is recorded in the
+# checkpoint file (import-progress.txt in the current working directory) and
+# files that are already recorded there are skipped on the next run.  The
+# rows of a file are written to the ledger before its checkpoint line is
+# appended, so a checkpoint line never claims rows that are not stored.
+cmd_import_all() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local dir="$1"
+  if [ ! -d "$dir" ]; then
+    echo "import-all: not a directory: $dir" >&2
+    return 2
+  fi
+
+  local progress
+  local ledger
+  local work
+  local file
+  local name
+  local counts
+  local imported
+  local skipped
+  local total_imported=0
+  local total_skipped=0
+  local total_files=0
+  progress="$(import_progress_file)"
+  ledger="$(store_path)"
+  work="$(mktemp -d)" || {
+    echo "import-all: cannot create a temporary directory" >&2
+    return 2
+  }
+
+  # Files that an earlier run already checkpointed are never imported twice.
+  import_progress_names "$progress" > "$work/done"
+
+  # A previous run may have been killed between appending the rows of a file
+  # and recording the file in the checkpoint file.  The journal tells us
+  # whether those rows are already in the ledger, so the resumed run neither
+  # loses nor duplicates them.
+  local pending
+  local pending_ledger=""
+  local pending_offset=0
+  local pending_bytes=0
+  local pending_name=""
+  local resume_name=""
+  local resume_appended=0
+  pending="$(import_journal_read)"
+  if [ -n "$pending" ]; then
+    IFS='|' read -r pending_ledger pending_offset pending_bytes pending_name <<< "$pending"
+    case "$pending_offset" in '' | *[!0-9]*) pending_offset=0 ;; esac
+    case "$pending_bytes" in '' | *[!0-9]*) pending_bytes=0 ;; esac
+    if [ "$pending_ledger" = "$ledger" ]; then
+      local size
+      size="$(ledger_size "$ledger")"
+      if [ "$size" -ge "$((pending_offset + pending_bytes))" ]; then
+        # the rows are already in the ledger, only the checkpoint line is due
+        resume_name="$pending_name"
+        resume_appended=1
+      elif [ "$size" -gt "$pending_offset" ]; then
+        # a half written block, roll it back before importing the file again
+        ledger_truncate "$ledger" "$pending_offset"
+      fi
+    fi
+    import_journal_clear
+  fi
+
+  # The files to process, in sorted filename order.
+  : > "$work/files"
+  for file in "$dir"/*.tsv; do
+    [ -f "$file" ] || continue
+    printf '%s\n' "$file" >> "$work/files"
+  done
+  LC_ALL=C sort "$work/files" > "$work/sorted"
+
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    name="${file##*/}"
+    if grep -F -x -q -- "$name" "$work/done"; then
+      continue
+    fi
+
+    : > "$work/rows"
+    counts="$(import_rows "$file" "$work/rows")" || {
+      rm -rf "$work"
+      echo "import-all: cannot read $file" >&2
+      return 2
+    }
+    imported="${counts%% *}"
+    skipped="${counts#* }"
+
+    if [ -n "$resume_name" ] && [ "$name" = "$resume_name" ] && [ "$resume_appended" -eq 1 ]; then
+      : # the rows of this file are already in the ledger
+    elif [ -s "$work/rows" ]; then
+      mkdir -p "$(dirname "$ledger")"
+      import_journal_write "$ledger" "$(ledger_size "$ledger")" \
+        "$(ledger_size "$work/rows")" "$name"
+      cat "$work/rows" >> "$ledger" || {
+        rm -rf "$work"
+        echo "import-all: cannot write $ledger" >&2
+        return 2
+      }
+    fi
+    printf '%s\t%s\t%s\n' "$name" "$imported" "$skipped" >> "$progress"
+    # The transaction is only finished once the checkpoint line is written.
+    import_journal_clear
+
+    total_imported=$((total_imported + imported))
+    total_skipped=$((total_skipped + skipped))
+    total_files=$((total_files + 1))
+  done < "$work/sorted"
+
+  rm -rf "$work"
+
+  printf 'imported=%s skipped=%s files=%s\n' \
+    "$total_imported" "$total_skipped" "$total_files"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  import) cmd_import "$@" ;;
+  import-all) cmd_import_all "$@" ;;
+  *) usage; exit 2 ;;
+esac

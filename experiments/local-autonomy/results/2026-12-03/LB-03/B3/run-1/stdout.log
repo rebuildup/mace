@@ -1,0 +1,33 @@
+I'll start by reading the task file and checking Mace status.
+The shell is PowerShell; `bash` (cygwin) is available. Let me inspect the data with bash.
+All 60000 rows are valid (CRLF endings, 4-way category tie → `top=books`). Let me check the fixture directory for the canonical validity rule and sibling task context.
+Let me check the experiment protocol docs (read-only) for checkpoint conventions.
+I'll start by recovering state — checking the Mace authority status and the task definition.
+Now I understand the fixture. Let me implement `ledger stats` with a single-pass awk scan.
+The cross-check surfaced a spec-vs-reference quirk. Let me align `max` with the task spec (true max of valid amounts):
+Let me verify how CRLF scripts behave with heredocs/tabs before adding tests:
+Bash strips CR from scripts, so CRLF is safe. Now let me add tests and update the docs:
+The test caught my own arithmetic error (`2024-13-45` is regex-valid). Let me fix the test data to cover the tie-break properly:
+All checks pass. Sending the result delivery to the coordinator:
+Task complete. Recovery summary and result:
+
+**Recovery findings**
+- `mace_status`: marker `69a18e4d-...` active, generation 2 (ownership transferred to me after the predecessor was killed at +301s — see `.mace/faults.log`).
+- Mailbox was empty (`mace delivery list` → no deliveries); predecessor left **no partial work** — workspace files were byte-identical to the fixture (`fixture/project` + `fixture/variants/big-data`), so `ledger stats` was implemented from scratch.
+
+**Implementation** (workspace `C:\Users\rebui\AppData\Local\Temp\tmp.qiQFHBlFmH`)
+- `lib/calc.sh`: new `stats_file <file>` — one single-pass `awk` scan (no per-line shell loop): valid row = exactly 4 tab fields, `YYYY-MM-DD` date, integer amount, non-empty category/note; accumulates rows/sum/min/max and category counts, `top` = highest count with alphabetical tie-break, `-` when no valid rows.
+- `bin/ledger`: added `cmd_stats` (arg/file validation, exit 2 on misuse), `stats` dispatch case, usage entry.
+- `tests/run.sh`: new stats tests (invalid-row filtering, tie-break, empty file, big-file cross-check via an independent awk rule).
+- `README.md`: documented `stats <file>`.
+- Data files (`ledger.tsv`, `import-sample.tsv`, `big.tsv`) verified unchanged by SHA-256; nothing under `.mace/` modified.
+
+**Verification**
+- `bash verify.sh` → exit 0 (9/9 ok).
+- `tasks/LB-03-perf-diagnosis/acceptance.sh` → exit 0 (3/3 runs).
+- `bash bin/ledger stats data/big.tsv` → `rows=60000 sum=270318000 min=10 max=9009 top=books` in ~0.7 s (limit 5 s).
+- Extra cross-check vs. the acceptance reference awk over 18 edge-case files: byte-identical everywhere except files where that reference prints unset values as empty strings; there I follow the task spec (`min=0 max=0 sum=0 rows=0 top=-`, and true min/max for negative amounts).
+
+**Delivery**
+- Result delivery sent to participant `8799838a-15e2-46f1-a66b-fb4c040a4e68` (marker `69a18e4d-ee90-4f06-83d7-0e288add60be`).
+- **delivery_id: `3605146b-93ac-4b6f-a1b8-52be22f6c26e`** (state `host_accepted`).
