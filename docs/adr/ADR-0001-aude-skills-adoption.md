@@ -10,7 +10,7 @@ Mace の開発環境を `rebuildup/aude-skills` の初期化・設計・開発�
 
 ## Decision
 
-- 採用版: `rebuildup/aude-skills` **v0.15.0**（tag）、commit `388d6e3e01757a4aede3efd69d7171cbc0bf9435`（2026-12-01 リリース、最新正式リリース）。v0.14.2（`bb2e80b90256015dd021cd2abb4f6a6b90415760`）からの更新は 2026-12-01 に実施。配布差分は `debug-execution` の追加と `quality-gate` / `sandbox-runtime` の参照追記で、既存の routing 契約への変更はない。
+- 採用版: `rebuildup/aude-skills` **v0.15.1**（tag）、commit `bb839f2fcf3c26709b4725d80891de6f8472f4f0`（2026-12-03 リリース、最新正式リリース）。v0.15.0（`388d6e3e01757a4aede3efd69d7171cbc0bf9435`）からの更新は 2026-12-03 に実施。配布差分は各 Skill への英語 keywords 追加、`code-naming` の keyword 修正、`resource-efficiency` / `worktree-workflow` の参照文書追記と `system-quality` script の更新で、routing 契約・採否判定への変更はない。
 - 適用 profile: `release-driven-solo`（default）。
 - project-local Agent Skills は `.agents/skills/` に `--copy` で導入し、`skills-lock.json` を commit する。
 
@@ -18,7 +18,7 @@ Mace の開発環境を `rebuildup/aude-skills` の初期化・設計・開発�
 
 | Skill | source | ref / commit |
 | --- | --- | --- |
-| code-naming, system-quality, engineering-decisions, interaction-discipline, onboarding, agent-recovery, github-delivery, agent-delivery-estimation, design-refinement, quality-gate, correctness-assurance, security-maintenance, parallel-orchestration, sandbox-runtime, worktree-workflow, linear-release-control, skill-selection, resource-efficiency | rebuildup/aude-skills | `v0.15.0` / `388d6e3e01757a4aede3efd69d7171cbc0bf9435` |
+| code-naming, system-quality, engineering-decisions, interaction-discipline, onboarding, agent-recovery, github-delivery, agent-delivery-estimation, design-refinement, quality-gate, correctness-assurance, security-maintenance, parallel-orchestration, sandbox-runtime, worktree-workflow, linear-release-control, skill-selection, resource-efficiency | rebuildup/aude-skills | `v0.15.1` / `bb839f2fcf3c26709b4725d80891de6f8472f4f0` |
 | writing-discipline, natural-japanese | rebuildup/writing-skills | commit `15b4c08344be401ef06472fea839079db13c0586`（tag なし・main HEAD） |
 | code-review, diagnosing-bugs | mattpocock/skills | commit `bbadaa631c37af594e5a05c9cefacd9956136b18` |
 | tdd（manual 起動） | cursor/plugins `pstack/skills/tdd` | commit `b7b93c36be9bcc36a74db438e0fd385d660bc559` |
