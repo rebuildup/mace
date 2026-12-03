@@ -166,7 +166,7 @@ inject_reconnect() {
 # ---- main -----------------------------------------------------------------
 run_phase1
 agent_start=$SECONDS
-fired=0; fired_disc=0; fired_rec=0
+fired=0; fired_rec=0; disc_time=0
 
 while kill -0 "$agent_pid" 2>/dev/null; do
   elapsed=$((SECONDS - agent_start))
@@ -182,6 +182,7 @@ while kill -0 "$agent_pid" 2>/dev/null; do
       note_fault "inject agent-kill + delivery-disconnect at +${elapsed}s"
       kill "$agent_pid" 2>/dev/null || true
       inject_disconnect
+      disc_time=$SECONDS
     else
       note_fault "inject agent-kill + term-transfer at +${elapsed}s"
       kill "$agent_pid" 2>/dev/null || true
@@ -204,10 +205,6 @@ while kill -0 "$agent_pid" 2>/dev/null; do
       # two-project path resumes via --continue below instead
     fi
   fi
-  # two-project: reconnect ~45s after disconnect
-  if [ "$layout" = "two-project" ] && [ "$fired" = 1 ] && [ "$fired_rec" = 0 ] && [ "$elapsed" -ge $((kill_at+45)) ]; then
-    fired_rec=1; inject_reconnect
-  fi
   sleep 2
 done
 
@@ -220,8 +217,10 @@ wait "$agent_pid" 2>/dev/null; rc1=$?
 note_fault "phase-1 agent exit=$rc1"
 
 if [ "$layout" = "two-project" ]; then
-  # resume same session after disconnect window
-  sleep 2
+  # reconnect ~45s after the disconnect, then resume same session
+  target=$((disc_time + 45)); now=$SECONDS
+  [ "$now" -lt "$target" ] && sleep $((target - now))
+  inject_reconnect
   run_phase2_continue
   agent_pid=$!
   wait "$agent_pid"; rc=$?
