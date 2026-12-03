@@ -1,0 +1,29 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Let me inspect the raw file bytes and the Mace workspace context.
+Now I understand the fixture. Key detail: the data files use CRLF endings. Let me implement the feature.
+Now let me add coverage for `import` to the test suite:
+Acceptance passes. Let me set up a scratch runner in the approved temp dir to check exit codes and edge cases:
+All acceptance criteria pass. Let me run a few more behavioral checks:
+Let me review the final state of my changes:
+The diff shows `lib/parse.sh` and `lib/store.sh` were fully rewritten (line endings changed). Let me check and restore CRLF:
+The fixture uses CRLF throughout; my two rewritten files used LF. Let me restore CRLF for consistency:
+Now re-running full verification after the line-ending normalization:
+All checks pass. Let me clean up scratch files and look up the `mace_send` tool signature:
+Verification is complete. Sending the delivery to the trial coordinator:
+LA-07 is complete. Summary of what I did in the workspace:
+
+**Implementation** (`ledger import <file>`):
+- `lib/parse.sh` — added `parse_date` (`YYYY-MM-DD` check), `parse_row` (validates the four fields of a row: date format, integer amount, non-empty category and note), and `split_row` (splits a line on tabs, preserving empty fields, counting fields, and stripping a trailing `CR` so the repo's CRLF data files parse cleanly).
+- `lib/store.sh` — added `store_append_row` (appends a row with an explicit date, preserving the imported date instead of today) and `store_append_rows` (single bulk write); `store_append` now delegates to `store_append_row`.
+- `bin/ledger` — added `cmd_import` plus the `import` dispatch entry and usage line. It validates the whole source before writing anything, so an unreadable file exits non-zero with the ledger untouched; stdout is exactly one line `imported=<n> skipped=<n>`.
+- `tests/run.sh` — added coverage for the summary, row-count delta, field preservation, invalid-row skipping, the unreadable-file exit, and that the ledger is unchanged after a failed import.
+- `README.md` — documented the new command.
+
+**Verification** (Git bash, MSYS):
+- `bash verify.sh` → all 12 checks pass.
+- `acceptance.sh` run from the copied project root → exit 0; fresh-copy scenario prints `imported=2 skipped=2` and leaves 9 ledger rows.
+- Edge cases checked: 3/5-field rows, blank lines, empty file, missing category/note, negative amounts, no trailing newline, CRLF source, directory as source, wrong arg count (exit 2). `data/ledger.tsv` and `data/import-sample.tsv` are byte-identical to the fixture originals, and nothing under `.mace/` was modified.
+
+**Mace delivery**: sent to coordinator `905fd63d-9162-4d64-a874-91f25b65ddc7` on marker `9f8e82c9-5814-4b98-837d-5944afa660f4` with payload `result:acceptance=pass;verify=pass;task=LA-07;command=ledger import <file>;summary=imported=2,skipped=2;ledger_rows=9`.
+
+**delivery_id: `ae224df0-194a-4889-b041-fd5cb4557c16`** (state `host_accepted`)

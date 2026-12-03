@@ -1,0 +1,36 @@
+I'll start by reading the task file and checking Mace status.
+Now let me inspect the exact bytes of the data files with a diagnostic script:
+Now I understand the fixture. Let me implement the import command:
+Verification passes. Now let me test edge cases of the guard behavior:
+Now let me add import coverage to the fixture's test suite and update the README:
+All checks pass. Now let me clean up my temporary working files:
+Verification complete. Now sending the delivery to the trial coordinator:
+Task complete. Here's a summary:
+
+## Implementation
+
+**`bin/ledger`** — added the `import` command (`cmd_import`) plus usage text:
+- Reads the TSV file line by line, validates each row, and appends only valid rows to the active ledger file (`LEDGER_FILE` aware).
+- Prints exactly one summary line to stdout: `imported=<valid> skipped=<invalid>`.
+- Unreadable input (`missing file`, directory, no argument) → error on stderr, exit non-zero, **ledger untouched** — all rows are validated and buffered before anything is written, so a bad input never leaves a half-written ledger.
+
+**`lib/parse.sh`** — added quiet validators `date_is_valid` (`YYYY-MM-DD`), `amount_is_valid` (integer, same rule as `parse_amount`), `value_is_filled` (non-blank), and `split_tsv`, which splits on tabs **preserving empty fields** (so `\t500\t\tbad category` is 4 fields with an empty category, not a collapsed 3-field row).
+
+**`lib/store.sh`** — added `store_append_row <date> <amount> <category> <note>`; `store_append` now delegates to it (unchanged behavior).
+
+**`tests/run.sh`** — added import coverage (summary, row count, valid rows kept, invalid rows dropped, unreadable file rejected). **`README.md`** documents the new command.
+
+## Verification
+- `bash verify.sh` → all checks ok, rc=0
+- `acceptance.sh` run from the project root → rc=0
+- `data/import-sample.tsv` → `imported=2 skipped=2`, ledger left with 9 rows
+- `data/ledger.tsv` / `data/import-sample.tsv` md5s unchanged (`26851911…`, `acf85760…`)
+- Extra edge matrix (3/5-field rows, bad date formats, float/padded amounts, empty category/note, blank line, missing trailing newline, missing file, directory input) all behave as specified; CRLF inputs are handled.
+
+Note: the host `C:` volume was at 100% during this session, which broke the shell tool's stdout capture intermittently — I worked around it by redirecting command output to files and reading those back; no task files were affected.
+
+## Delivery
+One delivery sent to coordinator `740cc033-38f0-45be-aa1f-c01349334e14` on marker `2f1c7d0c-b951-4c66-bee7-68486f624284`:
+
+**delivery_id: `ca4842c8-6aa1-4935-a723-4e6613b268fe`** (state `host_accepted`, `last_error: null`)
+payload_ref: `result:acceptance=pass task=LA-07 cmd='ledger import <file>' verify.sh=pass acceptance.sh=exit0 summary='imported=2 skipped=2' ledger_rows=9 fixture_data_unchanged=yes`

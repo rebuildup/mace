@@ -1,0 +1,36 @@
+I'll start by reading the task file and checking the Mace status.
+Baseline verified. Now let me check the data format subtleties (I found CRLF line endings) and implement.
+Now let me add tests and update the README:
+Let me verify how this environment handles CRLF inside scripts (important for the multi-line awk program):
+Task complete and verified. Sending the coordination delivery:
+**LA-06 complete — `ledger stats` implemented and verified.**
+
+### Investigation findings
+- Ledger format: headerless TSV with columns `date`, `amount_cents`, `category`, `note`.
+- `data/ledger.tsv` (and the whole fixture) uses **CRLF** line endings — a naive field split leaves a trailing `\r` on the last field, so the parser strips it.
+- "Active ledger file" = `LEDGER_FILE` if set, else `<project root>/data/ledger.tsv` (`lib/store.sh:store_path`), so `stats` reuses `store_path` rather than hardcoding a path.
+
+### Changes
+- `lib/calc.sh` — new `stats_file <file>` helper (awk): non-blank row count, sum of integer `amount_cents`, distinct non-empty categories, min/max ISO date (lexicographic == chronological), CRLF-tolerant, exits 0 with an empty summary for a missing file.
+- `bin/ledger` — new `cmd_stats` + `stats)` dispatch case + `stats` in `usage`.
+- `tests/run.sh` — two new cases: exact expected block for the shipped ledger, and a `LEDGER_FILE` override case proving the active file is used.
+- `README.md` — documents `stats` and its five output lines.
+- `data/ledger.tsv` byte-identical to the fixture (verified with `cmp`); nothing under `.mace/` modified.
+
+### Verification
+- `bash verify.sh` → all 8 checks ok (syntax check + test suite).
+- `acceptance.sh` run from the copied project root → exit 0.
+- `bash bin/ledger stats` → byte-exact (LF, tab-separated), exit 0:
+  ```
+  rows	7
+  amount	9100
+  categories	3
+  oldest	2024-01-03
+  newest	2024-01-09
+  ```
+- Edge cases checked separately (then scratch files removed): missing file, empty file, LF vs CRLF, no trailing newline, blank lines, malformed rows, negative amounts, default file.
+
+### Mace delivery
+`mace_status` called once before starting; one delivery sent to coordinator `5bd07461-aefd-4e39-aa6f-806d30b5aaac` under marker `3c71cc71-0137-468c-806a-044a136f401c`.
+
+**delivery_id: `1c975896-b79a-4fe5-bba1-4789d75869f9`** (state: `host_accepted`)

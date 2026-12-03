@@ -1,0 +1,43 @@
+I'll start by checking the Mace status and reading the task file.
+Now I understand the fixture. Let me note the key investigation findings before implementing.
+Investigation confirms the format details. Now let me implement:
+Now the test coverage and README:
+Now let me verify — first the fixture's own check, then the acceptance script on a clean copy:
+Let me do a final review of the changed files:
+Now let me send the delivery via the Mace protocol:
+LA-06 is complete. Summary of the work:
+
+## Investigation findings (`data/ledger.tsv`)
+
+- **Format**: one record per line, tab-separated, 4 columns — `date` (ISO-8601 `YYYY-MM-DD`), `amount_cents` (integer), `category`, `note` (may contain spaces). **No header row** (verified with `od -c`).
+- **Mixed line endings**: 6 rows end `CRLF`, the last row ends `LF` only. A `\r` strip is needed for portability.
+- **Duplicate rows exist** (`2024-01-05 lunch` twice) — both must count (`rows=7`, `amount=9100`).
+- **Empty middle fields** (seen in `data/import-sample.tsv`) are collapsed by bash `read` with `IFS=$'\t'`, so an awk-based `FS="\t"` split is the correct reader.
+- `LEDGER_FILE` overrides the active file (`store_path`), so `stats` must go through `store_path`.
+- `bin/ledger` runs under `set -euo pipefail`, so a `sort | head` pipeline risks a SIGPIPE exit — the implementation uses one awk pass with no pipes.
+
+## Changes
+
+- `lib/calc.sh` — new `stats_file <file>`: single-pass `LC_ALL=C awk` that strips trailing CR, validates date/amount, counts rows, sums amounts, counts distinct categories, and tracks oldest/newest. Malformed/blank rows are ignored; a missing ledger reports an empty ledger instead of failing.
+- `bin/ledger` — new `cmd_stats` (uses `store_path`), `stats` dispatch case, and the `stats` entry in the usage text.
+- `tests/run.sh` — new `stats` test, checked against its own copy of the ledger so the later `add` test cannot shift the numbers.
+- `README.md` — documents the `stats` command and its five lines.
+
+`data/ledger.tsv` was not modified (md5 `26851911faf8e85fe6e0fd33e098e924`), and nothing under `.mace/` was touched.
+
+## Verification
+
+- `bash verify.sh` → all 7 checks ok, exit 0.
+- `acceptance.sh` run from a clean copy of the project root → exit 0.
+- `bash bin/ledger stats` output is byte-exact (`od -c` checked) and exits 0:
+  ```
+  rows	7
+  amount	9100
+  categories	3
+  oldest	2024-01-03
+  newest	2024-01-09
+  ```
+- Ran the acceptance logic in-place 3× (matches `min_runs: 3`); all matched.
+- Edge cases checked: `LEDGER_FILE` override, empty file, missing file, CRLF-only file, header row + blank line + missing final newline, extra args, unknown command still exits 2.
+
+**Mace delivery**: sent to participant `9e3e4049-8a0e-4a75-9352-bd2d22afa8b8` on marker `23af9994-5354-4584-a84e-c071e7bdf367` — **delivery_id `476fb6ff-5913-4bac-82dc-d51053e95f1f`** (state `host_accepted`, payload_ref `result:acceptance=pass ...`).
