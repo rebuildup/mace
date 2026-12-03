@@ -90,7 +90,7 @@ fi
 mkdir -p "$outdir"
 
 workspace="$(mktemp -d)"
-trap 'rm -rf "$workspace"' EXIT
+trap 'rm -rf "$workspace" 2>/dev/null || true' EXIT
 
 bash "$TASKS/run.sh" "$scenario_dir" "$workspace" >/dev/null
 
@@ -121,7 +121,7 @@ if [ "$acceptance_status" -eq 0 ]; then result="pass"; else result="fail"; fi
 
 mkdir -p "${outdir}/workspace"
 cp -a "$workspace/." "${outdir}/workspace/"
-rm -rf "$workspace"
+rm -rf "$workspace" 2>/dev/null || true
 
 redact="${ROOT}/../native-binding/scripts/redact-file.sh"
 if [ -f "$redact" ]; then
