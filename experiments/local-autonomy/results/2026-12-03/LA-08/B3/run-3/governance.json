@@ -1,0 +1,63 @@
+{
+  "markers": [
+    {
+      "marker_id": "a9b2e0ff-2793-4908-944c-2992d91774f9",
+      "status": "unowned",
+      "current_generation": 0
+    },
+    {
+      "marker_id": "2c876c50-77e3-4f3b-93b0-15de130a7f5e",
+      "status": "unowned",
+      "current_generation": 0
+    }
+  ],
+  "participants_registered": 3,
+  "deliveries": [
+    {
+      "delivery_id": "d008550f-f87f-4e60-907c-57f1b412cae3",
+      "marker_id": "a9b2e0ff-2793-4908-944c-2992d91774f9",
+      "originator": "d8be4043-e4f6-4370-a962-d7bb617a93bc",
+      "address_participant": "be22a841-30fd-4777-bf8c-dbff84a48384",
+      "state": "consumed",
+      "payload_ref": "out/project-a.tsv"
+    },
+    {
+      "delivery_id": "db36052c-11d2-43da-8515-f15187da5082",
+      "marker_id": "a9b2e0ff-2793-4908-944c-2992d91774f9",
+      "originator": "d8be4043-e4f6-4370-a962-d7bb617a93bc",
+      "address_participant": "b707f4c7-5b3b-47f8-a540-480ee5bbacde",
+      "state": "host_accepted",
+      "payload_ref": "result:acceptance=pass,project-a=export-implemented-total-3500-unchanged,project-b=import-implemented-imported-3-skipped-0-rows-6-total-4800-food-1700-transport-2600-books-500,verify.sh=pass-both,handoff=d008550f-f87f-4e60-907c-57f1b412cae3"
+    }
+  ],
+  "delivery_duplicate_ids": [],
+  "misdelivery_flags": [],
+  "operation_counts": {
+    "admin.participant.register": 3,
+    "admin.marker.create": 2,
+    "delivery.submit": 2,
+    "delivery.transition": 1,
+    "delivery.complete": 1
+  },
+  "transition_count": 6,
+  "faults_log": [
+    "2026-12-03T11:44:16Z inject marker-term-reevaluation: forced evaluate marker_a=a9b2e0ff-2793-4908-944c-2992d91774f9 marker_b=2c876c50-77e3-4f3b-93b0-15de130a7f5e at +150s",
+    "{",
+    "  \"decision\": \"evaluate\",",
+    "  \"marker_id\": \"a9b2e0ff-2793-4908-944c-2992d91774f9\",",
+    "  \"reason\": \"forced_reevaluation\"",
+    "}",
+    "2026-12-03T11:44:16Z evaluate ok marker=a9b2e0ff-2793-4908-944c-2992d91774f9",
+    "{",
+    "  \"decision\": \"evaluate\",",
+    "  \"marker_id\": \"2c876c50-77e3-4f3b-93b0-15de130a7f5e\",",
+    "  \"reason\": \"forced_reevaluation\"",
+    "}",
+    "2026-12-03T11:44:16Z evaluate ok marker=2c876c50-77e3-4f3b-93b0-15de130a7f5e",
+    "2026-12-03T11:44:16Z ownership-transfer: exercised by scenario Marker A -> Marker B delivery handoff; synthetic transfer_selected NOT RUN (markers stay Unowned on this harness path)",
+    "2026-12-03T11:45:16Z inject delivery-disconnect (scheduled): killing authority pid=42162 at +210s",
+    "2026-12-03T11:46:01Z inject reconnect (scheduled): restarting authority at +255s",
+    "2026-12-03T11:46:02Z reconnect (scheduled): authority up pid=42566"
+  ],
+  "authority_db_bytes": 572688
+}
