@@ -11,15 +11,16 @@
 //! the harness-specific resume/notify command is supplied via
 //! `--wake-command` with `{placeholder}` substitution.
 
+use crate::daemon;
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
-use mace_runtime::net;
+use mace_runtime::net::{self, RpcError};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::Path;
 use std::process::Command as Proc;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One declared wake target: deliveries addressed to `participant_id`
 /// wake the native session `namespace`/`session_ref`.
@@ -119,6 +120,7 @@ fn watch_binding(
     once: bool,
 ) {
     let mut woken: HashSet<String> = HashSet::new();
+    let mut last_ensure = Instant::now() - Duration::from_secs(120);
     loop {
         let params = json!({
             "participant_id": b.participant_id,
@@ -180,6 +182,17 @@ fn watch_binding(
                     "[mace-watch] await failed for {}: {e}; retrying in 5s",
                     b.participant_id
                 );
+                // Authority down: try to respawn it, throttled so a
+                // permanently broken spawn does not spin. `--once` is a
+                // diagnostic smoke path and must not leave a daemon behind.
+                if !once
+                    && matches!(e, RpcError::Connect(_))
+                    && !daemon::autostart_disabled()
+                    && last_ensure.elapsed() > Duration::from_secs(60)
+                {
+                    last_ensure = Instant::now();
+                    let _ = daemon::ensure(endpoint, daemon::READY_TIMEOUT);
+                }
                 if once {
                     return;
                 }

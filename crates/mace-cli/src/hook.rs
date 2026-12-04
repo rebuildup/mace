@@ -5,14 +5,20 @@
 //! Hooks must never block the harness: every failure path exits 0 with empty
 //! or minimal output.
 
+use crate::daemon;
 use mace_core::ids::ParticipantId;
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
-use mace_runtime::net;
+use mace_runtime::net::{self, RpcError};
 use serde_json::{Value, json};
 use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
+
+/// One ensure attempt per hook invocation: a failed or slow spawn must not
+/// be retried by every context query inside the same hook budget.
+static ENSURE_TRIED: AtomicBool = AtomicBool::new(false);
 
 fn endpoint() -> PathBuf {
     std::env::var("MACE_ENDPOINT")
@@ -38,18 +44,36 @@ const HOOK_RPC_CAP: Duration = Duration::from_secs(3);
 const HOOK_ACK_RPC_CAP: Duration = Duration::from_secs(2);
 
 /// Best-effort authority query bounded by the hook deadline and `cap`;
-/// `None` when unreachable or out of budget.
+/// `None` when unreachable or out of budget. On a connect failure the hook
+/// gets one chance to spawn the authority (`ensure`, capped at 5s) and
+/// retry, so a cold project still surfaces Mace context on first use.
 fn try_rpc(method: &str, params: Value, deadline: Instant, cap: Duration) -> Option<Value> {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
         return None;
     }
-    net::rpc_timeout(
-        &endpoint(),
-        &JsonRpcRequest::new(method, params),
-        remaining.min(cap),
-    )
-    .ok()
+    let ep = endpoint();
+    let req = JsonRpcRequest::new(method, params);
+    match net::rpc_timeout(&ep, &req, remaining.min(cap)) {
+        Ok(v) => Some(v),
+        Err(RpcError::Connect(_))
+            if !daemon::autostart_disabled() && !ENSURE_TRIED.swap(true, Ordering::SeqCst) =>
+        {
+            let ready = deadline
+                .saturating_duration_since(Instant::now())
+                .min(Duration::from_secs(5));
+            if ready.is_zero() {
+                return None;
+            }
+            let _ = daemon::ensure(&ep, ready);
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return None;
+            }
+            net::rpc_timeout(&ep, &req, remaining.min(cap)).ok()
+        }
+        Err(_) => None,
+    }
 }
 
 /// Marker summary for context injection: counts by status.

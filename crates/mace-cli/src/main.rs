@@ -15,6 +15,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+mod daemon;
 mod hook;
 mod plugin;
 mod watch;
@@ -138,6 +139,10 @@ enum AuthorityCmd {
         #[arg(long)]
         endpoint: Option<PathBuf>,
     },
+    /// Report authority endpoint status (running pid/port or stopped reason).
+    Status,
+    /// Start the authority if the endpoint is missing or stale (idempotent).
+    Ensure,
 }
 
 #[derive(Subcommand)]
@@ -398,13 +403,23 @@ fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     } else {
         std::time::Duration::from_secs(30)
     };
-    net::rpc_timeout(ep, &req, read_timeout).map_err(|e| {
-        eprintln!("error: {e}");
-        match e {
-            net::RpcError::Connect(_) => ExitCode::from(3),
-            _ => ExitCode::FAILURE,
+    match net::rpc_timeout(ep, &req, read_timeout) {
+        Ok(v) => Ok(v),
+        Err(e) => {
+            // Authority not running: try one on-demand spawn, then retry.
+            if matches!(&e, net::RpcError::Connect(_)) && !daemon::autostart_disabled() {
+                let _ = daemon::ensure(ep, daemon::READY_TIMEOUT);
+                if let Ok(v) = net::rpc_timeout(ep, &req, read_timeout) {
+                    return Ok(v);
+                }
+            }
+            eprintln!("error: {e}");
+            Err(match e {
+                net::RpcError::Connect(_) => ExitCode::from(3),
+                _ => ExitCode::FAILURE,
+            })
         }
-    })
+    }
 }
 
 fn read_json_file(path: &PathBuf) -> Result<Value, ExitCode> {
@@ -423,48 +438,7 @@ fn main() -> ExitCode {
     let ep = endpoint(&cli);
     let json_out = cli.json;
     match cli.command {
-        Command::Authority {
-            cmd:
-                AuthorityCmd::Serve {
-                    db,
-                    endpoint: srv_ep,
-                },
-        } => {
-            let db_path = if db.is_absolute() {
-                db.clone()
-            } else {
-                std::env::current_dir().unwrap_or_default().join(db)
-            };
-            if let Some(parent) = db_path.parent() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    eprintln!("error: cannot create db dir: {e}");
-                    return ExitCode::FAILURE;
-                }
-            }
-            let host = match mace_runtime::host::Host::open(&db_path) {
-                Ok(h) => Arc::new(h),
-                Err(e) => {
-                    eprintln!(
-                        "error: cannot open authority store {}: {e}",
-                        db_path.display()
-                    );
-                    return ExitCode::FAILURE;
-                }
-            };
-            let ep_path = srv_ep.unwrap_or_else(|| ep.clone());
-            eprintln!(
-                "mace authority serving on {} (db: {})",
-                ep_path.display(),
-                db_path.display()
-            );
-            match net::serve(host, &ep_path, Some(&db_path)) {
-                Ok(_) => ExitCode::SUCCESS,
-                Err(e) => {
-                    eprintln!("error: serve failed: {e}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
+        Command::Authority { cmd } => authority_cmd(&ep, json_out, cmd),
         Command::Marker { cmd } => marker_cmd(&ep, json_out, cmd),
         Command::Participant { cmd } => match cmd {
             ParticipantCmd::Register { file } => {
@@ -1082,6 +1056,110 @@ fn main() -> ExitCode {
             }
             let timeout = await_timeout_ms.clamp(1, 300_000);
             watch::run(&ep, parsed, &wake_command, timeout, once)
+        }
+    }
+}
+
+fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
+    match cmd {
+        AuthorityCmd::Serve { db, endpoint } => {
+            let db_path = if db.is_absolute() {
+                db.clone()
+            } else {
+                std::env::current_dir().unwrap_or_default().join(db)
+            };
+            if let Some(parent) = db_path.parent() {
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    eprintln!("error: cannot create db dir: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            let host = match mace_runtime::host::Host::open(&db_path) {
+                Ok(h) => Arc::new(h),
+                Err(e) => {
+                    eprintln!(
+                        "error: cannot open authority store {}: {e}",
+                        db_path.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let ep_path = endpoint.unwrap_or_else(|| ep.to_path_buf());
+            eprintln!(
+                "mace authority serving on {} (db: {})",
+                ep_path.display(),
+                db_path.display()
+            );
+            match net::serve(host, &ep_path, Some(&db_path)) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: serve failed: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        AuthorityCmd::Status => {
+            let v = match daemon::probe(ep) {
+                Ok(info) => json!({
+                    "running": true,
+                    "endpoint": ep.to_string_lossy(),
+                    "pid": info.pid,
+                    "port": info.port,
+                    "host_version": info.host_version,
+                    "db_path": info.db_path,
+                }),
+                Err(reason) => json!({
+                    "running": false,
+                    "endpoint": ep.to_string_lossy(),
+                    "reason": reason,
+                }),
+            };
+            emit(json_out, &v, |v| {
+                if v["running"].as_bool() == Some(true) {
+                    format!(
+                        "authority running: pid={} port={} version={} endpoint={}",
+                        v["pid"], v["port"], v["host_version"], v["endpoint"]
+                    )
+                } else {
+                    format!(
+                        "authority not running: {} ({})",
+                        v["reason"].as_str().unwrap_or("?"),
+                        v["endpoint"].as_str().unwrap_or("?")
+                    )
+                }
+            })
+        }
+        AuthorityCmd::Ensure => {
+            let v = daemon::ensure(ep, daemon::READY_TIMEOUT);
+            let ok = v["running"].as_bool() == Some(true);
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            } else if ok {
+                println!(
+                    "authority {}: pid={} port={}{}",
+                    if v["spawned"].as_bool() == Some(true) {
+                        "started"
+                    } else {
+                        "already running"
+                    },
+                    v["pid"],
+                    v["port"],
+                    v["db_path"]
+                        .as_str()
+                        .map(|d| format!(" db={d}"))
+                        .unwrap_or_default()
+                );
+            } else {
+                eprintln!(
+                    "error: authority not running: {}",
+                    v["error"].as_str().unwrap_or("unknown")
+                );
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }
