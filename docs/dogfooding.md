@@ -481,7 +481,13 @@ state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
 
 ### clean 環境からの再現
 
-- WSL Ubuntu での clone→build→全経路実測は §10（ほぼ clean に近い
-  再現）。真の clean-room（fresh user/コンテナ/VM イメージ）からの
-  導入再現は **NOT RUN**。crates.io 公開後に release verification で
-  実施する。
+- WSL Ubuntu での clone→build→全経路実測は §10。
+- **Docker clean-room（実測, 2026-12-05）**: `rust:slim` コンテナ
+  （procps なしの最小環境）で `cargo install --path crates/mace-cli
+  --locked` → `mace --version` → `plugin doctor`（cli 未導入を正しく
+  "cli not found" と報告）→ `marker list`（authority on-demand spawn）
+  → `authority status` → `hook session-start`（context 注入）まで完遂。
+  この検証で procps 非依存の `pid_alive` 不具合を発見・修正した
+  （`/proc/<pid>` 判定へ変更。無いと全 RPC が stale endpoint 化する）。
+- crates.io 経由の clean install smoke は publish 後に release
+  verification で実施する。
