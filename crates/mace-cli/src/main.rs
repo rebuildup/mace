@@ -18,6 +18,7 @@ use std::sync::Arc;
 mod daemon;
 mod hook;
 mod plugin;
+mod service;
 mod watch;
 
 #[derive(Parser)]
@@ -143,6 +144,18 @@ enum AuthorityCmd {
     Status,
     /// Start the authority if the endpoint is missing or stale (idempotent).
     Ensure,
+    /// Register OS autostart for this project's authority (login start).
+    Install {
+        /// Print the service definition without applying it.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Remove the OS autostart registration for this project's authority.
+    Uninstall {
+        /// Print what would be removed without applying it.
+        #[arg(long)]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1099,7 +1112,7 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
             }
         }
         AuthorityCmd::Status => {
-            let v = match daemon::probe(ep) {
+            let mut v = match daemon::probe(ep) {
                 Ok(info) => json!({
                     "running": true,
                     "endpoint": ep.to_string_lossy(),
@@ -1114,6 +1127,9 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
                     "reason": reason,
                 }),
             };
+            if let (Some(obj), svc) = (v.as_object_mut(), service::service_status(ep)) {
+                obj.insert("service".into(), svc["service"].clone());
+            }
             emit(json_out, &v, |v| {
                 if v["running"].as_bool() == Some(true) {
                     format!(
@@ -1152,6 +1168,62 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
             } else {
                 eprintln!(
                     "error: authority not running: {}",
+                    v["error"].as_str().unwrap_or("unknown")
+                );
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        AuthorityCmd::Install { dry_run } => {
+            let v = service::install(ep, dry_run);
+            let ok = v["installed"].as_bool() == Some(true) || v["dry_run"].as_bool() == Some(true);
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            } else if ok {
+                println!(
+                    "authority autostart {}: kind={} definition={}",
+                    if v["dry_run"].as_bool() == Some(true) {
+                        "definition (dry-run)"
+                    } else {
+                        "installed"
+                    },
+                    v["kind"].as_str().unwrap_or("?"),
+                    v["definition"].as_str().unwrap_or("?")
+                );
+            } else {
+                eprintln!(
+                    "error: authority install failed: {}",
+                    v["error"].as_str().unwrap_or("unknown")
+                );
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        AuthorityCmd::Uninstall { dry_run } => {
+            let v = service::uninstall(ep, dry_run);
+            let ok =
+                v["uninstalled"].as_bool() == Some(true) || v["dry_run"].as_bool() == Some(true);
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            } else if ok {
+                println!(
+                    "authority autostart {}: kind={}",
+                    if v["dry_run"].as_bool() == Some(true) {
+                        "removal preview (dry-run)"
+                    } else {
+                        "uninstalled"
+                    },
+                    v["kind"].as_str().unwrap_or("?")
+                );
+            } else {
+                eprintln!(
+                    "error: authority uninstall failed: {}",
                     v["error"].as_str().unwrap_or("unknown")
                 );
             }
