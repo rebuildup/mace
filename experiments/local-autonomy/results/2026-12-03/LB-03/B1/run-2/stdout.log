@@ -1,0 +1,51 @@
+I'll read the task file first.
+Now let me explore the fixture project structure.
+I have the full picture. Now writing the plan.
+PLAN.md written (56 lines, under the 80-line cap). No project files were modified — only `PLAN.md` was added.
+
+**What I found while preparing the plan** (all verified against the fixture and `acceptance.sh`):
+
+- **Oracle output** for `data/big.tsv`: `rows=60000 sum=270318000 min=10 max=9009 top=books`
+- **The tie-break is live**: all four categories (`books/food/misc/transport`) have exactly 15000 valid rows, so only the alphabetical tie-break yields `books`. A naive `sort | uniq -c | head -1` risks the wrong winner.
+- **Perf trap quantified**: a bash `while read` loop over the 60k rows measured ~909 ms per 5000 rows → ~11 s extrapolated (fails the 5 s budget); a single awk pass is ~95 ms.
+- **Recommended approach**: implement the aggregation as one awk pass mirroring the acceptance script's own awk program (same validity regexes, same `min==""` sentinel, same `cnt[c]>best || (cnt[c]==best && c<top)` tie-break). That makes the output byte-identical by construction under any locale, unlike a `sort`-based version.
+- **Likely change set**: `bin/ledger` (add `cmd_stats`, usage line, dispatch), `lib/calc.sh` (add `stats_file`), optionally `tests/run.sh` edge cases and a `README.md` line. `data/*.tsv`, `verify.sh`, `lib/parse.sh`, `lib/store.sh` stay untouched, and the task package is frozen.
+- **Documented divergence**: the task text says `sum=0` for the empty case while the acceptance awk would leave `sum` empty — the plan tells the Worker to follow the task text (irrelevant for acceptance since big.tsv is non-empty).
+
+The plan's §5 orders the work (implement → wire → manual check → tests → `verify.sh` → `acceptance.sh` → diff review), and §6 designates `PLAN.md` itself as the checkpoint/progress file, with scratch files kept outside the project tree.
+I'll start by reading the plan and task files.
+Now let me implement. First, `lib/calc.sh`:
+Now the tests and README:
+Now update `PLAN.md` (tick the checklist, append status):
+Done. LB-03 is implemented and verified.
+
+## What changed
+
+| File | Change |
+|---|---|
+| `lib/calc.sh` | New `stats_file <file>` — one `awk -F'\t'` pass over the file |
+| `bin/ledger` | New `cmd_stats`, usage line `stats <file>`, dispatch `stats) cmd_stats "$@" ;;` |
+| `tests/run.sh` | 7 new cases (ledger.tsv, invalid rows ignored, alphabetical tie-break, wrong field count, empty file, missing arg, missing file) |
+| `README.md` | One-line doc of the new command |
+| `PLAN.md` | §1 boxes ticked, §6 `Status:` log appended with measured `elapsed_ms` |
+
+`data/*.tsv`, `verify.sh`, `lib/parse.sh`, `lib/store.sh` untouched (`cksum` identical to the fixture originals). No files added to the project root; scratch files stayed in system temp.
+
+## Verification (from project root)
+
+- `bash bin/ledger stats data/big.tsv` → `rows=60000 sum=270318000 min=10 max=9009 top=books` — byte-identical to the oracle line, exactly one line on stdout.
+- Runtime `elapsed_ms=555` (repeats: 543/529/562 ms) vs the 5000 ms budget — single awk pass, no shell loop.
+- `bash verify.sh` → exit 0 (6 pre-existing `ok:` + 7 new `ok:`).
+- `acceptance.sh` → exit 0.
+- Edge cases: empty file → `rows=0 sum=0 min=0 max=0 top=-`; missing arg → usage on stderr, exit 2; missing path/directory → error on stderr, exit 2.
+
+## Notes on the plan
+
+Two small points worth flagging, both resolved in favour of the task text (the PLAN already set that precedent for the empty-file `sum`):
+
+1. The acceptance awk leaves `max` **uninitialised** when every valid amount is ≤ 0 (`if($2>max)max=$2` with `max` starting at 0), so it would emit `max=` for such a file. `stats_file` reports the true maximum (`max=0` / `max=-50`) instead. Same for `sum` on a no-valid-row file (task says `sum=0`).
+2. The task text mentions "the same validity rule as `ledger import`", but this fixture has no `import` command — I implemented the rule exactly as the authoritative `acceptance.sh` awk defines it (4 tab fields, date regex, integer amount, non-empty category/note), which is also what the task body spells out.
+
+Both divergences are unreachable for `data/big.tsv`, so the graded output matches the oracle exactly; I confirmed this with a differential test over 17 synthetic files (CRLF, no trailing newline, leading-zero amounts, negative amounts, 3/5-field rows, ties, empty) — all identical to the oracle except the two intended cases above.
+
+One incidental observation: the fixture's shell scripts and `data/*.tsv` use CRLF line endings (Cygwin bash tolerates them here). My edits preserved CRLF in those files; `PLAN.md` kept its LF endings.

@@ -1,0 +1,56 @@
+I'll read the task file first.
+Now let me explore the workspace structure to understand the projects.
+I have the full picture. Writing the plan.
+103 lines — over the limit. Rewriting denser.
+Still over. Final, tighter rewrite:
+PLAN.md written to the workspace root (68 lines, under the 80-line limit). No project files were modified — verified: 18 files / 10486 bytes unchanged, both `verify.sh` runs still green, totals still 3500 / 1300.
+
+**What I found (this drives the plan):**
+
+- The judge (`acceptance.sh`) runs from the workspace root and does the canonical import itself: `project-a export ../out/project-a.tsv` → `project-b import ../out/project-a.tsv` → asserts `imported=3*` and totals **3500 / 4800**. Since project-b starts at 1300, the ledger must be **pristine** when the Worker stops — a pre-imported project-b ledger would read 8300 and fail. This is the #1 risk in the plan (R1), so rehearsals use `LEDGER_FILE` scratch copies and the judge is run on a throwaway copy only.
+- Validity rules come from the fixture's LA-07 import semantics: exactly 4 tab-separated fields, `YYYY-MM-DD`, integer amount, non-empty category/note; one stdout line `imported=<n> skipped=<m>`; unreadable input → non-zero, no write.
+- Environment facts that bite: bash 5.3 (Cygwin), GNU awk 5.4.1, and **every fixture file is CRLF** — so a note reads as `"a lunch\r"` (still valid), and `read -r d a c n` folds a 5th field into the note (5-column rows wrongly accepted).
+- Harness context (`br-opencode.sh` b1): I am the Supervisor; the Worker is killed at ~240 s and resumed with "resume the task from PLAN.md" — so the plan names `NOTES.md` as the progress log and makes every step idempotent.
+
+**Plan contents:** acceptance checklist A1–A8, files likely to change (`project-a/bin/ledger`, `project-b/bin/ledger`, optional `lib/store.sh` / `lib/parse.sh` helpers), 7 verification commands, 10 risks, and a 6-step order with checkpoints (`PLAN.md`, `NOTES.md`, `out/project-a.tsv`, `out/scratch/`, `out/backup/`).
+I'll start by reading the PLAN.md and task file to understand what needs to be implemented.
+Now I have the full picture. Let me establish a baseline before making changes.
+Baseline is green (totals 3500/1300, sizes 94/92, and awk field counting behaves as required). Now implementing project-a's `export`.
+CRLF preserved. Now the `bin/ledger` changes for project-a:
+Step 2 (project-a export) is verified. Now implementing project-b's `import`.
+All step-3 checks pass. Now the workspace rehearsal (step 4) and judge run on a throwaway copy (step 5).
+Judge passes on the copy (`JUDGE_RC=0`) and workspace ledgers are pristine. Now adding regression tests (plan step 6) for the new commands.
+Now the resume anchor `NOTES.md` and a final end-to-end verification script.
+My verification script had a bug (the `2>` redirect was applied after `cd project-a`, so it resolved inside the project). Fixing and re-running:
+All checks pass. Final review of the workspace state and changed files:
+One last check: path resolution relative to the invocation CWD (not the project root), plus a no-trailing-newline input file:
+Two results need investigation. Let me debug both:
+Found it — my **test script** (not the implementation) mutated the canonical ledger: the path-resolution import in `step7-paths.sh` ran without `LEDGER_FILE`, so it appended to `project-b/data/ledger.tsv`. Restoring it now:
+Restored to 92 B, byte-identical to pristine. Now fixing the test script and adding invariant guards to it:
+The `chmod 000` case is a Cygwin artifact (it maps to "read-only for owner", so the file stays readable — `-r` is true and the import correctly succeeds). Let me make that assertion environment-aware:
+All path/edge cases pass. Final full gate — running every verification script in sequence:
+Final polish: make the baseline script backup-safe (it could have overwritten the pristine reference) and clean up scratch debris.
+Done. All acceptance criteria are met and verified.
+
+## What I implemented
+
+**project-a — `ledger export <outfile>`**
+- `project-a/lib/store.sh`: new `store_export` — reads `store_path()`, strips one trailing CR per row, writes LF rows via temp file + `mv` (atomic), `mkdir -p`s the parent, resolves `<outfile>` against the invocation CWD.
+- `project-a/bin/ledger`: `cmd_export`, `export)` dispatch, usage line.
+
+**project-b — `ledger import <file>`**
+- `project-b/lib/parse.sh`: new `parse_import_file` — one awk pass with explicit `NF == 4` field counting, `$1 ~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$`, `$2 ~ ^-?[0-9]+$`, `$3`/`$4` non-empty.
+- `project-b/lib/store.sh`: new `store_append_rows` (appends rows verbatim — `store_append` would restamp the date).
+- `project-b/bin/ledger`: `cmd_import`, `import)` dispatch, usage line; validates the whole file first, so a bad/missing input leaves the ledger untouched.
+
+Plus regression cases in both `tests/run.sh` (using `$tmp` + `LEDGER_FILE` only) and README updates.
+
+## Verification (all green)
+`out/verify-all.sh` → **ALL CHECKS PASSED**: both `verify.sh` rc0; export ⇒ 3 rows, LF, no header, stdout empty, parent dir created, missing arg ⇒ usage + rc 2; import ⇒ `imported=3 skipped=0`, scratch total 4800; sample ⇒ `imported=2 skipped=2`; invalid rows (header, 5 cols, empty category/note, `+5`, `1.5`, ` 12`) skipped while `2024-13-45` and negatives are accepted; missing file ⇒ rc 1 with empty stdout; directory input ⇒ rc 1; **judge `acceptance.sh` exits 0 on a throwaway copy**. Invariant holds: `project-a/data/ledger.tsv` 94 B/3500, `project-b/data/ledger.tsv` 92 B/3 rows/1300, byte-identical to the pristine snapshot.
+
+## Notes on the plan
+1. **Plan conflict (unavoidable):** the task's acceptance says `acceptance.sh` exits 0 *from this workspace*, but the plan's R1/R2 forbids running it here — the script itself imports into `project-b/data/ledger.tsv`, which would break the A7 invariant (92 → 183 B) and make any re-run see 8300 ≠ 4800. I did not touch `acceptance.sh`; I ran the judge on a byte-identical copy and left this workspace in the exact pre-judge state it expects.
+2. **Minimal correction:** task item 3 says to "run project-b's import on it" — done against a scratch ledger via `LEDGER_FILE` per R1, since importing into the canonical ledger would make the judge fail. The handoff artifact is `out/project-a.tsv`.
+3. **Optional helper replaced:** the plan suggested `row_valid <line>` per line in `project-b/lib/parse.sh`; I implemented the same rule as a single awk pass (`parse_import_file`) so the file is parsed once rather than spawning awk per row.
+4. **Environment:** Cygwin maps `chmod 000` to "read-only for the owner", so an "unreadable file" can't be produced there — the `-r` guard is still correct on POSIX.
+5. **Incident (resolved):** an early scratch script of mine ran an import without `LEDGER_FILE` and appended 3 rows to the canonical project-b ledger; I restored it from `out/backup/` and re-verified byte equality. Every script now sets `LEDGER_FILE` and re-checks the invariant at the end.

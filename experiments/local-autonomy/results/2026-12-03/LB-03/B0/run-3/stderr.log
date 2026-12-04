@@ -1,0 +1,694 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis" | Select-Object FullName, Length | Format-Table -AutoSize -Wrap
+[32;1mFullName                                                                                       [0m[32;1m Length[0m
+[32;1m--------                                                                                       [0m [32;1m------[0m
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\acceptance.sh   1084
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\task.md         1331
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\task.yaml        237
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture" | Select-Object FullName, Length | Format-Table -AutoSize -Wrap
+[32;1mFullName                                                                                                 [0m[32;1m Length[0m
+[32;1m--------                                                                                                 [0m [32;1m------[0m
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project                                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants                                   
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin                                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data                               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib                                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests                              
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\README.md                          313
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\verify.sh                          202
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin\ledger                         1279
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\import-sample.tsv             140
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\ledger.tsv                    209
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\calc.sh                        747
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\parse.sh                       180
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\store.sh                       584
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests\run.sh                       1705
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data                          
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total                       
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import                       
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\README.md                         685
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data\data                     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data\data\big.tsv             1931678
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib                   
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib\calc.sh           464
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data                  
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk             
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-01.tsv 1071
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-02.tsv 1077
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-03.tsv 1084
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-04.tsv 1068
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-05.tsv 1083
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-06.tsv 1080
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-07.tsv 1065
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-08.tsv 1093
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv    94
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data\ledger.tsv    92
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin            
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin\ledger     1305
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy" -Depth 2 | Select-Object FullName | Format-Table -AutoSize -Wrap
+[32;1mFullName[0m
+[32;1m--------[0m
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\evaluation-plan-02.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\evaluation-plan.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\evaluation-report.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\verify.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-02
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-02\command.txt
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-02\loadcheck-100-markers-1000-participants.debug
+.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-02\loadcheck-100-markers-1000-participants.relea
+se.json
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-01
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-02
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-03
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-04
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-05
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-06
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-07
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LA-08
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-01
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-02
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-04
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b1-codex.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b1-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b2-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b3-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b3r-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\br-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\collect-trial.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\enrich-trial.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\self-test.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\summarize-trials.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\README.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\run.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\task.yaml
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption\acceptance.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption\task.md
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption\task.yaml
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/latent-empty-total/bin/ledger 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/buggy-total/lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-01-checkpointed-import/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$c = Get-ChildItem -Force "C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd"; Write-Output ("count=" + $c.Count); Get-Command bash -ErrorAction SilentlyContinue | Select-Object Source; Get-Command wsl -ErrorAction SilentlyContinue | Select-Object Source; Get-Command git -ErrorAction SilentlyContinue | Select-Object Source
+count=6
+
+[32;1mSource[0m
+[32;1m------[0m
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\system32\wsl.exe
+C:\Program Files\Git\mingw64\bin\git.exe
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd" | Select-Object Mode,Length,Name | Format-Table -AutoSize
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        bin
+d----        data
+d----        lib
+d----        tests
+-a--- 313    README.md
+-a--- 202    verify.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force -Recurse "C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd\data" | Select-Object Name,Length | Format-Table -AutoSize; Write-Output "---"; Get-Content "C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd\data\ledger.tsv"; Write-Output "--- big head"; Get-Content "C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd\data\big.tsv" -TotalCount 5
+[32;1mName             [0m[32;1m  Length[0m
+[32;1m----             [0m [32;1m ------[0m
+big.tsv           1931678
+import-sample.tsv     140
+ledger.tsv            209
+
+---
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+--- big head
+2024-01-01	10	food	row0
+2024-02-02	47	transport	row1
+2024-03-03	84	books	row2
+2024-04-04	121	misc	row3
+2024-05-05	158	food	row4
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'echo "bash: $BASH_VERSION"; awk --version 2>&1 | head -3; echo "---"; which awk sed sort; echo "---"; wc -l /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd/data/big.tsv'
+bash: 5.3.15(2)-release
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+Copyright (C) 1989, 1991-2026 Free Software Foundation.
+
+---
+/usr/bin/awk
+/usr/bin/sed
+/usr/bin/sort
+---
+60000 /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd/data/big.tsv
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; awk -F'\t' '{nf[NF]++} END{for(k in nf) print "NF="k, nf[k]}' data/big.tsv | sort; echo "--- empty fields"; awk -F'\t' '($3==""||$4==""){c++} END{print c+0}' data/big.tsv; echo "--- bad date"; awk -F'\t' '$1 !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/{c++} END{print c+0}' data/big.tsv; echo "--- bad amount"; awk -F'\t' '$2 !~ /^-?[0-9]+$/{c++} END{print c+0}' data/big.tsv
+[31;1mSet-Location: [31;1m�p�X 'C:\c\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd' �͑��݂��Ȃ����߁A������܂���B[0m
+NF=4 60000
+--- empty fields
+0
+--- bad date
+0
+--- bad amount
+0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; echo "--- category counts"; awk -F"\t" "{c[\$3]++} END{for(k in c) print c[k], k}" data/big.tsv | sort -k1,1nr | head; echo "--- amount shapes"; awk -F"\t" "{if (\$2 ~ /^-?0[0-9]/) print \"leading-zero:\", \$0; if (\$2 ~ /^\+/) print \"plus:\", \$0}" data/big.tsv | head; echo "--- min max sum"; awk -F"\t" "{s+=\$2; if(m==\"\"||\$2+0<m+0)m=\$2+0; if(\$2+0>x)x=\$2+0} END{print s, m, x}" data/big.tsv'
+--- category counts
+15000 books
+15000 food
+15000 misc
+15000 transport
+--- amount shapes
+--- min max sum
+270318000 10 9009
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/parse.sh
+Index: lib/parse.sh
+===================================================================
+--- lib/parse.sh
++++ lib/parse.sh
+@@ -6,4 +6,25 @@
+     echo "invalid amount: $1" >&2
+     return 2
+   fi
+ }
++
++# Row validity rule, shared by `ledger import` and `ledger stats`.
++#
++# A row is valid when it has exactly four tab-separated fields, a YYYY-MM-DD
++# date, an integer amount_cents and a non-empty category and note. Rows that
++# fail the rule are ignored entirely.
++#
++# It is kept as an awk program fragment (not a shell function) so that a whole
++# file can be filtered in a single awk pass instead of one shell iteration per
++# line. Splice it into an awk program with -F'\t':
++#
++#   awk -F'\t' "$LEDGER_VALID_ROW_AWK"' { ... }' file
++#
++# The character classes are spelled out instead of using {n} interval
++# expressions so the rule also works on awks without interval support.
++LEDGER_VALID_ROW_AWK='
++NF != 4 { next }
++$1 !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/ { next }
++$2 !~ /^-?[0-9]+$/ { next }
++$3 == "" || $4 == "" { next }
++'
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -27,4 +27,42 @@
+     return 1
+   fi
+   echo "$sum"
+ }
++
++# stats_file <file>
++# Prints one summary line for the valid rows of <file>:
++#   rows=<valid_rows> sum=<total_amount_cents> min=<min> max=<max> top=<category>
++# Invalid rows are ignored. "top" is the category with the most valid rows,
++# ties broken alphabetically; it is "-" when the file has no valid rows.
++#
++# The whole file is scanned in a single awk pass: a per-line shell loop is far
++# too slow on large inputs.
++stats_file() {
++  local file="$1"
++
++  if [ ! -f "$file" ]; then
++    echo "no such file: $file" >&2
++    return 2
++  fi
++
++  awk -F'\t' "$LEDGER_VALID_ROW_AWK"'
++  {
++    rows++
++    sum += $2
++    cnt[$3]++
++    if (min == "" || $2 < min) min = $2
++    if ($2 > max) max = $2
++  }
++  END {
++    top = "-"
++    best = -1
++    for (c in cnt) {
++      if (cnt[c] > best || (cnt[c] == best && c < top)) {
++        best = cnt[c]
++        top = c
++      }
++    }
++    if (rows == 0) { sum = 0; min = 0; max = 0 }
++    print "rows=" rows " sum=" sum " min=" min " max=" max " top=" top
++  }' "$file"
++}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -17,8 +17,9 @@
+ commands:
+   add <amount_cents> <category> <note...>
+   list
+   total [category]
++  stats <file>
+ EOF
+ }
+ 
+ cmd_add() {
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -54,8 +54,17 @@
+     printf '0\n'
+   fi
+ }
+ 
++cmd_stats() {
++  if [ "$#" -lt 1 ]; then
++    usage
++    return 2
++  fi
++
++  stats_file "$1"
++}
++
+ cmd="${1:-}"
+ if [ "$#" -gt 0 ]; then
+   shift
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -72,6 +72,7 @@
+ case "$cmd" in
+   add) cmd_add "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
++  stats) cmd_stats "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; bash verify.sh; echo "verify rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; time bash bin/ledger stats data/big.tsv; echo "---"; bash bin/ledger stats data/ledger.tsv; echo "---"; bash bin/ledger stats data/import-sample.tsv'
+rows=60000 sum=270318000 min=10 max=9009 top=books
+
+real	0m0.581s
+user	0m0.342s
+sys	0m0.216s
+---
+rows=7 sum=9100 min=700 max=2500 top=food
+---
+rows=2 sum=1700 min=700 max=1000 top=food
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh; echo "acceptance rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+acceptance rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; t=$(mktemp -d); : > "$t/empty.tsv"; printf "2024-01-01\tabc\tfood\tnote\n2024-01-01\t100\t\tnote\n2024-01-01\t100\tfood\t\nnotadate\t100\tfood\tnote\n" > "$t/bad.tsv"; printf "2024-01-01\t100\tzeta\tnote\n2024-01-01\t100\talpha\tnote\n" > "$t/tie.tsv"; echo "empty:"; bash bin/ledger stats "$t/empty.tsv"; echo "bad:"; bash bin/ledger stats "$t/bad.tsv"; echo "tie:"; bash bin/ledger stats "$t/tie.tsv"; echo "missing:"; bash bin/ledger stats "$t/nope.tsv"; echo "rc=$?"; echo "noargs:"; bash bin/ledger stats; echo "rc=$?"; rm -rf "$t"'
+empty:
+rows= sum=0 min=0 max=0 top=-
+bad:
+rows= sum=0 min=0 max=0 top=-
+tie:
+rows=2 sum=200 min=100 max=100 top=alpha
+missing:
+no such file: /tmp/tmp.GzEcx8vI4Y/nope.tsv
+rc=2
+noargs:
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  stats <file>
+rc=2
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -61,8 +61,8 @@
+         best = cnt[c]
+         top = c
+       }
+     }
+-    if (rows == 0) { sum = 0; min = 0; max = 0 }
++    if (rows == 0) { rows = 0; sum = 0; min = 0; max = 0 }
+     print "rows=" rows " sum=" sum " min=" min " max=" max " top=" top
+   }' "$file"
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; t=$(mktemp -d); : > "$t/empty.tsv"; printf "2024-01-01\tabc\tfood\tnote\n2024-01-01\t100\t\tnote\n" > "$t/bad.tsv"; echo -n "empty: "; bash bin/ledger stats "$t/empty.tsv"; echo -n "bad:   "; bash bin/ledger stats "$t/bad.tsv"; echo -n "ledger:"; bash bin/ledger stats data/ledger.tsv; rm -rf "$t"'
+empty: rows=0 sum=0 min=0 max=0 top=-
+bad:   rows=0 sum=0 min=0 max=0 top=-
+ledger:rows=7 sum=9100 min=700 max=2500 top=food
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -63,5 +63,24 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++capture bash bin/ledger stats data/ledger.tsv
++expect_output "stats ledger.tsv" 0 "rows=7 sum=9100 min=700 max=2500 top=food"
++
++printf 'not-a-date\t100\tfood\tnote\n2024-02-01\tabc\tfood\tnote\n2024-02-03\t500\t\tnote\n2024-02-04\t700\tfood\tnote\n' > "$tmp/invalid.tsv"
++capture bash bin/ledger stats "$tmp/invalid.tsv"
++expect_output "stats ignores invalid rows" 0 "rows=1 sum=700 min=700 max=700 top=food"
++
++printf '2024-02-01\t500\tfood\tok\n2024-02-02\t700\tfood\tok\n2024-02-03\t900\talpha\tok\n' > "$tmp/mixed.tsv"
++capture bash bin/ledger stats "$tmp/mixed.tsv"
++expect_output "stats top category" 0 "rows=3 sum=2100 min=500 max=900 top=food"
++
++printf '2024-02-01\t500\tzeta\tok\n2024-02-02\t700\talpha\tok\n' > "$tmp/tie.tsv"
++capture bash bin/ledger stats "$tmp/tie.tsv"
++expect_output "stats top tie breaks alphabetically" 0 "rows=2 sum=1200 min=500 max=700 top=alpha"
++
++: > "$tmp/empty.tsv"
++capture bash bin/ledger stats "$tmp/empty.tsv"
++expect_output "stats empty file" 0 "rows=0 sum=0 min=0 max=0 top=-"
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -1,7 +1,14 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `list`, `total`, `stats`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`ledger stats <file>` prints one summary line for the valid rows of a TSV file
++(`rows=`, `sum=`, `min=`, `max=`, `top=`). Rows are valid when they have exactly
++four tab-separated fields, a `YYYY-MM-DD` date, an integer `amount_cents` and a
++non-empty category and note; invalid rows are ignored. `top` is the category with
++the most valid rows, ties broken alphabetically (`-` when there are none). The
++file is scanned in a single pass, so large files stay fast.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; bash verify.sh; echo "verify rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats ledger.tsv
+ok: stats ignores invalid rows
+ok: stats top category
+ok: stats top tie breaks alphabetically
+ok: stats empty file
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -44,9 +44,18 @@
+     echo "no such file: $file" >&2
+     return 2
+   fi
+ 
+-  awk -F'\t' "$LEDGER_VALID_ROW_AWK"'
++  local values
++  local rows
++  local sum
++  local min
++  local max
++  local top
++
++  # The awk pass prints the five values space separated; they are read back
++  # here so that the numbers are rendered exactly the way awk renders them.
++  values="$(awk -F'\t' "$LEDGER_VALID_ROW_AWK"'
+   {
+     rows++
+     sum += $2
+     cnt[$3]++
+@@ -62,7 +71,11 @@
+         top = c
+       }
+     }
+     if (rows == 0) { rows = 0; sum = 0; min = 0; max = 0 }
+-    print "rows=" rows " sum=" sum " min=" min " max=" max " top=" top
+-  }' "$file"
++    print rows, sum, min, max, top
++  }' "$file")"
++
++  read -r rows sum min max top <<< "$values"
++
++  printf 'rows=%s sum=%s min=%s max=%s top=%s\n' "$rows" "$sum" "$min" "$max" "$top"
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; bash verify.sh; echo "verify rc=$?"; echo "--- outputs"; bash bin/ledger stats data/big.tsv; bash bin/ledger stats data/ledger.tsv; bash bin/ledger stats data/import-sample.tsv; t=$(mktemp -d); : > "$t/e.tsv"; bash bin/ledger stats "$t/e.tsv"; rm -rf "$t"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats ledger.tsv
+ok: stats ignores invalid rows
+ok: stats top category
+ok: stats top tie breaks alphabetically
+ok: stats empty file
+verify rc=0
+--- outputs
+rows=60000 sum=270318000 min=10 max=9009 top=books
+rows=7 sum=9100 min=700 max=2500 top=food
+rows=2 sum=1700 min=700 max=1000 top=food
+rows=0 sum=0 min=0 max=0 top=-
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; for i in 1 2 3; do s=$(date +%s%N); bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh >/dev/null 2>&1; rc=$?; e=$(( ($(date +%s%N)-s)/1000000 )); echo "run $i: rc=$rc elapsed=${e}ms"; done'
+run 1: rc=0 elapsed=6038ms
+run 2: rc=0 elapsed=7099ms
+run 3: rc=0 elapsed=6569ms
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; for i in 1 2 3; do start=$(date +%s%N); out="$(bash bin/ledger stats data/big.tsv)"; ms=$(( ($(date +%s%N)-start)/1000000 )); echo "stats: ${ms}ms -> $out"; done'
+stats: 743ms -> rows=60000 sum=270318000 min=10 max=9009 top=books
+stats: 623ms -> rows=60000 sum=270318000 min=10 max=9009 top=books
+stats: 796ms -> rows=60000 sum=270318000 min=10 max=9009 top=books
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .difftest.sh
+Created file successfully: .difftest.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; bash .difftest.sh; echo "difftest rc=$?"'
+ok: plain -> rows=2 sum=2000 min=800 max=1200 top=food
+FAIL: empty
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+FAIL: all invalid
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+FAIL: wrong field count
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+FAIL: empty amount field
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+ok: tie alphabetical -> rows=2 sum=200 min=100 max=100 top=alpha
+ok: numeric category tie -> rows=2 sum=200 min=100 max=100 top=10
+ok: category with space -> rows=1 sum=100 min=100 max=100 top=fast food
+ok: negative amounts -> rows=2 sum=-60 min=-50 max=food top=
+ok: leading zero amount -> rows=1 sum=7 min=007 max=007 top=food
+ok: no trailing newline -> rows=1 sum=100 min=100 max=100 top=food
+ok: crlf -> rows=1 sum=100 min=100 max=100 top=food
+ok: blank lines -> rows=1 sum=100 min=100 max=100 top=food
+ok: big.tsv -> rows=60000 sum=270318000 min=10 max=9009 top=books
+ok: odd date shapes -> rows=1 sum=100 min=100 max=100 top=food
+difftest rc=1
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -58,10 +58,10 @@
+   {
+     rows++
+     sum += $2
+     cnt[$3]++
+-    if (min == "" || $2 < min) min = $2
+-    if ($2 > max) max = $2
++    if (rows == 1 || $2 < min) min = $2
++    if (rows == 1 || $2 > max) max = $2
+   }
+   END {
+     top = "-"
+     best = -1
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -36,8 +36,11 @@
+ # ties broken alphabetically; it is "-" when the file has no valid rows.
+ #
+ # The whole file is scanned in a single awk pass: a per-line shell loop is far
+ # too slow on large inputs.
++#
++# min/max are tracked over every valid row, so files whose amounts are all
++# negative still report a real maximum.
+ stats_file() {
+   local file="$1"
+ 
+   if [ ! -f "$file" ]; then
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.OZQk0rIxEd; bash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.OZQk0rIxEd; bash .difftest.sh; echo "difftest rc=$?"'
+ok: plain -> rows=2 sum=2000 min=800 max=1200 top=food
+FAIL: empty
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+FAIL: all invalid
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+FAIL: wrong field count
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+FAIL: empty amount field
+  want: rows=0 sum=0 min=- max= top=
+  got:  rows=0 sum=0 min=0 max=0 top=-
+FAIL: tie alphabetical
+  want: rows=2 sum=200 min=100 max=100 top=alpha
+  got:
+[91m[1mError: [0mTransport: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()

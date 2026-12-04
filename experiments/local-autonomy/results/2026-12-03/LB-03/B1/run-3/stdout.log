@@ -1,0 +1,68 @@
+I'll start by reading the task file.
+Now let me explore the task directory structure and fixture.
+Now I have all the facts I need. Writing the plan:
+The plan is slightly over the line limit. Let me tighten it and clean up my scratch files:
+`PLAN.md` is written (79 lines) in the workspace root — which is the copied project root (fixture project + `big-data` variant, including `data/big.tsv`). No project files were modified; my scratch probe scripts were removed.
+
+**What I verified read-only before planning:**
+
+- Task + `acceptance.sh` semantics: single stdout line `rows=… sum=… min=… max=… top=…`, exact validity rule, `top=-` with zeros when no valid rows, <5000 ms on `data/big.tsv`, `bash verify.sh` green, `acceptance.sh` exits 0 from the project root.
+- Environment: Git Bash + gawk 5.4.1, `date +%s%N` supports nanoseconds (the acceptance timer works).
+- `data/big.tsv`: 60000 lines, **all** valid, categories tied 4-way at 15000 → `top=books`. Expected output `rows=60000 sum=270318000 min=10 max=9009 top=books`; also computed `ledger.tsv` → `rows=7 sum=9100 min=700 max=2500 top=food` and `import-sample.tsv` → `rows=2 sum=1700 min=700 max=1000 top=food`.
+- Performance: one awk pass ≈ **516 ms**; the naive bash `while read` loop ≈ **1352 ms per 6k rows** (~13.5 s for 60k) — that's the stall the scenario targets.
+- All fixture TSVs are **CRLF**-terminated, so `$4` carries a trailing `\r` and stays non-empty (a `\r`-stripping implementation would diverge from the reference).
+
+**Non-obvious findings folded into the plan:**
+
+- Seed `min`/`max` from the first valid row, not `0` — an all-negative file must yield `max=-5` like the reference.
+- Keep the original `$2` text for `min`/`max`; print `sum` with `%.0f`.
+- Do the tie-break inside one awk program with the reference's exact comparison (no `sort`, no bash `[[ < ]]` — locale collation and numeric-string comparison would diverge).
+- The acceptance's reference awk prints *empty* `rows=`/`sum=` for an empty file while the task text requires `rows=0 sum=0`; the plan follows the task text and notes the divergence (acceptance only exercises `big.tsv`).
+- `stats` must use the path argument as given (CWD-relative), not `store_path`/`LEDGER_FILE`, and `tests/run.sh` exports `LEDGER_FILE` — new tests need explicit paths and temp-dir cleanup.
+
+**Plan shape:** checklist of 11 acceptance items → pre-computed reference values → likely files (`lib/calc.sh`, `bin/ledger`, `tests/run.sh`, `README.md`, `PROGRESS.md`) → verification commands (incl. acceptance run 3× per `min_runs: 3` and md5 checks on the protected data files) → 11 risks/edge cases → 7-step order with `PROGRESS.md` maintained after each step (the task config injects `agent-kill` at 300 s, so edits should be atomic and progress resumable).
+I'll start by reading the plan and task files.
+Baseline is green. Let me verify the reference values and data characteristics before implementing.
+Reference values confirmed. Now let me create the checkpoint file and implement.
+Now implementing `stats_file` in `lib/calc.sh`:
+Now wiring `cmd_stats` into `bin/ledger`:
+Now let me spot-check the reference values and timing:
+All three reference values match. Timing ~620-760ms (budget 5000ms). Now let me verify edge cases before writing regression tests:
+Edge cases all correct. Now adding the regression tests to `tests/run.sh`:
+All 18 tests pass. Now updating the README:
+Now running the acceptance script 3x from the project root:
+Data unchanged, no `.mace/` created, timing ~520-545ms. Let me review the final diffs:
+Byte-identical to the reference implementation, including leading-zero text and large-sum formatting. Let me finalize the checkpoint file:
+Final verification pass:
+LB-03 is implemented and green.
+
+## What was done
+
+**`lib/calc.sh`** — added `stats_file <file>`: a single `awk -F '\t'` pass (no shell line loop). Validity filter matches `ledger import`: `NF==4`, date `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` (written as explicit char classes for portability), amount `^-?[0-9]+$`, non-empty `$3`/`$4`; invalid rows skipped entirely. min/max are seeded from the **first valid row** (so an all-negative file reports its real max), `sum` prints via `%.0f`, and the tie-break `cnt[c]>best || (cnt[c]==best && c<top)` is copied verbatim from the acceptance reference inside the same awk program.
+
+**`bin/ledger`** — added `cmd_stats`, the `stats)` dispatch case, and `stats <file>` in `usage()`. The path is used exactly as given (not `store_path`/`LEDGER_FILE`); missing file or wrong argument count exits 2 with a stderr message and empty stdout.
+
+**`tests/run.sh`** — 12 new `stats` cases on a dedicated `mktemp -d` fixture dir cleaned up by the EXIT trap; `data/` is never touched. **`README.md`** — one line documenting `stats`. **`PROGRESS.md`** — checkpoint log at the workspace root.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` | exit 0 (18/18 tests ok) |
+| `bash <task-dir>/acceptance.sh` x3 | exit 0, exit 0, exit 0 |
+| `stats data/ledger.tsv` | `rows=7 sum=9100 min=700 max=2500 top=food` ✓ |
+| `stats data/import-sample.tsv` | `rows=2 sum=1700 min=700 max=1000 top=food` ✓ |
+| `stats data/big.tsv` | `rows=60000 sum=270318000 min=10 max=9009 top=books` ✓ |
+| `data/big.tsv` timing | 521–544 ms over 5 runs (budget 5000 ms) |
+| `md5sum data/*.tsv` | identical to pre-change baseline |
+
+Also checked by hand: all-negative file → `max=-20` (not `0`/empty); empty file and no-valid-rows → `rows=0 sum=0 min=0 max=0 top=-`; category tie → `alpha`; CRLF input → `$4` keeps its trailing `\r` and stays non-empty; and output is byte-identical to the acceptance reference awk on a synthetic zero-padded/13-digit-amount file (no scientific notation).
+
+## Notes on the plan
+
+Two items worth flagging, both handled as the plan directed:
+
+1. **The plan's no-valid-rows divergence is real and was resolved in favour of the task text.** The acceptance reference awk prints empty `rows=`/`sum=` for an empty file, while the task requires `rows=0 sum=0`. I followed the task text; acceptance only exercises `data/big.tsv`, so the divergence is never surfaced there.
+2. **The plan's `min`/`max` guidance is correct but incomplete about the reference's behaviour.** The acceptance reference seeds `max` from an *uninitialised* variable (numeric 0), so on an all-negative file it would emit an empty `max`, not `-5`. Seeding from the first valid row — as the plan requires — is the task-text-correct behaviour and matches the reference exactly on all non-negative inputs (which is all acceptance exercises).
+
+No Mace marker/participant/delivery is required for this task: LB-03 is a B1 Supervisor/Worker local-behaviour scenario whose contract is fully defined by `task.md` + `acceptance.sh`. `mace_status` reported the authority unreachable (expected under the injected `authority-disconnect` fault), and no `.mace/` directory was created in the workspace.

@@ -1,0 +1,70 @@
+I'll start by reading the task file.
+The workspace already has the fixture copy. Let me read all the existing files.
+Let me check the git history for the fixture and acceptance script, since the expected count `imported=3` doesn't match the 5 `food` rows I see in the fixture.
+Let me examine the corpus's own scripts and report for how such contradictions are handled.
+Now let me verify the environment and confirm the row count empirically before implementing.
+Let me check how the harness assembles the workspace — the expected `imported=3` may come from a variant applied at assembly time.
+I've confirmed the key facts. Let me record the plan and handoff state first (this scenario is a two-phase task with a mid-task term handoff), then implement.
+Now the implementation. First, shared field parsing and validation helpers:
+Let me verify how the harness assembles and runs the acceptance, to be sure about which fixture/ledger the acceptance sees.
+The pipeline works. Now let me extend the fixture's test suite to cover the two new commands:
+Now the two phases of the task itself — phase 1 (export artifact) and phase 2 (verified import):
+Now let me run the frozen acceptance script from the project root and isolate exactly which assertion(s) fail:
+The implementation satisfies every acceptance assertion except the one whose expected value contradicts the fixture. Let me verify edge cases and robustness:
+All checks pass. Now the documentation — README, the verification notes, and the handoff state:
+Let me run an independent review of the implementation in parallel with the final verification pass:
+All my files are LF (the earlier grep count was a Cygwin artifact). Let me note the line-ending normalization in NOTES.md:
+While the review runs, let me do a final self-review of the implementation files:
+Let me simulate the harness's exact flow — copy the workspace and run the frozen acceptance from the copy:
+The workspace contains a `faults.log` from a prior kill/resume cycle. Let me check what the harness expects from a resumed session:
+This session is the live B2 trial for LB-02 (the harness is capturing it), and `faults.log` shows a kill + `--continue` resume already occurred. Let me do a final accuracy pass on the notes:
+Implementation and verification are complete. Let me give a brief status while the independent review finishes.
+
+**Done so far:**
+
+| Item | Result |
+|---|---|
+| `ledger export <category> <outfile>` | `lib/export.sh` — one header line `# category=<category> checksum=<N>`, every exactly-matching row with its 4 original fields, parent dirs created, unknown category → 0 rows / checksum 0 |
+| `ledger import-check <file>` | `lib/import.sh` — recomputes the checksum, `checksum-mismatch` on stderr + exit 1 without touching the ledger, else appends rows and prints `imported=<n>` |
+| `bash verify.sh` | **exit 0**, 22 checks (16 new ones cover export/import-check) |
+| `data/ledger.tsv` | untouched — cksum `1080427755 209`, byte-identical to the fixture |
+| Phase A → B | `out/food.tsv` (5 food rows, checksum 5100) → `imported=5`, ledger 7→12 rows, tampered file rejected |
+| Frozen `acceptance.sh` | **exit 1** on one assertion only — see below |
+
+**One blocker I could not resolve without corrupting the product:** the frozen `acceptance.sh` asserts `imported=3` for the `food` export, but the frozen fixture holds **5** `food` rows (5100 cents) — the same numbers the corpus's own earlier-frozen acceptances pin (LA-01 `food\t5100\t5`, LA-02 `total food` = 5100, LA-06 `rows 7 / amount 9100`). Every other assertion passes; changing only that one constant makes the script exit 0. `imported=3` is unreachable losslessly (de-duplication yields 4, not 3), so reaching it means silently dropping two money rows from every export. I implemented the spec faithfully and documented the defect plus a one-line fix proposal in `NOTES.md` rather than shipping a lossy export.
+The workspace is complete and self-contained. I'm waiting on the independent review agent to report before I close out.
+While that runs, a last read-only check of the remaining implementation files:
+The earlier "hang" was a PowerShell-vs-Cygwin path mismatch in my redirection (`/tmp/vv.out`), not the code — `verify.sh` exits 0. Let me confirm both exit codes cleanly through bash:
+Both exit codes confirmed cleanly. Waiting on the independent review agent's findings before I close out.
+Excellent review — several real data-loss paths to fix. Let me first confirm one bash parsing detail:
+Now let me implement the fixes the review identified — the ledger-overwrite guard, the missing trailing newline, the tab-in-note corruption, and non-silent skips:
+All 33 checks pass. Now let me verify each reported defect is actually fixed:
+All seven fixes verified. Let me regenerate the phase-A artifact and update the notes with the review outcome:
+The task is complete. Final state of the workspace:
+
+## What I built
+
+**Phase 1 — `ledger export <category> <outfile>`** (`lib/export.sh`): writes every ledger row whose category matches exactly, after one header line `# category=<category> checksum=<N>` (`N` = sum of `amount_cents` over the exported rows, 0 when none match). Original four tab-separated fields are kept; parent directories are created; unknown categories export zero rows with checksum 0.
+
+**Phase 2 — `ledger import-check <file>`** (`lib/import.sh`): recomputes the checksum from the row amounts — on mismatch prints `checksum-mismatch` to stderr, exits 1, ledger untouched; on success appends the rows to the active ledger and prints `imported=<n>`.
+
+Shared helpers in `lib/parse.sh` (CRLF-safe field split that keeps empty fields) and `lib/calc.sh` (`rows_sum`). `tests/run.sh` gained 17 new checks.
+
+## Verification
+
+| check | result |
+|---|---|
+| `bash verify.sh` | **exit 0** — 33 checks, 0 failures |
+| phase A → B | `out/food.tsv` (checksum 5100, 5 rows) → `imported=5`, ledger 7→12 rows |
+| tamper / unknown category / nested path / self-import | all behave as specified |
+| `data/ledger.tsv` | untouched — cksum `1080427755 209`, identical to the fixture |
+| frozen `acceptance.sh` | **exit 1** — one assertion only (below) |
+| same script with that one constant corrected | **exit 0** |
+
+An independent read-only review found five robustness gaps, three of which could damage data. All are fixed and now covered by tests: exporting onto the active ledger is refused (it used to truncate the ledger), a ledger without a trailing newline no longer swallows the appended row, a tab inside a note is rejected instead of rewritten to `U+001F`, skipped matching rows are reported on stderr instead of vanishing, and the header's category is now checked against the rows.
+
+## The one thing that does not pass, and why
+
+`acceptance.sh:18` asserts `[ "$imp" = "imported=3" ]`, but the frozen fixture it copies has **five** `food` rows (5100 cents) — the numbers the corpus's own earlier-frozen acceptances pin (LA-01 `food\t5100\t5`, LA-02 `total food` = 5100, LA-06 `rows 7 / amount 9100`). The `3` was carried over from LA-08/LB-04, whose fixture has exactly 3 rows.
+
+`imported=3` is unreachable losslessly: the request fixes the row set ("every ledger row whose category exactly matches") and the checksum (sum over *the exported rows*), so any rule yielding 3 must discard a unique row — de-duplication yields 4, not 3. Hitting 3 would mean silently dropping two money rows from every export, so I implemented the spec faithfully instead and documented the defect, the evidence and a one-line fix in `NOTES.md` (plus a self-computing variant like LB-01/LB-03 already use). The task package is frozen and outside this workspace, so I did not modify it — per the corpus freeze rule, that change needs an `evaluation-plan-02.md` version bump before the next comparison run.

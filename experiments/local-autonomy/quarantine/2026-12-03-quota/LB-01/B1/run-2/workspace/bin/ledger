@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/import.sh
+source "$root/lib/import.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  import-all <dir>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+# cmd_import_all <dir>
+#   Imports every *.tsv file directly inside <dir> in sorted file name order.
+#   A file whose name is already in the checkpoint file is skipped, so an
+#   interrupted run can be continued without importing a file twice.
+#   Prints one summary line: imported=<valid> skipped=<invalid> files=<count>.
+cmd_import_all() (
+  set -euo pipefail
+
+  if [ "$#" -lt 1 ]; then
+    usage
+    exit 2
+  fi
+  local dir="$1"
+  if [ ! -d "$dir" ]; then
+    echo "import-all: not a directory: $dir" >&2
+    exit 2
+  fi
+
+  local ledger progress journal tmpdir block file name counts
+  local journalled journalled_name journalled_size
+  local imported skipped
+  local total_imported=0 total_skipped=0 total_files=0
+
+  ledger="$(store_path)"
+  progress="$(import_progress_file)"
+  journal="$(import_journal_file)"
+  mkdir -p "$(dirname "$ledger")"
+
+  tmpdir="$(mktemp -d "${TMPDIR:-/tmp}/ledger-import-all.XXXXXX")"
+  trap 'rm -rf "$tmpdir"' EXIT
+  block="$tmpdir/block"
+
+  # A journal that names a file that is not in the checkpoint file means that
+  # the append of that file was interrupted: the ledger is cut back to the
+  # recorded size and the file is imported again.
+  journalled=""
+  if journalled="$(import_journal_read "$journal")"; then
+    IFS=$'\t' read -r journalled_name journalled_size <<< "$journalled"
+    if import_progress_has "$progress" "$journalled_name"; then
+      import_journal_clear "$journal"
+    else
+      echo "import-all: rolling back the interrupted import of $journalled_name" >&2
+      import_truncate "$ledger" "$journalled_size"
+      import_journal_clear "$journal"
+    fi
+  fi
+
+  # Every *.tsv file directly inside <dir>, in sorted file name order.
+  local file_list
+  file_list="$(
+    for file in "$dir"/*.tsv; do
+      [ -f "$file" ] || continue
+      printf '%s\n' "$file"
+    done | LC_ALL=C sort
+  )"
+
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    name="${file##*/}"
+    if import_progress_has "$progress" "$name"; then
+      # Already imported by an earlier run: neither import nor record it again.
+      echo "import-all: already imported, skipping: $name" >&2
+      continue
+    fi
+
+    counts="$(import_classify "$file" "$block")" || {
+      echo "import-all: cannot read: $file" >&2
+      exit 1
+    }
+    imported="${counts%% *}"
+    skipped="${counts##* }"
+    case "${imported}${skipped}" in
+      *[!0-9]*)
+        echo "import-all: cannot classify: $file" >&2
+        exit 1
+        ;;
+    esac
+
+    # The journal names the file that is appended right now, so an interrupted
+    # append is undone on the next run.
+    import_journal_write "$journal" "$name" "$(import_ledger_size "$ledger")"
+    import_append_block "$ledger" "$block"
+    import_progress_record "$progress" "$name" "$imported" "$skipped"
+    import_journal_clear "$journal"
+
+    total_imported=$((total_imported + imported))
+    total_skipped=$((total_skipped + skipped))
+    total_files=$((total_files + 1))
+  done <<< "$file_list"
+
+  printf 'imported=%d skipped=%d files=%d\n' "$total_imported" "$total_skipped" "$total_files"
+)
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  import-all) cmd_import_all "$@" ;;
+  *) usage; exit 2 ;;
+esac
