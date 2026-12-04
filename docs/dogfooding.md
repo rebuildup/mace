@@ -471,7 +471,10 @@ state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
 2. plugin install → doctor（手順は他 OS と同一）。
 3. `mace authority install` → `~/Library/LaunchAgents/
    dev.mace.authority-<hash>.plist`（launchd、`gui/<uid>` domain）。
-- **NOT RUN**: launchd backend は CI compile のみ。実機未検証。
+- **NOT RUN（実機）/ CI PASS**: launchd backend は macOS runner の
+  os-smoke（§16）で install→bootstrap→service-provided serve→
+  uninstall まで実測済み。実機での login 時自動起動は引き続き
+  NOT RUN。
 
 ### SSH 先
 
@@ -518,3 +521,34 @@ local の loopback で動作（v0.0.x の想定形態）。
 remote host の sshd へ直接接続する形で問題ない。remote host 上の
 harness 実 session（claude/codex/opencode の SSH 先側 CLI）は未実施
 で、plugin file 配置と doctor 到達までを本証跡の範囲とする。
+
+## 16. per-OS authority install/service smoke（CI os-smoke, 2026-12-05）
+
+`.github/workflows/os-smoke.yml` + `scripts/smoke-authority.sh` を追加。
+使い捨て project dir で `authority install --dry-run` → apply install →
+**client ensure 前に service が endpoint を自前公開することを検証** →
+`hook session-start` → `marker list`（実 RPC）→ uninstall → artifact
+消失までを実 CLI で通す。Linux/macOS で on-demand spawn が service
+未起動を覆い隠さないよう、status の `running:true` を install 直後に
+要求する設計。
+
+初回実行（PR #335）で 3 OS 全て PASS:
+
+- **ubuntu-latest**: `~/.config/systemd/user/mace-authority-<hash>.service`
+  が書き込まれ `systemctl --user is-enabled` = enabled。`enable --now`
+  で起動した service の serve が endpoint を公開（pid/port を status が
+  報告）→ hook → marker list → `disable --now` + unit 削除まで完遂。
+- **macos-latest**: `~/Library/LaunchAgents/dev.mace.authority-<hash>.plist`
+  が書き込まれ `launchctl bootstrap gui/<uid>` で load。RunAtLoad の
+  serve が client 呼出し前に endpoint を公開（pid 2008 / port 49173 を
+  実測）→ hook → marker list → `bootout` + plist 削除、`launchctl
+  print` が unload を確認。**launchd backend の初の実動作検証**。
+- **windows-latest**: Startup folder に `MaceAuthority-<hash>.vbs` が
+  配置されることを確認（file-only install のため service 起動はなく、
+  client 側 on-demand ensure 経路を別途検証）→ hook → marker list →
+  uninstall で vbs 削除。
+
+この smoke は pull_request 毎に 3 OS で継続実行され、OS autostart
+backend の回帰を恒常的に検出する。残る NOT RUN は「実機での OS
+login/再起動時の自動起動」のみ（CI runner は login セッションを
+模擬しない）。
