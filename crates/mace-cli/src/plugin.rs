@@ -466,18 +466,12 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                     && run_tool("claude", &["plugin", "list"])
                         .map(|o| o.contains("mace"))
                         .unwrap_or(false);
-                (
-                    cli,
-                    format!(
-                        "{}{}",
-                        if installed {
-                            "plugin installed"
-                        } else {
-                            "cli present, plugin not detected"
-                        },
-                        note
-                    ),
-                )
+                let state = match (cli, installed) {
+                    (true, true) => "plugin installed".to_string(),
+                    (true, false) => "cli present, plugin not detected".to_string(),
+                    (false, _) => "cli not found".to_string(),
+                };
+                (cli, format!("{state}{note}"))
             }
             "codex" => {
                 let cli = which("codex");
@@ -485,18 +479,12 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                     && run_tool("codex", &["plugin", "list", "--json"])
                         .map(|o| o.contains("mace"))
                         .unwrap_or(false);
-                (
-                    cli,
-                    format!(
-                        "{}{}",
-                        if installed {
-                            "plugin installed"
-                        } else {
-                            "cli present, plugin not detected"
-                        },
-                        note
-                    ),
-                )
+                let state = match (cli, installed) {
+                    (true, true) => "plugin installed".to_string(),
+                    (true, false) => "cli present, plugin not detected".to_string(),
+                    (false, _) => "cli not found".to_string(),
+                };
+                (cli, format!("{state}{note}"))
             }
             "opencode" => {
                 let p = opencode_plugin_path();
