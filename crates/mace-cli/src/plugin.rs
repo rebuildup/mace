@@ -518,7 +518,12 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
     } else {
         for c in checks {
-            println!("{}: {} — {}", c["harness"], c["cli"], c["detail"]);
+            println!(
+                "{}: {} — {}",
+                c["harness"].as_str().unwrap_or("?"),
+                c["cli"].as_bool().unwrap_or(false),
+                c["detail"].as_str().unwrap_or("?")
+            );
         }
     }
     ExitCode::SUCCESS
