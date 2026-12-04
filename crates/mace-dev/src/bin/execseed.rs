@@ -113,10 +113,13 @@ fn main() -> ExitCode {
                 last_observed_at: None,
             };
             store.upsert_execution(&e).map_err(|e| e.to_string())?;
-            println!("{}", serde_json::json!({
-                "execution_id": execution_id.to_string(),
-                "state": format!("{state:?}").to_lowercase(),
-            }));
+            println!(
+                "{}",
+                serde_json::json!({
+                    "execution_id": execution_id.to_string(),
+                    "state": format!("{state:?}").to_lowercase(),
+                })
+            );
             Ok(())
         })(),
         "set-state" => (|| {
@@ -131,10 +134,13 @@ fn main() -> ExitCode {
                 .ok_or_else(|| "execution not found".to_string())?;
             e.state = state;
             store.upsert_execution(&e).map_err(|e| e.to_string())?;
-            println!("{}", serde_json::json!({
-                "execution_id": execution_id.to_string(),
-                "state": format!("{state:?}").to_lowercase(),
-            }));
+            println!(
+                "{}",
+                serde_json::json!({
+                    "execution_id": execution_id.to_string(),
+                    "state": format!("{state:?}").to_lowercase(),
+                })
+            );
             Ok(())
         })(),
         other => {
