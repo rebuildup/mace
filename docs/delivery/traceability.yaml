@@ -213,14 +213,34 @@
         "EG-04",
         "EG-05"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "in_progress",
+      "evidence_refs": [
+        "experiments/native-binding/gate/capability-matrix.yaml",
+        "experiments/native-binding/gate/binding-contract-mapping.md",
+        "experiments/native-binding/gate/native-integration-evidence.md",
+        "experiments/native-binding/gate/supported-harness-manifest.yaml",
+        "experiments/native-binding/results/2026-11-30/XH-07/",
+        "experiments/native-binding/results/2026-11-30/XH-08/",
+        "experiments/native-binding/results/2026-11-30/XH-09/",
+        "experiments/native-binding/results/2026-11-30/XH-10/",
+        "experiments/native-binding/results/2026-12-01/XH-11/",
+        "experiments/native-binding/results/2026-12-01/XH-12/",
+        "experiments/native-binding/results/2026-12-01/XH-13/",
+        "experiments/native-binding/results/2026-12-01/XH-14/",
+        "docs/dogfooding.md",
+        "https://github.com/rebuildup/mace/pull/252",
+        "https://github.com/rebuildup/mace/pull/141",
+        "https://github.com/rebuildup/mace/pull/279",
+        "https://github.com/rebuildup/mace/pull/280",
+        "https://github.com/rebuildup/mace/pull/284",
+        "https://github.com/rebuildup/mace/pull/287"
+      ],
+      "notes": "Evidence artifacts converged 2026-12-01 (gate docs refreshed with codex verified matrix, XH-01〜14 heterogeneous/unguided/native-tool coordination and resume-leg evidence, #216 mace watch binding-owned wake/resume, #251 watcher-owned native_accepted; #110 closed). 2026-12-04 refresh recorded candidate product bindings landed on release-0-1-0 (M1-08 PR #279 / M1-09 PR #280 / M1-10 advisory runners PR #284/#287, merge commits 3c94215/89a48e8/dc87b75/37fc30c) as implementation evidence only — not capability certification per ADR-0011. Awaiting explicit human Sign-off per M0-07; release-0-0-2 freeze SHA ab39097 (PR #141 head 23afd0b, docs-only tail after freeze; code freeze SoT is release-0-0-2 docs/release/v0.0.2-verification.md)."
     },
     "M1-01": {
       "issue": 9,
       "title": "Domain型・状態機械・境界Traitの契約固定",
-      "depends_on": [
-        8
-      ],
+      "depends_on": [],
       "design_ids": [
         "FR-01",
         "FR-02",
@@ -258,7 +278,7 @@
         "F-18",
         "F-24"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-06": {
       "issue": 10,
@@ -291,7 +311,7 @@
         "F-13",
         "F-26"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-02": {
       "issue": 11,
@@ -326,7 +346,7 @@
         "F-24",
         "F-26"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-03": {
       "issue": 12,
@@ -358,7 +378,7 @@
         "F-12",
         "F-27"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-04": {
       "issue": 13,
@@ -391,7 +411,7 @@
         "F-24",
         "F-25"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-05": {
       "issue": 14,
@@ -424,7 +444,7 @@
         "F-09",
         "F-15"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-07": {
       "issue": 15,
@@ -462,16 +482,18 @@
         "F-16",
         "F-26"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-08": {
       "issue": 16,
       "title": "初期Native Binding Aの正式接続を実装",
       "depends_on": [
-        8,
         9,
         10,
         15
+      ],
+      "acceptance_depends_on": [
+        8
       ],
       "design_ids": [
         "FR-07",
@@ -505,16 +527,18 @@
         "F-16",
         "F-25"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "in_progress"
     },
     "M1-09": {
       "issue": 17,
       "title": "初期Native Binding Bの正式接続を実装",
       "depends_on": [
-        8,
         9,
         10,
         15
+      ],
+      "acceptance_depends_on": [
+        8
       ],
       "design_ids": [
         "FR-07",
@@ -548,7 +572,7 @@
         "F-16",
         "F-25"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "in_progress"
     },
     "M1-10": {
       "issue": 18,
@@ -577,7 +601,7 @@
         "F-20",
         "A-11"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "in_progress"
     },
     "M1-11": {
       "issue": 19,
@@ -619,7 +643,7 @@
         "F-17",
         "F-23"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-12": {
       "issue": 20,
@@ -646,7 +670,7 @@
         "F-24",
         "F-26"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-13": {
       "issue": 21,
@@ -706,7 +730,7 @@
         "F-25",
         "F-26"
       ],
-      "implementation_status": "not_started"
+      "implementation_status": "completed_reported"
     },
     "M1-14": {
       "issue": 22,
@@ -1564,7 +1588,7 @@
       "title": "GitHub運用設定とネイティブ依存メタデータをreconcile",
       "depends_on": [],
       "design_ids": [],
-      "implementation_status": "not_started",
+      "implementation_status": "completed_reported",
       "depends_on_work_units": [
         "M0-01"
       ]

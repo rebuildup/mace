@@ -1,0 +1,22 @@
+{
+  "probe_id": "A-08",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "強制中断",
+  "result": "verified",
+  "observations": [
+    "turn/interrupt request 送信後、turn/completed が status=interrupted で返り turn が終端する"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-08/codex/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "interrupt は進行中 turn のみに有効。完了済み turn への interrupt は未検証"
+  ]
+}

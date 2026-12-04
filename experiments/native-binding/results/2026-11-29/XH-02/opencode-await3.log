@@ -1,0 +1,156 @@
+[0m
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const delivery = await tools.mace_await({ participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\", timeout_ms: 300000 });\nreturn delivery;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"try {\n  const delivery = await tools.mace_await({ participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\", timeout_ms: 300000 });\n  return { ok: true, type: typeof delivery, value: delivery ?? null };\n} catch (e) {\n  return { ok: false, error: String(e) };\n}"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"try {\n  const s = await tools.mace_status();\n  return { ok: true, type: typeof s, value: s ?? null };\n} catch (e) {\n  return { ok: false, error: String(e) };\n}"} 
+> build · seaglass-alpha-free
+[0m$ [0mmace --help
+Mace coordination tool
+
+Usage: mace.exe [OPTIONS] <COMMAND>
+
+Commands:
+  authority    Authority / host lifecycle
+  marker       Marker management
+  participant  Participant management
+  target       Target management
+  delivery     Delivery inspection
+  events       Event streams
+  streams      Streams listing
+  evidence     Verification evidence
+  doctor       Environment diagnostics
+  hook         Harness lifecycle hook handlers (invoked by plugin hooks)
+  plugin       Harness-native plugin packaging and lifecycle (ADR-0008)
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+  -V, --version              Print version
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery --help
+Delivery inspection
+
+Usage: mace.exe delivery [OPTIONS] <COMMAND>
+
+Commands:
+  submit   Submit a delivery from a JSON file (WireDelivery shape)
+  inspect  Inspect a delivery
+  list     List deliveries (receiver-side mailbox discovery)
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery list --help
+List deliveries (receiver-side mailbox discovery)
+
+Usage: mace.exe delivery list [OPTIONS]
+
+Options:
+      --json                       Machine-readable JSON output
+      --marker <MARKER>            Filter by marker id
+      --endpoint <ENDPOINT>        Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+      --participant <PARTICIPANT>  Filter by participant address
+      --state <STATE>              Filter by state (pending|dispatching|host_accepted|delivered|consumed|failed|unknown)
+      --limit <LIMIT>              Max results
+  -h, --help                       Print help
+[0m$ [0mmace doctor
+ok   endpoint_file (critical) — C:\Users\rebui\Desktop\mace\.mace\authority.json
+ok   authority (critical) — host_instance="authority-local" protocol=0.0.1
+ok   sqlite (critical) — C:\Users\rebui\Desktop\mace\.mace\authority.db readable
+ok   binding  — claude-agent-acp: C:\Users\rebui\.bun\bin\claude-agent-acp.exe
+ok   binding  — claude: C:\Users\rebui\AppData\Local\mise\installs\claude\2.1.332\claude.exe
+ok   binding  — opencode: C:\Users\rebui\AppData\Local\mise\installs\npm-opencode-cli\2.4.2~aube~fa420459457f4008\node_modules\.bin\opencode.cmd
+ok   binding  — codex: C:\Users\rebui\AppData\Local\mise\installs\codex\0.172.0\bin\codex.exe
+ok   version  — mace-cli 0.0.1 protocol v1
+doctor: healthy
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery list --json --participant bbbbbbbb-0000-4000-8000-0000000000b2
+{
+  "deliveries": [
+    {
+      "address": {
+        "kind": "participant",
+        "participant_id": "bbbbbbbb-0000-4000-8000-0000000000b2"
+      },
+      "attempt": 0,
+      "delivery_id": "d2222222-0000-4000-8000-000000000002",
+      "execution_id": "e2222222-0000-4000-8000-000000000002",
+      "expected_generation": 0,
+      "marker_id": "88d7d816-666b-4248-bb98-554ff0ae9332",
+      "mode": "normal",
+      "payload_digest": "sha256:02",
+      "payload_ref": "task:compute-fib7",
+      "state": "pending"
+    }
+  ]
+}
+> build · seaglass-alpha-free
+[0m$ [0m[guid]::NewGuid().ToString(); [guid]::NewGuid().ToString()
+6335e695-2e8b-48b4-acf5-629522917ece
+bd040062-9b5e-406e-ac9d-f8cf556e2e13
+> build · seaglass-alpha-free
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/mace-reply-fib7.json
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/mace-reply-fib7.json
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery submit C:\Users\rebui\AppData\Local\Temp\opencode\mace-reply-fib7.json
+delivery "6335e695-2e8b-48b4-acf5-629522917ece": "pending"
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery list --json --participant aaaaaaaa-0000-4000-8000-0000000000c1
+{
+  "deliveries": [
+    {
+      "address": {
+        "kind": "participant",
+        "participant_id": "aaaaaaaa-0000-4000-8000-0000000000c1"
+      },
+      "attempt": 0,
+      "delivery_id": "6335e695-2e8b-48b4-acf5-629522917ece",
+      "execution_id": "bd040062-9b5e-406e-ac9d-f8cf556e2e13",
+      "expected_generation": 0,
+      "marker_id": "88d7d816-666b-4248-bb98-554ff0ae9332",
+      "mode": "native_reply",
+      "payload_digest": "sha256:03",
+      "payload_ref": "reply:fib7=13",
+      "state": "pending"
+    }
+  ]
+}
+[0m$ [0mmace delivery inspect 6335e695-2e8b-48b4-acf5-629522917ece --json
+{
+  "attempts": 0,
+  "delivery_id": "6335e695-2e8b-48b4-acf5-629522917ece",
+  "last_error": null,
+  "state": "pending"
+}
+> build · seaglass-alpha-free
+Done. Here's the outcome:
+
+**1. Received task.** The `mace_await` tool in this environment errored with `s is not an Object. (evaluating '"output"in s')` (tried twice), so I fell back to the equivalent CLI `mace delivery list`. There was a pending delivery for participant `bbbbbbbb-0000-4000-8000-0000000000b2`:
+
+- `payload_ref`: `task:compute-fib7` (also `delivery_id` `d2222222-…-000000000002`, `marker_id` `88d7d816-666b-4248-bb98-554ff0ae9332`, `payload_digest` `sha256:02`, `expected_generation` 0)
+
+**2. Computed.** `fib(7) = 13` (with `fib(0)=0, fib(1)=1`).
+
+**3. Submitted reply.** Wrote `C:\Users\rebui\AppData\Local\Temp\opencode\mace-reply-fib7.json` and ran `mace delivery submit <file>`. Payload:
+
+```json
+{
+  "delivery_id": "6335e695-2e8b-48b4-acf5-629522917ece",
+  "marker_id": "88d7d816-666b-4248-bb98-554ff0ae9332",
+  "execution_id": "bd040062-9b5e-406e-ac9d-f8cf556e2e13",
+  "expected_generation": 0,
+  "address": { "kind": "participant", "participant_id": "aaaaaaaa-0000-4000-8000-0000000000c1" },
+  "mode": "native_reply",
+  "payload_ref": "reply:fib7=13",
+  "payload_digest": "sha256:03"
+}
+```
+
+**Result:** `mace delivery submit` returned `delivery "6335e695-2e8b-48b4-acf5-629522917ece": "pending"`. `mace delivery inspect` confirms the delivery is recorded with `state: "pending"`, `last_error: null`, and `mace delivery list` shows it in participant `aaaaaaaa-0000-4000-8000-0000000000c1`'s mailbox with `payload_ref: reply:fib7=13`. "Pending" means queued for participant A to consume; no error was reported.

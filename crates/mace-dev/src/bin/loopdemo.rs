@@ -144,7 +144,7 @@ fn main() {
     // Session bindings: native session <-> execution (TD §17).
     for (eid, sid) in [(exec_a, &sid_a), (exec_b, &sid_b)] {
         store
-            .reserve_session(SessionBindingId::new(), "acp", sid, eid, "t0")
+            .reserve_session(SessionBindingId::new(), "acp", sid, eid, None, "t0")
             .expect("reserve session");
     }
     check(
@@ -294,7 +294,8 @@ fn main() {
             "payload_ref": "demo/stale",
             "payload_digest": format!("sha256:{}", "0".repeat(64))
         }}),
-    );
+    )
+    .with_operation(OperationId::new());
     let stale = authority::dispatch(&store, &req);
     check(
         "stale_generation_rejected",

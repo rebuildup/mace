@@ -282,6 +282,29 @@ fn validate_structure(doc: &Value) -> Vec<String> {
                 "depends_on must be an array of issue numbers",
             ),
         }
+        if let Some(v) = unit.get("acceptance_depends_on") {
+            match v {
+                Value::Array(items) => {
+                    for (i, d) in items.iter().enumerate() {
+                        match as_u64(Some(d)) {
+                            Some(n) if n > 0 => {}
+                            _ => err(
+                                &mut errs,
+                                &ctx,
+                                format!(
+                                    "acceptance_depends_on[{i}] must be a positive issue number"
+                                ),
+                            ),
+                        }
+                    }
+                }
+                _ => err(
+                    &mut errs,
+                    &ctx,
+                    "acceptance_depends_on must be an array of issue numbers",
+                ),
+            }
+        }
         if let Some(Value::Array(items)) = unit.get("depends_on_work_units") {
             for (i, d) in items.iter().enumerate() {
                 match d.as_str() {
@@ -308,18 +331,20 @@ fn validate_structure(doc: &Value) -> Vec<String> {
         }
     }
 
-    // depends_on issue numbers must resolve to a work unit issue.
+    // depends_on / acceptance_depends_on issue numbers must resolve to a work unit issue.
     for (name, unit) in work_units {
         let ctx = format!("work_units.{name}");
-        if let Some(Value::Array(items)) = unit.get("depends_on") {
-            for d in items {
-                if let Some(n) = as_u64(Some(d)) {
-                    if !issue_owner.contains_key(&n) {
-                        err(
-                            &mut errs,
-                            &ctx,
-                            format!("depends_on issue {n} has no owning work unit"),
-                        );
+        for field in ["depends_on", "acceptance_depends_on"] {
+            if let Some(Value::Array(items)) = unit.get(field) {
+                for d in items {
+                    if let Some(n) = as_u64(Some(d)) {
+                        if !issue_owner.contains_key(&n) {
+                            err(
+                                &mut errs,
+                                &ctx,
+                                format!("{field} issue {n} has no owning work unit"),
+                            );
+                        }
                     }
                 }
             }
@@ -330,12 +355,14 @@ fn validate_structure(doc: &Value) -> Vec<String> {
     let mut graph: HashMap<String, Vec<String>> = HashMap::new();
     for (name, unit) in work_units {
         let mut deps = Vec::new();
-        if let Some(Value::Array(items)) = unit.get("depends_on") {
-            for d in items {
-                if let Some(n) = as_u64(Some(d)) {
-                    if let Some(owner) = issue_owner.get(&n) {
-                        if owner != name {
-                            deps.push(owner.clone());
+        for field in ["depends_on", "acceptance_depends_on"] {
+            if let Some(Value::Array(items)) = unit.get(field) {
+                for d in items {
+                    if let Some(n) = as_u64(Some(d)) {
+                        if let Some(owner) = issue_owner.get(&n) {
+                            if owner != name {
+                                deps.push(owner.clone());
+                            }
                         }
                     }
                 }

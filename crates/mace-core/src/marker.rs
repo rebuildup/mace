@@ -103,6 +103,15 @@ impl Marker {
         self.status.is_terminal()
     }
 
+    /// Whether normal mailbox delivery must be held (TD 8.2/15): while a
+    /// transfer is `Transferring`, and after commit until activation is
+    /// confirmed (`committed_transfer_id` stays set through
+    /// `ActivationFailedOrUnknown`/`Blocked` reconciliation). Activation-
+    /// mode and native-reply deliveries are exempt.
+    pub fn holds_normal_delivery(&self) -> bool {
+        self.status == MarkerStatus::Transferring || self.committed_transfer_id.is_some()
+    }
+
     /// Applies an event, mutating status/bearer/generation/term fields and
     /// returning side effects. Rejects illegal transitions explicitly.
     ///
@@ -128,6 +137,9 @@ impl Marker {
                     bearer_execution_id,
                 },
             ) => {
+                if self.term_seq >= u64::from(self.term_budget.total_term_budget) {
+                    return Err(MarkerReject::BudgetExhausted);
+                }
                 // Ownership epoch increments on acquisition (TD 9.4).
                 self.current_generation = self
                     .current_generation
@@ -164,6 +176,11 @@ impl Marker {
                 self.status = MarkerStatus::Active;
             }
             (MarkerStatus::Evaluating, MarkerEvent::RenewAccepted { term_id }) => {
+                if self.consecutive_terms >= self.term_budget.max_consecutive_terms
+                    || self.term_seq >= u64::from(self.term_budget.total_term_budget)
+                {
+                    return Err(MarkerReject::BudgetExhausted);
+                }
                 // Old advisory/term IDs are rejected by the caller before this
                 // event is constructed; here we bind the accepted term.
                 self.current_term_id = Some(*term_id);
@@ -262,7 +279,9 @@ impl Marker {
         if self.bearer_execution_id != Some(bearer) {
             return Err(MarkerReject::MissingBearer);
         }
-        if self.consecutive_terms >= self.term_budget.max_consecutive_terms {
+        if self.consecutive_terms >= self.term_budget.max_consecutive_terms
+            || self.term_seq >= u64::from(self.term_budget.total_term_budget)
+        {
             return Err(MarkerReject::BudgetExhausted);
         }
         self.current_term_id = Some(term_id);
@@ -307,6 +326,9 @@ impl Marker {
                 event: "commit_transfer_replay_mismatch",
             });
         }
+        if self.term_seq >= u64::from(self.term_budget.total_term_budget) {
+            return Err(MarkerReject::BudgetExhausted);
+        }
         self.current_generation = self
             .current_generation
             .checked_add(1)
@@ -325,13 +347,88 @@ impl Marker {
         Ok(fx)
     }
 
+    /// Acquires the technical exclusivity lease (TD 9.4). Requires a live
+    /// bearer on a non-terminal marker; the ownership generation is
+    /// unchanged — lease and epoch are separate fences. Acquiring after a
+    /// [`LeaseState::Fenced`] state is the explicit revalidation path.
+    pub fn acquire_lease(
+        &mut self,
+        lease_id: LeaseId,
+        ttl: std::time::Duration,
+        now: crate::time::MonoMillis,
+    ) -> Result<(), MarkerReject> {
+        if self.status.is_terminal() || self.bearer_execution_id.is_none() {
+            return Err(MarkerReject::MissingBearer);
+        }
+        self.lease_state = LeaseState::Active {
+            lease_id,
+            expires_at: now
+                .0
+                .checked_add(ttl.as_millis() as u64)
+                .map(crate::time::MonoMillis)
+                .unwrap_or(now),
+        };
+        self.revision = self.revision.saturating_add(1);
+        Ok(())
+    }
+
+    /// Extends the active lease. The lease id must match the recorded one
+    /// and the lease must not have expired; a fenced or absent lease cannot
+    /// be renewed — re-acquire instead. Generation is unchanged (TD 9.4:
+    /// lease updates never move the ownership epoch).
+    pub fn renew_lease(
+        &mut self,
+        lease_id: LeaseId,
+        ttl: std::time::Duration,
+        now: crate::time::MonoMillis,
+    ) -> Result<(), MarkerReject> {
+        match &self.lease_state {
+            LeaseState::Active {
+                lease_id: held,
+                expires_at,
+            } if *held == lease_id && *expires_at > now => {
+                self.lease_state = LeaseState::Active {
+                    lease_id,
+                    expires_at: now
+                        .0
+                        .checked_add(ttl.as_millis() as u64)
+                        .map(crate::time::MonoMillis)
+                        .unwrap_or(now),
+                };
+                self.revision = self.revision.saturating_add(1);
+                Ok(())
+            }
+            _ => Err(MarkerReject::IllegalTransition {
+                from: self.status,
+                event: "renew_lease",
+            }),
+        }
+    }
+
+    /// Fences the lease when its monotonic deadline has passed (TD 9.4:
+    /// suspend/clock discontinuity requires revalidation, never inferred
+    /// renewal). Returns `true` when the state actually changed.
+    pub fn fence_expired_lease(&mut self, now: crate::time::MonoMillis) -> bool {
+        let expired = matches!(
+            &self.lease_state,
+            LeaseState::Active { expires_at, .. } if *expires_at <= now
+        );
+        if expired {
+            self.lease_state = LeaseState::Fenced;
+            self.revision = self.revision.saturating_add(1);
+        }
+        expired
+    }
+
     fn start_new_term(
         &mut self,
         fx: &mut MarkerEffects,
         now: crate::time::Timestamp,
         new_term_id: &mut dyn FnMut() -> TermId,
     ) -> Result<(), MarkerReject> {
-        if self.consecutive_terms >= self.term_budget.max_consecutive_terms {
+        if self.consecutive_terms >= self.term_budget.max_consecutive_terms
+            || self.term_seq >= u64::from(self.term_budget.total_term_budget)
+        {
             return Err(MarkerReject::BudgetExhausted);
         }
         let bearer = self
@@ -613,5 +710,112 @@ mod tests {
         )
         .unwrap();
         assert_eq!(m2.current_generation, 2);
+    }
+
+    fn active_marker() -> Marker {
+        let mut m = marker();
+        let bearer = ExecutionId::new();
+        m.apply(
+            MarkerEvent::OwnershipAcquired {
+                bearer_execution_id: bearer,
+            },
+            Timestamp(0),
+            &mut ids(),
+        )
+        .unwrap();
+        m
+    }
+
+    #[test]
+    fn lease_acquire_sets_active_without_moving_generation() {
+        let mut m = active_marker();
+        let generation = m.current_generation;
+        let lease = LeaseId::new();
+        m.acquire_lease(
+            lease,
+            std::time::Duration::from_secs(60),
+            crate::time::MonoMillis(0),
+        )
+        .unwrap();
+        match m.lease_state {
+            LeaseState::Active {
+                lease_id,
+                expires_at,
+            } => {
+                assert_eq!(lease_id, lease);
+                assert_eq!(expires_at, crate::time::MonoMillis(60_000));
+            }
+            ref other => panic!("expected active lease, got {other:?}"),
+        }
+        assert_eq!(m.current_generation, generation);
+    }
+
+    #[test]
+    fn lease_acquire_requires_bearer() {
+        let mut m = marker(); // Unowned, no bearer
+        assert_eq!(
+            m.acquire_lease(
+                LeaseId::new(),
+                std::time::Duration::from_secs(60),
+                crate::time::MonoMillis(0)
+            ),
+            Err(MarkerReject::MissingBearer)
+        );
+    }
+
+    #[test]
+    fn lease_renew_extends_deadline_and_rejects_mismatch() {
+        let mut m = active_marker();
+        let lease = LeaseId::new();
+        let ttl = std::time::Duration::from_secs(60);
+        m.acquire_lease(lease, ttl, crate::time::MonoMillis(0))
+            .unwrap();
+        let generation = m.current_generation;
+        // Wrong lease id cannot renew.
+        assert!(matches!(
+            m.renew_lease(LeaseId::new(), ttl, crate::time::MonoMillis(10_000)),
+            Err(MarkerReject::IllegalTransition { .. })
+        ));
+        // Correct id at t=30s extends to t=90s; generation unchanged.
+        m.renew_lease(lease, ttl, crate::time::MonoMillis(30_000))
+            .unwrap();
+        match m.lease_state {
+            LeaseState::Active { expires_at, .. } => {
+                assert_eq!(expires_at, crate::time::MonoMillis(90_000))
+            }
+            _ => panic!("lease must stay active"),
+        }
+        assert_eq!(m.current_generation, generation);
+        // At t=95s the lease is expired: renew is refused, fencing applies.
+        assert!(matches!(
+            m.renew_lease(lease, ttl, crate::time::MonoMillis(95_000)),
+            Err(MarkerReject::IllegalTransition { .. })
+        ));
+        assert!(m.fence_expired_lease(crate::time::MonoMillis(95_000)));
+        assert_eq!(m.lease_state, LeaseState::Fenced);
+        // Fenced lease cannot be renewed; re-acquire is the recovery path.
+        assert!(matches!(
+            m.renew_lease(lease, ttl, crate::time::MonoMillis(96_000)),
+            Err(MarkerReject::IllegalTransition { .. })
+        ));
+        m.acquire_lease(LeaseId::new(), ttl, crate::time::MonoMillis(96_000))
+            .unwrap();
+        assert!(matches!(m.lease_state, LeaseState::Active { .. }));
+        assert_eq!(m.current_generation, generation);
+    }
+
+    #[test]
+    fn fence_expired_lease_is_idempotent() {
+        let mut m = active_marker();
+        m.acquire_lease(
+            LeaseId::new(),
+            std::time::Duration::from_secs(60),
+            crate::time::MonoMillis(0),
+        )
+        .unwrap();
+        assert!(!m.fence_expired_lease(crate::time::MonoMillis(30_000)));
+        assert!(m.fence_expired_lease(crate::time::MonoMillis(60_000)));
+        assert!(!m.fence_expired_lease(crate::time::MonoMillis(60_000)));
+        assert_eq!(m.lease_state, LeaseState::Fenced);
     }
 }

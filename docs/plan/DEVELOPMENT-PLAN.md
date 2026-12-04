@@ -1,5 +1,31 @@
 # Mace 開発計画
 
+## 現行ゴール（2026-11-30、#119）
+
+**Maceを日常の開発に組み込み、エージェントが共通の目的を保持したまま、ハーネスやデバイスを越えて自律的に仕事を継続できる製品にする。** v0.0.1 は公開済み（PR #91、main 56da35f、#99 還流済み）。以下は開発順序と公開単位の決定であり、Concept v1.0・Technical Design Final の要求変更ではない。
+
+### G1 — v0.0.2: 自動協調を実用にする
+
+- #110 と #98 を優先する。PR #118 の配送契約・永続化・CLI・plugin を再利用し、Host/Binding が配送、結果照合、通知、再開を自動で進める。手動 transition、モデルの自主的な CLI / mace_await 選択を正常経路の前提としない。
+- Claude Code と OpenCode を優先候補とし、Codex の正式拡張点も活用する。ACP/MCP は選択可能な手段であり統一要件ではない。正式 plugin の導入・更新・解除を維持する。候補変更は実測根拠に従う。
+- XH-03 相当の異種協調を実タスクで実証する。同一 Marker と Git の ObjectiveAnchor を保持し、委譲・待機・結果返却・再開・任期境界での所有権移動まで確認する。実現できないネイティブ境界は明示し、部分実証と #8 の成立を混同しない。
+- 既存の状態機械、権限、世代 fencing、Unknown/再照合、冪等性、スコープ分離を保持する。複数プロジェクトと Marker を混同せず、切断・重複・タイムアウト・再起動の対象契約を検証する。
+- 実装成果を release-0-0-2 に統合し、公開候補を freeze。各 crate・plugin の配布契約と実環境からの導入を検証し、対象 release PR の承認後に公開する。配布版を Mace 自身と実際の別プロジェクトで利用し、手動介入・失敗・復旧・未対応能力を記録する。公開前に不可能な検証は公開直後に実施し、未実施を PASS としない。
+
+### G2 — v0.1.0: 本来の製品成立
+
+release-0-1-0 では基盤改善を還流し、#98 Stage 1 の実証と #8 の Evidence Gate を収束させる。外部実行、個別 Probe、CLI 協調はネイティブ異種委譲の代替証跡にしない。#8 の sign-off を M1〜M3 全体の着工条件にしない。Evidence Gate は能力成立・正式サポート認定の境界であり、Issue/traceability では実装依存と受入依存を分離する（ADR-0011）。未確定のネイティブ能力に直接依存する製品 Binding の正式認定だけを #8 に紐付け、M1-08/M1-09 の候補Binding実装は実装依存の成立後に #8 sign-off を待たず進める。独立した基盤改善・成立性実証・契約準備・Domain/wire/Runtime 実装は #8 非依存で進める。M1〜M3、AC-01〜15 を既存契約のまま満たし、異種・複数デバイス・複数 Marker・安全な復旧・実タスク比較による価値を確認する。v0.0.x は完成条件を縮小しない段階公開とする。
+
+### 実行と停止の規則
+
+1. 起動・再開時に Git の正本、現在の release head、関連 Issue/PR、依存・証跡を照合し、現在のゴールを妨げる最重要の未達を選ぶ。
+2. 必要な作業は既存 Issue を更新するか、新しい実装単位だけを Issue 化する。担当範囲を分離して並列化し、局所検証・レビュー・通常 ticket の自律統合まで進める。計画や報告を作っただけで完了しない。
+3. 統合版または配布版で実タスクを回し、発見した問題を修正・回帰検証する。Probe の数ではなく自動協調の完遂、介入、時間・コスト、復旧、ネイティブ能力の維持を既存 TD の評価契約に沿って記録する。
+4. 候補の品質保証・公開・後続還流を反復する。通常 ticket の重い検証は候補 freeze 後に集約する。承認待ち、利用枠、外部障害で一部が止まっても、独立した作業に移る。停止は全ゴール達成、独立した作業が尽きた実ブロッカー、明示停止、または安全・権限上の必要時のみ。実行環境の終了時は Git/Issue/PR に再開点を保存する。
+5. M0-07/M1-14/M3-07 の Sign-off と各 release→main の明示承認は維持する。環境変数や CLI ガードのみを人間の承認の代替としない。v0.0.1 の承認を後続 release へ流用しない。実費・認証・不可逆操作は既存権限を越えない。
+
+この節が現行の優先順位と進行方針の正本。以下の初期計画・検査は履歴を含み、現況は GitHub の Issue/PR/traceability と照合する。各 Issue が詳細な実装範囲・受入条件を所有する。
+
 Concept v1.0 / Technical Design v1.0 Finalを参照する。v0.0.1 基盤リリース（`release-0-0-1`、ADR-0007）を v0.1.0 に先行させ、M0 の未確定事項に依存しない Core・wire 契約・SQLite・管理 CLI・provisional ACP binding を crates.io 公開可能な状態で提供する。v0.1.0 の製品成立条件（M0〜M3、AC-01〜15）は変更しない。M0-01完了（d3bf32e、Windows setup/test/lint/buildは初期化報告）。M0-02は正本とIssue/traceabilityの整備。RC1のM0-02 fixtureはM0-02aとして分離し、それ以外のIDを変更しない。全M0〜M3をrelease-0-1-0に統合する。
 
 | Gate | Scope | Exit |
@@ -19,7 +45,7 @@ Concept v1.0 / Technical Design v1.0 Finalを参照する。v0.0.1 基盤リリ�
 |---|---|---|
 | M0-02 | [#1](https://github.com/rebuildup/mace/issues/1), [PR #2](https://github.com/rebuildup/mace/pull/2) | 正本と計画の統合 |
 | M0 | [#3–#8](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M0-), [#44](https://github.com/rebuildup/mace/issues/44) | fixture #3 → probes #4–#6 → Advisory #7 → Gate #8; #44で初期機械検証 |
-| M1 | [#9–#22](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M1-) | #8 → #9 Domain → #10 Wire → 依存実装 → #21統合 → #22比較ゲート |
+| M1 | [#9–#22](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M1-) | #9 Domain → #10 Wire → 依存実装（製品 Binding の正式認定のみ #8 待ち、候補実装は可）→ #21統合 → #22比較ゲート |
 | M2 | [#23–#34](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M2-) | #22 → SSH/Host/Outbox/Grant/Git/Transfer → #34実証 |
 | M3 | [#35–#42](https://github.com/rebuildup/mace/issues?q=is%3Aissue+M3-) | #34 → 評価・検証・配布・文書 → #42 RC freeze |
 | Operations | [#43](https://github.com/rebuildup/mace/issues/43) | main保護・merge method・native dependency metadata・Linearのreconcile |

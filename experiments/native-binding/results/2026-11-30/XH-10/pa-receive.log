@@ -1,0 +1,28 @@
+[0m
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_status();"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const items = await search(\"mace_await mace_send\");\nreturn items;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const delivery = await tools.mace_await({\n  participant_id: \"aaaaaaaa-0000-4000-8000-0000000000a1\",\n  delivery_id: \"54cb176c-282c-42f0-a0f6-5a83e0246a42\",\n  timeout_ms: 5000\n});\nreturn delivery;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const result = await tools.mace_complete({\n  delivery_id: \"54cb176c-282c-42f0-a0f6-5a83e0246a42\",\n  result_ref: \"reply:answer=42\",\n  result_digest: \"sha256:6727aba77c7e63bf51f7ae4e0c1d03e617c420a749c5d4a8fe917b01dbd559d1\"\n});\nreturn result;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_status();"} 
+> build · seaglass-alpha-free
+Done. Here's what I found and did:
+
+**Check:** `mace_status` showed **1 actionable delivery** addressed to me (participant `aaaaaaaa-0000-4000-8000-0000000000a1`) on marker `1cbddf97-404b-4174-a261-b4d2604cd7bc`.
+
+**Received delivery** (fetched via `mace_await`, state `delivered`):
+- `delivery_id`: `54cb176c-282c-42f0-a0f6-5a83e0246a42`
+- `mode`: `native_reply`
+- `originator`: `bbbbbbbb-0000-4000-8000-0000000000b2` (participant B)
+- `reply_to`: `7647bde8-68b9-45cf-9ae7-b984144d8bc8` (my earlier work order to B)
+- `payload_ref`: `reply:answer=42` — **B's answer is 42**
+- `payload_digest`: `sha256:6727aba77c7e63bf51f7ae4e0c1d03e617c420a749c5d4a8fe917b01dbd559d1`
+- `attempt`: 0, `expected_generation`: 1
+
+**Acknowledged & completed:** called `mace_complete` with the delivery ID, `result_ref: reply:answer=42`, and the payload digest → state changed to **`consumed`**.
+
+**Final status:** `mace_status` now shows no actionable deliveries for me; 1 active marker remains.

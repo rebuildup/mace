@@ -37,20 +37,73 @@ pub fn default_endpoint_path() -> PathBuf {
         .join("authority.json")
 }
 
-/// Binds 127.0.0.1:0, writes the endpoint file, and serves connections
-/// forever (one thread per connection). Returns the bound port.
+/// User-level endpoint file shared by every project on this machine,
+/// colocated with the plugin bundle cache. `serve` publishes here too so
+/// clients whose cwd/env cannot see the project `.mace` copy (for example
+/// an MCP server spawned without the caller's environment, XH-13) can
+/// still discover the authority. Last writer wins when several
+/// authorities run on one machine; project-scoped candidates are tried
+/// first, so this is only a last resort.
+pub fn shared_endpoint_path() -> PathBuf {
+    let home = std::env::var_os("HOME")
+        .or_else(|| std::env::var_os("USERPROFILE"))
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."));
+    home.join(".local")
+        .join("share")
+        .join("mace")
+        .join("authority.json")
+}
+
+/// Ordered endpoint file candidates for client discovery: the resolved
+/// `primary` (explicit flag / `MACE_ENDPOINT` / default) first, then the
+/// other canonical locations. Deduplicated; used by `serve` to publish
+/// and by `rpc_failover` to recover from stale copies left behind by an
+/// authority restart on a different port or path.
+pub fn endpoint_candidates(primary: &Path) -> Vec<PathBuf> {
+    let mut out: Vec<PathBuf> = vec![primary.to_path_buf()];
+    let mut push = |p: PathBuf| {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    };
+    if let Ok(dir) = std::env::var("MACE_STATE_DIR") {
+        push(Path::new(&dir).join("authority.json"));
+    }
+    if let Ok(cwd) = std::env::current_dir() {
+        push(cwd.join(".mace").join("authority.json"));
+    }
+    push(shared_endpoint_path());
+    out
+}
+
+fn write_endpoint_file(path: &Path, info: &EndpointInfo) -> std::io::Result<()> {
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    let bytes = serde_json::to_vec_pretty(info)?;
+    let tmp = path.with_extension("tmp");
+    std::fs::write(&tmp, &bytes)?;
+    std::fs::rename(&tmp, path)
+}
+
+/// Binds 127.0.0.1 (fixed `port` when given, otherwise ephemeral :0),
+/// writes the endpoint file, and serves connections forever (one thread
+/// per connection). Returns the bound port.
 pub fn serve(
     host: Arc<Host>,
     endpoint_path: &Path,
     db_path: Option<&Path>,
+    port: Option<u16>,
 ) -> std::io::Result<u16> {
-    let listener = TcpListener::bind("127.0.0.1:0")?;
+    let bind = match port {
+        Some(p) => format!("127.0.0.1:{p}"),
+        None => "127.0.0.1:0".to_string(),
+    };
+    let listener = TcpListener::bind(&bind)?;
     let port = listener.local_addr()?.port();
     listener.set_nonblocking(false)?;
 
-    if let Some(parent) = endpoint_path.parent() {
-        std::fs::create_dir_all(parent)?;
-    }
     let info = EndpointInfo {
         port,
         pid: std::process::id(),
@@ -58,7 +111,12 @@ pub fn serve(
         host_version: env!("CARGO_PKG_VERSION").to_string(),
         db_path: db_path.map(|p| p.to_string_lossy().to_string()),
     };
-    std::fs::write(endpoint_path, serde_json::to_vec_pretty(&info)?)?;
+    // Publish to every canonical discovery location so clients resolving
+    // any of them see this instance even when their cwd/env differs from
+    // the server's (#110/XH-13 stale endpoint copy recovery).
+    for target in endpoint_candidates(endpoint_path) {
+        write_endpoint_file(&target, &info)?;
+    }
 
     for stream in listener.incoming() {
         match stream {
@@ -158,9 +216,51 @@ fn pid_alive(pid: u32) -> bool {
 
 /// One blocking RPC round-trip over a fresh connection.
 pub fn rpc(endpoint_path: &Path, request: &JsonRpcRequest) -> Result<Value, RpcError> {
+    rpc_timeout(endpoint_path, request, Duration::from_secs(30))
+}
+
+/// RPC with endpoint failover: tries `primary` first, then the other
+/// canonical endpoint files from [`endpoint_candidates`]. Falls back only
+/// on connect-stage failures (missing/unreadable file, stale pid,
+/// refused connection); a reachable endpoint that answers with a
+/// protocol or remote error is authoritative and is not bypassed.
+pub fn rpc_failover(
+    primary: &Path,
+    request: &JsonRpcRequest,
+    read_timeout: Duration,
+) -> Result<Value, RpcError> {
+    rpc_try_candidates(&endpoint_candidates(primary), request, read_timeout)
+}
+
+fn rpc_try_candidates(
+    candidates: &[PathBuf],
+    request: &JsonRpcRequest,
+    read_timeout: Duration,
+) -> Result<Value, RpcError> {
+    let mut last_connect = None;
+    for candidate in candidates {
+        match rpc_timeout(candidate, request, read_timeout) {
+            Ok(v) => return Ok(v),
+            Err(e @ (RpcError::Io(_) | RpcError::Protocol(_) | RpcError::Remote { .. })) => {
+                return Err(e);
+            }
+            Err(e) => last_connect = Some(e),
+        }
+    }
+    Err(last_connect.unwrap_or(RpcError::Connect("no endpoint candidates".into())))
+}
+
+/// One blocking RPC round-trip with an explicit read timeout. Long-poll
+/// methods such as `delivery.await` need a timeout exceeding their server
+/// side wait.
+pub fn rpc_timeout(
+    endpoint_path: &Path,
+    request: &JsonRpcRequest,
+    read_timeout: Duration,
+) -> Result<Value, RpcError> {
     let stream = connect(endpoint_path).map_err(|e| RpcError::Connect(e.to_string()))?;
     stream
-        .set_read_timeout(Some(Duration::from_secs(30)))
+        .set_read_timeout(Some(read_timeout))
         .map_err(|e| RpcError::Io(e.to_string()))?;
     let mut reader = std::io::BufReader::new(
         stream
@@ -204,3 +304,119 @@ impl std::fmt::Display for RpcError {
 }
 
 impl std::error::Error for RpcError {}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mace_protocol::methods;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    static TEST_DIR_SEQ: AtomicU32 = AtomicU32::new(0);
+
+    fn test_dir(name: &str) -> PathBuf {
+        let n = TEST_DIR_SEQ.fetch_add(1, Ordering::SeqCst);
+        let dir = std::env::temp_dir().join(format!(
+            "mace-net-test-{}-{}-{}",
+            name,
+            std::process::id(),
+            n
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn dead_port() -> u16 {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().port()
+    }
+
+    fn endpoint_info(port: u16) -> EndpointInfo {
+        EndpointInfo {
+            port,
+            pid: std::process::id(),
+            protocol_version: mace_protocol::types::PROTOCOL_VERSION,
+            host_version: "test".into(),
+            db_path: None,
+        }
+    }
+
+    /// Minimal serve loop that publishes only the given endpoint file, so
+    /// tests do not touch the canonical discovery locations.
+    fn spawn_test_server(dir: &Path) -> PathBuf {
+        let host: &'static Arc<Host> = Box::leak(Box::new(Arc::new(Host::in_memory().unwrap())));
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let endpoint = dir.join("authority.json");
+        write_endpoint_file(&endpoint, &endpoint_info(port)).unwrap();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                match stream {
+                    Ok(stream) => {
+                        let host = Arc::clone(host);
+                        std::thread::spawn(move || {
+                            let _ = serve_stream(stream, host);
+                        });
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        endpoint
+    }
+
+    #[test]
+    fn endpoint_candidates_primary_first_dedup_shared_last() {
+        let primary = PathBuf::from("/tmp/custom-ep.json");
+        let candidates = endpoint_candidates(&primary);
+        assert_eq!(candidates[0], primary);
+        assert_eq!(candidates.last().unwrap(), &shared_endpoint_path());
+        let mut deduped = candidates.clone();
+        deduped.dedup();
+        assert_eq!(candidates.len(), deduped.len());
+    }
+
+    #[test]
+    fn rpc_try_candidates_fails_over_stale_endpoint() {
+        let dir = test_dir("failover");
+        let live = spawn_test_server(&dir);
+        // Stale copy: live pid but a port nothing listens on.
+        let stale = dir.join("stale.json");
+        write_endpoint_file(&stale, &endpoint_info(dead_port())).unwrap();
+
+        let req = JsonRpcRequest::new(methods::method::HOST_STATUS, Value::Null);
+        let res = rpc_try_candidates(&[stale, live], &req, Duration::from_secs(5))
+            .expect("failover should reach the live endpoint");
+        assert!(res.get("host_instance_id").is_some() || res.is_object());
+    }
+
+    #[test]
+    fn rpc_try_candidates_primary_error_is_authoritative() {
+        let dir = test_dir("authoritative");
+        let live = spawn_test_server(&dir);
+        let stale = dir.join("stale.json");
+        write_endpoint_file(&stale, &endpoint_info(dead_port())).unwrap();
+
+        // Unknown method: the reachable endpoint's error must be
+        // returned, not bypassed to the next candidate.
+        let req = JsonRpcRequest::new("no.such.method", Value::Null);
+        let err = rpc_try_candidates(&[live, stale], &req, Duration::from_secs(5))
+            .expect_err("remote error expected");
+        assert!(matches!(
+            err,
+            RpcError::Remote { .. } | RpcError::Protocol(_)
+        ));
+    }
+
+    #[test]
+    fn rpc_try_candidates_all_stale_returns_connect_error() {
+        let dir = test_dir("allstale");
+        let a = dir.join("a.json");
+        let b = dir.join("b.json");
+        write_endpoint_file(&a, &endpoint_info(dead_port())).unwrap();
+        write_endpoint_file(&b, &endpoint_info(dead_port())).unwrap();
+        let req = JsonRpcRequest::new(methods::method::HOST_STATUS, Value::Null);
+        let err = rpc_try_candidates(&[a, b], &req, Duration::from_secs(5))
+            .expect_err("all endpoints dead");
+        assert!(matches!(err, RpcError::Connect(_)));
+    }
+}

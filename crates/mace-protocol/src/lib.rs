@@ -18,6 +18,6 @@ pub mod types;
 pub use canonical::{content_digest, verify_digest};
 pub use codec::{MAX_FRAME_BYTES, decode_frame, encode_frame};
 pub use error::{ErrorCode, ProtocolError};
-pub use jsonrpc::{JsonRpcError, JsonRpcId, JsonRpcRequest, JsonRpcResponse};
+pub use jsonrpc::{JsonRpcError, JsonRpcId, JsonRpcNotification, JsonRpcRequest, JsonRpcResponse};
 pub use methods::*;
 pub use types::*;
