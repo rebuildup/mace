@@ -48,10 +48,26 @@ capability probe とは別に、Mace 自身の delivery loop を介した claude
 
 capability probe とは別に、delivery loop の外部イベント起点 wake/resume を `mace watch` で実装・実機検証した。binding 側 watcher が `delivery.await` を保持し、delivery 到着を検出すると `--wake-command`（harness resume/notify の deployment 宣言）を dispatch する。受理した wake dispatch に対しては watcher 自身が `native_accepted` を報告するため（#251 / PR #252）、resumed session が accept を報告するために Mace CLI を選ぶ必要はない。`consumed` への遷移は resumed session / plugin の binding 報告（`delivery.complete` / `mace_complete`）に委ね、operator 手動 CLI を正常経路の前提としない。auto-bind → 実 opencode session resume → `consumed` まで自律完結した smoke は `docs/dogfooding.md` と Issue #110 の記録を参照。
 
+## 製品側候補 Binding の実装証跡（release-0-1-0、2026-12-04 追記）
+
+ADR-0011 に従い、#8 sign-off を待たずに実装依存（#9/#10/#15）の成立後に着手された候補 Binding が release-0-1-0 に land している。これらは **候補実装の証跡であり、正式サポート認定・verified 能力の宣言ではない**。capability matrix / manifest の verified/conditional/unverified 評価は M0 probe 証跡（2026-11-29〜12-01）に基づくまま変更しない。
+
+| 候補 | Issue | PR | merge commit | 内容 |
+|---|---|---|---|---|
+| Native Binding A（claude-code） | #16 (M1-08) | #279 | `3c94215` | stream-json プロトコル経由の正式接続。`crates/mace-bindings/src/claude_code.rs` + live contract test（`tests/claude_code_live.rs`、`MACE_CLAUDE_CMD` 設定時のみ実行） |
+| Native Binding B（opencode） | #17 (M1-09) | #280 | `89a48e8` | `opencode serve` HTTP API + `ServerAttach` 経由の正式接続。`crates/mace-bindings/src/opencode.rs` + live contract test（`tests/opencode_live.rs`） |
+| Advisory runner（claude-code） | #18 (M1-10) | #284 | `dc87b75` | read-only 強制隔離付き advisory runner（A-11 面の製品側実装） |
+| Advisory runner（opencode） | #18 (M1-10) | #287 | `37fc30c` | deny-all read-only 隔離付き advisory runner |
+
+- これらの PR は ticket-class として CI（fmt/clippy/test/lint）通過後に自律 landing されており、各々の局所検証証跡は PR 本文に記録されている。
+- #8 の受入条件（A-02/03/04/06/08/10 必須、ログ再読・独立レビュー・禁止抜け道確認、2 独立ハーネスの深いネイティブ接続証明）は本節の追加によって変更しない。候補 Binding の存在は「Binding 契約を実装・試験する土台ができた」ことの証跡であり、能力認定そのものではない。
+- M1-10 の残りスライス（advisory.request dispatch、`admin.marker.advise` wire surface、outcome の marker event commit）は PR #282/#283/#285/#286/#288 で land 済み。#18 の issue は #16/#17 の受入（#8 待ち）と併せて open のまま。
+
 ## 証跡対象 SHA
 
 - v0.0.2 RC freeze: `ab39097`（release-0-0-2 の最終コード head、PR #243 merge commit。Release PR #141 head `23afd0b` は freeze 以降が docs-only の evidence 追記のみ）
 - 旧 freeze pin `5252049` / PR #141 head `a4b5d2f` はその後の統合で `ab39097` へ更新済み。コード freeze の正本は release-0-0-2 の `docs/release/v0.0.2-verification.md`
+- release-0-1-0 系統の候補 Binding 層: 上表の merge commit（2026-12-02 時点）。本 gate 文書の 2026-12-04 更新時点の release-0-1-0 head は `9f2b822`（PR #308 merge）
 - 本 gate 文書の更新: release-0-1-0 系統（#8 branch）
 
 ## 独立レビュー・禁止抜け道確認
