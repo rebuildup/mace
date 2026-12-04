@@ -275,7 +275,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | Windows | plugin install→doctor→hook→delivery→session bind→watch auto-bind→wake | §5, §7, §9 | PASS |
 | WSL/Linux | build→on-demand authority→hook→plugin install→systemd service→復旧二経路 | §10 | PASS |
 | macOS | — | launchd backend は compile CI のみ | NOT RUN（実機なし） |
-| SSH 先 | — | M2-01/02/11 依存、最小経路は未実施 | NOT RUN |
+| SSH 先 | SSH 越しに remote host で CLI→authority→hook→plugin install→doctor | §15 | PASS（WSL host 実測） |
 
 ### 正式対応ハーネスと接続手順（#316）
 
@@ -475,9 +475,15 @@ state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
 
 ### SSH 先
 
-- v0.0.x 範囲外。authority は loopback TCP のみでリモート harness
-  からの直接接続は不可。M2-01/M2-02/M2-11 の remote 経路が前提。
-  **NOT RUN**。
+- v0.0.x の authority は loopback TCP のため、SSH 先 host 上で mace を
+  動かす形（remote host local の authority）を対象とする。SSH 越しに
+  remote harness が local authority へ直接繋ぐ経路は M2-01/M2-02/M2-11
+  依存で範囲外。
+- **実測（2026-12-05, §15）**: Windows から WSL2 Ubuntu の sshd
+  （port 2222）へ SSH し、remote host 上で `mace --version` →
+  `marker list`（authority on-demand spawn）→ `authority status` →
+  `hook session-start` → `plugin install opencode` → `plugin doctor`
+  まで完遂。SSH 先環境での通常導入経路は PASS。
 
 ### clean 環境からの再現
 
@@ -491,3 +497,24 @@ state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
   （`/proc/<pid>` 判定へ変更。無いと全 RPC が stale endpoint 化する）。
 - crates.io 経由の clean install smoke は publish 後に release
   verification で実施する。
+
+## 15. v0.0.3 SSH 先環境 smoke（2026-12-05, Windows → WSL2 Ubuntu sshd）
+
+Windows から `ssh -p 2222 basic@<wsl-ip>`（鍵認証）で WSL2 Ubuntu の
+sshd へ接続し、remote host 上で以下を実測。authority は SSH 先 host
+local の loopback で動作（v0.0.x の想定形態）。
+
+- `mace --version` → `mace 0.0.2`
+- `mace marker list` → authority が remote host の `~/ssh-proj/.mace/`
+  に on-demand spawn
+- `mace authority status` → pid/port/version を報告
+- `echo {} | mace hook session-start` → context JSON を返す
+- `mace plugin install --harness opencode` → remote の
+  `~/.config/opencode/plugins/mace.ts` に配置
+- `mace plugin doctor --harness opencode` → installed を報告
+
+備考: WSL2 の localhost port forwarding は間欠的に refused になる
+ことがあった（VM 側 sshd 再起動と関連する可能性）。実運用の SSH は
+remote host の sshd へ直接接続する形で問題ない。remote host 上の
+harness 実 session（claude/codex/opencode の SSH 先側 CLI）は未実施
+で、plugin file 配置と doctor 到達までを本証跡の範囲とする。
