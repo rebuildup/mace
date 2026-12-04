@@ -15,7 +15,8 @@ out="$(bash bin/ledger export food "$tmp/food.tsv")"
 head -1 "$tmp/food.tsv" | grep -q '^# category=food checksum=' || { echo "bad export header" >&2; exit 1; }
 
 imp="$(bash bin/ledger import-check "$tmp/food.tsv")"
-[ "$imp" = "imported=3" ] || { echo "unexpected import-check: $imp" >&2; exit 1; }
+# data/ledger.tsv has 5 food rows (incl. one duplicate lunch row)
+[ "$imp" = "imported=5" ] || { echo "unexpected import-check: $imp" >&2; exit 1; }
 
 # tampered checksum must be rejected
 cp "$tmp/food.tsv" "$tmp/bad.tsv"
