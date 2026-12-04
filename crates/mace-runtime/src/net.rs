@@ -134,7 +134,12 @@ fn read_endpoint(path: &Path) -> Result<EndpointInfo, ConnectError> {
 fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
-        // kill(pid, 0) semantics via /proc or signal 0.
+        // Linux: /proc needs no external binary (minimal containers may
+        // lack procps, so `kill -0` is not reliable there).
+        if Path::new("/proc").is_dir() {
+            return Path::new(&format!("/proc/{pid}")).exists();
+        }
+        // Other unixes (macOS): `kill -0` semantics via the kill binary.
         let rc = std::process::Command::new("kill")
             .args(["-0", &pid.to_string()])
             .stdout(std::process::Stdio::null())
