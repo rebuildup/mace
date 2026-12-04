@@ -38,9 +38,9 @@ endpoint ファイル（`{port, pid, protocol_version, host_version}`）が書�
   フォルダの hidden launcher）。unit/task 名は project の db path から生成し
   複数 project が衝突しない。`--dry-run` で定義内容を確認できる。
   `authority status` は service 登録状態も報告する。OS 再起動後の自動復帰は
-  service 登録と on-demand spawn の二経路で担保する設計だが、実際の OS
-  再起動→復帰の実測は NOT RUN（登録内容は install/`--dry-run` で検証済み。
-  Issue #314 参照）。
+  service 登録と on-demand spawn の二経路で担保する設計。Linux/WSL では
+  service kill → `systemctl --user start` → hook 発火まで実測済み（§10）。
+  literal な OS reboot の実測は NOT RUN（Issue #314 参照）。
 
 ## 2. プラグイン導入
 
@@ -226,3 +226,35 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   指示する guided 形であり、非誘導自発選択の証跡ではない（その証跡は
   XH-08/11/12/14 を参照）。本記録の目的は配布版の導入・hook・状態遷移・
   復旧性の確認である。
+
+## 10. v0.0.3 WSL/Linux 実機検証（2026-12-05, Ubuntu WSL2, release-0-0-3 + #314/#326）
+
+`~/mace-wsl` に release-0-0-3 head を clone し `cargo build -p mace-cli`。
+`~/mace-smoke` を project dir として以下を実測した。
+
+- **導入**: `mace 0.0.2`。`mace marker list` が authority 未起動を検出し
+  on-demand spawn（detached `authority serve`）→ `authority status` が
+  pid/port/version を報告。
+- **hook**: `echo '{}' | mace hook session-start` が実 authority の
+  marker 集計を `additionalContext` で返す（auto-ensure 経路）。
+- **plugin**: `mace plugin install --harness opencode` →
+  `~/.config/opencode/plugins/mace.ts` 配置、`plugin doctor` が installed
+  を報告。claude/codex は WSL から Windows 側 CLI を検出するが plugin 未導入
+  （`cli present, plugin not detected` と正しく報告）。
+- **OS service**: `mace authority install` が systemd user unit
+  （`~/.config/systemd/user/mace-authority-<hash>.service`、`enabled`）を
+  生成し `systemctl --user` で active を確認。`--dry-run` で定義内容を
+  事前確認可能。
+- **単一 instance guard（#326 で修正）**: on-demand 稼働中に service install
+  すると service 側 `serve` が endpoint を上書きして先行 process が孤児化
+  する不具合を実機で発見。`serve` 起動時の probe guard により 2 台目は
+  exit 0（systemd `inactive (dead)`、restart ループなし）。
+- **service 復旧経路**: 稼働中 authority を `kill` → `authority status` が
+  stale endpoint を正しく報告 → `systemctl --user start` で新 instance が
+  endpoint を再公開 → hook が service instance に対して発火。enabled unit
+  の boot 時起動は同一経路のため、OS 再起動相当の復旧はこの実測で担保
+  （literal な OS reboot のみ NOT RUN）。
+- **on-demand 復旧経路**: service instance を `kill` → `mace marker list`
+  が再 spawn して serving 再開。二経路の復旧を両方実測。
+- **uninstall**: `mace authority uninstall` で unit 除去・`systemctl` 側も
+  停止を確認。
