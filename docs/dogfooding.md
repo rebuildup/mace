@@ -258,3 +258,87 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   が再 spawn して serving 再開。二経路の復旧を両方実測。
 - **uninstall**: `mace authority uninstall` で unit 除去・`systemctl` 側も
   停止を確認。
+
+## 11. v0.0.3 実用化検証記録（2026-12-05, #316/#317/#318）
+
+実用化ゴール（#319）の環境別 Proof と、ハーネス正式接続・session 帰属の
+現状を集約する。PASS の証跡は §5/§7/§9/§10 および本節、未実施は NOT RUN。
+
+### 環境別 Proof matrix
+
+| 環境 | 導入→通常開発経路 | 証跡 | 状態 |
+| --- | --- | --- | --- |
+| Windows | plugin install→doctor→hook→delivery→session bind→watch auto-bind→wake | §5, §7, §9 | PASS |
+| WSL/Linux | build→on-demand authority→hook→plugin install→systemd service→復旧二経路 | §10 | PASS |
+| macOS | — | launchd backend は compile CI のみ | NOT RUN（実機なし） |
+| SSH 先 | — | M2-01/02/11 依存、最小経路は未実施 | NOT RUN |
+
+### 正式対応ハーネスと接続手順（#316）
+
+正式対応は **claude-code / codex / opencode** の 3 件で維持する
+（`mace plugin install|doctor|remove` が面倒を見る範囲）。接続手順の正本は
+§2（導入）→ §3（authority）→ §4（watch/bind）の流れで、各ハーネス共通:
+
+1. `mace plugin install --harness <h>` → `mace plugin doctor` で installed
+   と版整合（version skew 検出、#315）を確認。
+2. project dir で `mace authority ensure`（または任意の `mace` コマンドで
+   on-demand spawn）。`mace authority install` で OS 常駐化（任意）。
+3. harness 実 session 起動 → hook（SessionStart/UserPromptSubmit/Stop）が
+   `mace hook <event>` を呼び marker/delivery context を注入。
+4. delivery の native 遷移は hook の `native_accepted` ack と
+   `mace watch --bind/--auto-bind` の wake command が担う。
+
+ハーネス別の既知差異・未対応能力:
+
+- **claude-code**: hook stdin の `session_id` で session を識別可能
+  （resume は `--resume <id>` 系）。context 注入は `additionalContext`。
+  実 session での hook 発火・ack は §9 で実測済み。
+- **codex**: `codex plugin marketplace add` + `plugin add` で導入。
+  SessionStart hook 発火は §5 で確認済みだが turn 実行は quota で未検証
+  （NOT RUN の残件）。session 識別子の hook からの取得は未検証。
+- **opencode**: plugin file 配置型。`tools.mace_status()` tool と session
+  hook を提供。session id は `ses_*` 形式で `session bind --namespace
+  opencode --session-ref ses_*` に使えることを §5 で実測済み。
+- **MCP**: v0.0.x の plugin bundle は hook/tool 経路のみ。MCP server としての
+  公開は v0.0.x 範囲外（M1 系が所有）。
+
+### 自動セッション帰属（#317）
+
+通常開発経路での帰属は **明示 bind → 自動解決** の 2 段で構成される:
+
+- `mace session bind --namespace <harness> --session-ref <id>
+  --execution <uuid> [--participant <pid>]` で session binding を予約
+  （participant 未作成の executions が無い段階では `--participant` を付ける）。
+- `mace watch --auto-bind <pid>` が起動時に `admin.session.find` で
+  participant の active binding を解決し、delivery 到着時に
+  `{session_namespace}`/`{session_ref}` を wake command へ展開する。
+- binding は authority DB（SQLite）に永続化されるため authority 再起動を
+  跨いで維持される。released 済みは `session.find` の対象外。
+
+帰属できない境界（実装挙動と一致することを確認済み）:
+
+- **hook からの session_id 自動取得は未実装**: hook は harness から
+  `session_id` を含む JSON を stdin で受け取るが session binding を
+  自動作成しない。通常経路では
+  operator/binding 側が `session bind` を実行する（§4 の宣言型モデル）。
+  hook payload の session_id を bind に自動接続する拡張は将来判断。
+- **session 識別子が取れない harness**: binding を作れないため auto-bind
+  対象外。`--bind` の明示指定か participant 未解決のまま運用。
+- **resume 後の session 変化**: harness が resume で新 session id を発行
+  した場合、旧 binding は stale になる。wake command 側の resume 戦略は
+  deployment 責務（`{session_ref}` placeholder に新 id を渡す運用）。
+- **同一 session への複数 binding**: `(namespace, session_ref)` の
+  unreleased binding は一意制約（INV-13）。同一 execution の再 bind は
+  旧 binding を自動 release する。
+
+### 既知制約の集約
+
+- authority は loopback TCP のみ。リモート harness からの直接接続は
+  v0.0.x 範囲外（SSH 経路は M2 依存、#318 で NOT RUN 記録）。
+- `plugin doctor` は harness CLI 検出に十数秒かかることがある（§7 記録、
+  timeout ではない）。
+- Windows の OS service は Startup フォルダ launcher であり Task
+  Scheduler 型の再起動ポリシーは持たない。クラッシュ後の復帰は
+  on-demand spawn が担う（§1）。
+- WSL では Windows 側 PATH 経由で claude/codex CLI が「検出」されるが、
+  plugin は WSL 側 home に別途 install が必要（doctor が正しく区別する）。
