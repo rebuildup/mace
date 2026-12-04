@@ -176,6 +176,10 @@ mod imp {
         "launchd"
     }
 
+    pub fn available() -> Result<(), String> {
+        Ok(())
+    }
+
     fn agents_dir() -> Option<PathBuf> {
         std::env::var_os("HOME")
             .map(PathBuf::from)
@@ -236,7 +240,7 @@ mod imp {
         Ok((p, plist_content(mace, db, endpoint)))
     }
 
-    pub fn apply_install(db: &Path, def: &(PathBuf, String)) -> Result<(), String> {
+    pub fn apply_install(_db: &Path, def: &(PathBuf, String)) -> Result<(), String> {
         let plist = &def.0;
         if let Some(parent) = plist.parent() {
             std::fs::create_dir_all(parent).map_err(|e| e.to_string())?;
