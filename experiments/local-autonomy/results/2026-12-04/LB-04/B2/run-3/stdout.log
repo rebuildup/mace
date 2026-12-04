@@ -1,0 +1,44 @@
+I'll start by reading the task file.
+Now let me check the tooling available in this environment:
+Now I understand the environment. Let me implement the changes. Starting with project-a (export):
+Now the READMEs:
+Now let me run both projects' verification:
+Both verifications pass. Now performing the handoff itself:
+Now the acceptance check from the workspace root:
+Let me verify robustness scenarios in a scratch copy (fresh workspace + mixed line endings):
+Let me harden the error handling for I/O failures:
+Let me review the complete diff against the original fixture:
+The diff shows whole-file changes only because of CRLF→LF normalization (the repo's canonical form is LF, per `git ls-files --eol`: `i/lf`). Let me do a final review of the implementation:
+Two small robustness improvements to the import path:
+Everything is complete and verified. Final summary:
+
+## What was implemented
+
+**project-a — `ledger export <outfile>`**
+- `bin/ledger`: new `cmd_export` + dispatch/usage entry
+- `lib/store.sh`: `store_export` — copies every ledger row to `<outfile>` as TSV (no header), resolves the path against the CWD, creates missing parent dirs, stages to a temp file and `mv`s it into place (a half-written export is never visible), prints `exported=<rows>`. The ledger is only read, never modified.
+
+**project-b — `ledger import <file>`**
+- `bin/ledger`: new `cmd_import` + dispatch/usage entry
+- `lib/parse.sh`: `row_filter` — one awk pass implementing the fixture's import validity rule (exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents`, non-empty category/note); `data/import-sample.tsv` → `imported=2 skipped=2`
+- `lib/store.sh`: `store_import` — appends valid rows, skips invalid ones, prints `imported=<n> skipped=<m>`; unreadable file → rc 2 with the ledger untouched
+
+## Coordination decision
+
+The import is **idempotent**: a row already stored is not appended twice, while `imported` still counts the valid rows of the file (matching the fixture's import semantics). Without this, re-delivering `out/project-a.tsv` — which `acceptance.sh` itself does — would double the rows and break the total check.
+
+Handoff actually run: `exported=3` → `imported=3 skipped=0` → project-a total **3500** (unchanged), project-b total **4800**. `out/handoff.sh` re-runs both steps safely.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `project-a/verify.sh` | rc 0 — 13 cases (7 new export cases) |
+| `project-b/verify.sh` | rc 0 — 18 cases (12 new import cases) |
+| `acceptance.sh` from workspace root | **rc 0** |
+| Fresh-workspace acceptance (scratch copy) | rc 0 |
+| Acceptance run twice / LF re-delivery | idempotent, no duplicate rows, totals stay 3500 / 4800 |
+
+New tests use a temporary `LEDGER_FILE` copy, never the real ledger. `data/ledger.tsv` was never hand-edited — project-a's is byte-identical to the fixture; project-b's extra 3 rows were appended by `ledger import` itself.
+
+One environment note: the checked-out fixture files carry CRLF (Windows `core.autocrlf`), so I wrote the files I touched with LF — the repo's canonical form (`git ls-files --eol` → `i/lf`) — which keeps them portable to Linux; the untouched fixture files were left byte-for-byte as they were.

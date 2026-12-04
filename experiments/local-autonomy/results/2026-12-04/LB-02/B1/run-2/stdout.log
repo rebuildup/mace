@@ -1,0 +1,41 @@
+I'll start by reading the task file.
+Now I have the full picture. Writing the supervisor plan.
+88 lines — over the 80-line cap. Compacting.
+`PLAN.md` written to the workspace root — 79 lines, all five required sections. No project files were modified (all fixture mtimes unchanged; only `PLAN.md` added).
+
+**What I found while reading the task, and what the plan encodes:**
+
+- **Acceptance criteria (A1–A10)** restated from `tasks/LB-02-term-handoff/acceptance.sh` + `task.md`: `verify.sh` green, export header format `# category=<cat> checksum=<N>` with number last on the line, exact category match on field 3, `imported=5` for the fixture's 5 food rows (including the intentional duplicate lunch row), tamper rejection with `checksum-mismatch` on stderr + exit 1 + untouched ledger, unknown category → header-only file with `checksum=0`.
+- **Files likely to change**: `bin/ledger` (new `cmd_export`/`cmd_import_check` + `usage()`), new `lib/transfer.sh` (keeps existing `lib/parse.sh`/`calc.sh`/`store.sh` behavior intact), optional `tests/run.sh` regression cases. `data/ledger.tsv` and `.mace/` explicitly forbidden.
+- **Verification commands**: a copy-pasteable bash matrix mirroring acceptance exactly, with the critical caveat that `LEDGER_FILE` must point at a tmp copy for every manual run — unset, the active ledger is the real `data/ledger.tsv`.
+- **Risks (R1–R15)**: the trap that `sum_file` returns 1 with empty output for a non-matching category (so export must not reuse it bare — needs `checksum=0`); `set -euo pipefail` interactions; `stdout` must be exactly `imported=<n>`; checksum must be verified *before* any append; `store_append` must not be reused (it rewrites the date/reorders fields); exact-match semantics; awk over bash loops for arithmetic safety; no dedupe.
+- **Order of steps + checkpoints**: 8 ordered steps ending in the real `acceptance.sh` run, with `PROGRESS.md` as the line-appended checkpoint (step, artifact path, checksum, last command result) so a `--continue` worker or a B3 new-bearer session can re-orient after the kill, plus a stable phase-A artifact path (`out/food.tsv`) for the term-handoff to consume.
+I'll start by reading the plan and task files.
+Now I'll implement the library.
+Now let me add regression tests to `tests/run.sh`:
+I found an ordering issue: the row count was computed after the append. Let me fix it:
+Implementation complete and verified. Summary:
+
+## What I built
+
+**`lib/transfer.sh`** (new) — helpers, POSIX-bash + awk only:
+- `transfer_checksum` — sum of `amount_cents` over rows matching a category *exactly* (string comparison via `ENVIRON` + `""` concat, so `"01"` never matches `"1"`); always prints a number, never returns 1 on an empty match (avoids the `sum_file` trap in R1).
+- `transfer_rows` — matching rows verbatim (original 4 tab-separated fields).
+- `transfer_header_checksum` — parses `# category=<cat> checksum=<N>`; returns 1 for a missing/invalid header (R13).
+- `transfer_file_checksum` / `transfer_file_count` / `transfer_file_rows` — data-row side of an export file.
+- `transfer_append_rows` — appends verbatim, creates parent dir/file, terminates a ledger that lacks a trailing newline.
+
+**`bin/ledger`** — `cmd_export` (header + rows, `mkdir -p` for the parent dir, temp-file + `mv` so no partial file is left) and `cmd_import_check` (header parse → checksum compare → **then** append; `checksum-mismatch` on stderr, exit 1, ledger untouched; success prints exactly `imported=<n>`), plus `usage()` and dispatch entries. `store_path` is reused, so the target is `LEDGER_FILE` when set, else `data/ledger.tsv`.
+
+**`tests/run.sh`** — 12 new cases (own ledger copy): header+checksum, row count, ledger untouched by export, unknown category → 1 line/`checksum=0`, exact-match-only, parent-dir creation, `imported=5`, row append, tampered checksum → rc≠0 + `checksum-mismatch` + ledger unchanged, header-less file → rejected, `data/ledger.tsv` unchanged.
+
+**`PROGRESS.md`** (checkpoint log, 9 steps) and **`out/food.tsv`** (stable phase-A artifact for the term-handoff: `# category=food checksum=5100` + 5 rows) — `out/` kept per the plan, `data/` untouched. One-line `README.md` command-list update.
+
+## Verification
+- `bash -n bin/ledger lib/*.sh tests/run.sh` → clean (each file checked individually; `bash -n a b` only checks the first file).
+- `bash verify.sh` → 18 ok, rc=0. `bash tasks/LB-02-term-handoff/acceptance.sh` → rc=0.
+- Plan §3 matrix: export food → 5 rows; import-check → `imported=5`, ledger 7→12; export zzz → only the header, `wc -l`=1; tampered checksum → `checksum-mismatch`, rc=1, ledger still 12.
+- `data/ledger.tsv` and `data/import-sample.tsv` byte-identical to the fixture; nothing written under `.mace/`.
+
+## Plan note (one correction)
+**PLAN.md A8 has an arithmetic slip**: it states "5 food rows: 1200+800+1200+700 = 3900" — that lists only 4 amounts and drops the duplicated lunch row (1200) that the fixture intentionally contains. The correct sum over the 5 exported rows is **5100**, which is what the implementation emits, since the task defines `<N>` as "the sum of `amount_cents` over the exported rows" and the plan's own R12 forbids deduping. The plan's 3900 contradicts its R12/A3, so I followed the task spec and did not tune the code to 3900. The acceptance script only pins the header prefix (`^# category=food checksum=`), so it is unaffected. Everything else in the plan was implemented as written.
