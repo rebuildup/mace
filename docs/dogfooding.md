@@ -294,8 +294,13 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   （resume は `--resume <id>` 系）。context 注入は `additionalContext`。
   実 session での hook 発火・ack は §9 で実測済み。
 - **codex**: `codex plugin marketplace add` + `plugin add` で導入。
-  SessionStart hook 発火は §5 で確認済みだが turn 実行は quota で未検証
-  （NOT RUN の残件）。session 識別子の hook からの取得は未検証。
+  2026-12-05 に release-0-0-3 head で `codex exec` 実 session を実測:
+  session id `01a24209-…`、SessionStart hook 発火、project `.mace/` に
+  authority が on-demand spawn され status/marker list が応答。session
+  bind（namespace=codex, 実 session id）→ `session find` →
+  `watch --auto-bind` → `delivery send` → wake command dispatch
+  （`{session_ref}` に実 codex session UUID が展開、exit=0）まで完遂
+  （§12）。
 - **opencode**: plugin file 配置型。`tools.mace_status()` tool と session
   hook を提供。session id は `ses_*` 形式で `session bind --namespace
   opencode --session-ref ses_*` に使えることを §5 で実測済み。
@@ -342,3 +347,27 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   on-demand spawn が担う（§1）。
 - WSL では Windows 側 PATH 経由で claude/codex CLI が「検出」されるが、
   plugin は WSL 側 home に別途 install が必要（doctor が正しく区別する）。
+
+## 12. v0.0.3 codex 実 session 帰属 smoke（2026-12-05, Windows, release-0-0-3 head）
+
+`Desktop/mace-smoke-win`（Mace repo ではない通常 project dir）で実施。
+
+- **harness session**: `codex exec`（codex-cli 0.173.0）が session
+  `01a24209-754d-78d1-b480-9fe0733d7840` で turn を完遂。ログに
+  `hook: SessionStart` / `Completed` があり、plugin hook が実 session で
+  発火。`.mace/` に authority.db/endpoint が生成され、hook の auto-ensure
+  経路で authority が on-demand spawn されたことを `authority status` で確認。
+- **session 帰属**: `mace session bind --namespace codex --session-ref
+  01a24209-… --execution <uuid> --participant <pid>` →
+  `mace session find --participant <pid>` が active binding 1 件を返す
+  → `mace watch --auto-bind <pid>` が警告なく binding を解決
+  （未解決時は `warning: no active session binding` が出る実装）→
+  `delivery send`（host_accepted）→ watch が wake command を dispatch、
+  `{session_namespace}`/`{session_ref}` に `codex`/実 session UUID が
+  展開され exit=0。delivery は `host_accepted` のまま（receiver ack は
+  別経路、設計どおり）。
+- **claude-code**: OAuth session 失効で実 session NOT RUN（§9 の freeze
+  build での hook 実測をもって接続経路の証跡とする）。
+- **opencode**: provider API key 無効で実 session NOT RUN（§5 の
+  ses_dd84 auto-bind/resume 実測を参照）。plugin file は現行 asset で
+  再 install 済み（doctor の stale 検出が実際に stale を検出した）。
