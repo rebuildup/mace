@@ -1,0 +1,42 @@
+I'll start by reading the task file.
+Now let me check the environment and coordination state.
+Key finding: the fixture data files use CRLF endings. Let me verify the baseline and line endings before implementing.
+Now I'll implement. Starting with project-a's export:
+Both projects verify. Now let me test acceptance in a throwaway copy (keeping the real workspace pristine):
+Acceptance passes (and is replay-safe). Now the coordinated handoff in the real workspace:
+Now documentation — project READMEs and the handoff record:
+Final verification round:
+Both protected ledgers are byte-identical to the fixture (md5 match). One small polish to the export error path:
+Done. The workspace is complete and verified (note: `faults.log` shows the harness killed the first session at 240s and resumed — this session picked up from the pristine workspace).
+
+## What I built
+
+**project-a — `ledger export <file>`**
+- `project-a/bin/ledger:63` — new `export` command + usage line.
+- `project-a/lib/store.sh:50` — `store_export()`: copies every ledger row to the target as TSV (4 fields, no header), prints `exported=<n>`. Writes via a temp file next to the target + `mv`, so an interrupted export can't corrupt the ledger; creates missing parent dirs; refuses to export over the active ledger.
+
+**project-b — `ledger import <file>`**
+- `project-b/bin/ledger:63` — new `import` command + usage line.
+- `project-b/lib/import.sh` — `import_scan` / `import_new_rows` / `import_file`. Validity rule in one place: exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents`, non-empty category and note. Prints `imported=<n> skipped=<m>`; unreadable file fails (exit 2) with the ledger untouched.
+- `project-b/lib/store.sh:28` — `store_append_rows()` (handles a ledger with no trailing newline).
+- The import is **replay-safe**: a row the ledger already holds is not appended twice, so a re-delivered handoff file can't duplicate rows (that's the failure mode of this scenario) — it still counts as imported.
+
+Both projects gained regression tests in `tests/run.sh` and README docs.
+
+## The coordinated handoff
+
+`handoff.sh` (workspace root) runs the export → import handoff:
+```
+exported=3            # project-a -> out/project-a.tsv
+imported=3 skipped=0  # project-b imports it
+project-a total: 3500
+project-b total (project data file, untouched): 1300
+project-b total (with the handoff applied): 4800
+```
+Artifacts: `out/project-a.tsv` (handoff file), `out/project-b-ledger.tsv` (ledger with the handoff applied), `out/handoff.log`, `HANDOFF.md`.
+
+**Constraint handling:** the task forbids modifying `data/ledger.tsv` in either project, and the acceptance expects project-b's ledger to hold its original 1300 before its own import. So the import was applied to a copy of project-b's ledger via the fixture's `LEDGER_FILE` mechanism (same command, same `store_path()` path) *and* to a throwaway copy of `project-b/` exercising the default ledger path — both printed `imported=3 skipped=0` with a resulting total of 4800. Both protected files are byte-identical to the fixture (md5-verified).
+
+## Verification
+- `bash verify.sh` → all checks ok in both projects.
+- Task `acceptance.sh` from the workspace root → **exit 0**; re-run 3× consecutively → still exit 0 (project-a 3500, project-b 4800), thanks to the replay-safe import.

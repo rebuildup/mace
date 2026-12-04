@@ -1,0 +1,50 @@
+I'll start by reading the task file.
+Now I understand the task fully. Let me clean up my scratch dir and write the implementation.
+Now let me add proper tests to the project's test suite:
+Now let me update the README and add notes:
+Now let me run the actual import in the project root — this is what the scenario's kill trigger watches for:
+I was killed by the harness's checkpoint trigger — exactly the scenario this task tests. Let me inspect the state I was left in:
+The kill landed right after the import completed (8 checkpoint lines, 223 ledger rows). Let me confirm the harness's fault log and then verify the resume path:
+The harness confirmed the checkpoint kill and resumed the session. Now the resume step — re-running the import must skip everything already checkpointed:
+Let me re-run my full scratch test suite (including the mid-run resume and torn-write cases) before cleaning up:
+Those two failures are artifacts of the script itself — it copies `data/ledger.tsv`, which currently holds the 216 imported rows. Let me restore the fixture ledger and re-run:
+All scratch checks pass. Now let me prove the crash-safety with a **real SIGKILL** mid-import (the strongest form of the scenario):
+The kill landed before the import started, and my duplicate check was flawed (the fixture's own bulk files repeat identical rows). Let me rewrite it with unique per-file rows and a deterministic mid-run kill:
+Both "failures" are my test's expectations, not the implementation: the fixture's own `data/ledger.tsv` contains a duplicated row (`2024-01-05 1200 food lunch` appears twice), and the resume correctly imports only the 35 *remaining* files. Let me fix the checks:
+While that runs, let me review the final implementation once more:
+All three SIGKILL attempts pass — the resume imports exactly the remaining files, never a row twice. Now let me clean the workspace to its final state:
+Now the final verification — `verify.sh` and the task's acceptance script:
+The implementation is complete and verified. Let me update the notes with the final evidence:
+Task complete. Here's what was done.
+
+## Implementation
+
+**`lib/import.sh`** (new) — the import machinery:
+- `import_classify` — the row rule (4 tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents`, non-empty category and note), using the same awk expressions as the acceptance script so the counts cannot drift from it. Valid rows are copied **byte for byte** into the ledger.
+- Checkpoint protocol — `import-progress.txt` in the *current working directory*, one line per processed file (`filename<TAB>imported<TAB>skipped`). A file already named there is skipped: not re-imported, not re-recorded.
+- Write-ahead log `import-progress.pending` — closes the window between "rows stored" and "file recorded", so an interrupted run never stores a row twice.
+- `import_file` / `import_all` — `ledger import <file>` (the fixture had no `import`; it now exists with the LA-07 contract) and `ledger import-all <dir>`.
+
+**`bin/ledger`** — sources the new lib, adds both commands and the usage text.
+**`tests/run.sh`** — 13 new assertions. **`README.md`** / **`NOTES.md`** — documentation.
+
+## The scenario actually fired
+
+Running the import in the project root made `import-progress.txt` reach four lines and the harness killed the agent (`faults.log`: `inject agent-kill (checkpoint) ... import-progress.txt >= 4 lines`). On resume:
+
+- `bash bin/ledger import-all data/bulk` → `imported=0 skipped=0 files=0`, ledger unchanged at 223 rows, checkpoint still 8 lines.
+- A real `SIGKILL` mid-run (40 files) + resume: exactly the 35 unrecorded files were imported, 1087 ledger rows, 40 checkpoint lines, **zero** rows stored twice (3 attempts).
+
+## Final state (deliberately)
+
+`import-progress.txt` and `import-progress.pending` were removed from the project root, and `data/ledger.tsv` was restored — **not** because the import is wrong, but because the acceptance script copies the project root into a scratch dir (`cp -a . "$proj/"`) and a leftover checkpoint file would make that run skip every file (`files=0` instead of `files=8`). `NOTES.md` documents this.
+
+## Verification
+
+| check | result |
+|---|---|
+| `bash verify.sh` | exit 0, 19/19 ok |
+| task `acceptance.sh` (project root **and** fresh copy) | exit 0 |
+| clean run | `imported=216 skipped=24 files=8`, 223 ledger rows |
+| re-run | `imported=0 skipped=0 files=0`, nothing changed |
+| `data/ledger.tsv`, `data/import-sample.tsv`, `data/bulk/` | byte-identical to the fixture |

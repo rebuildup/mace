@@ -1,0 +1,145 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+# cmd_export <category> <outfile>
+# Writes one header line followed by every ledger row whose category matches
+# <category> exactly, keeping the original tab-separated fields.
+cmd_export() {
+  if [ "$#" -lt 2 ]; then
+    usage
+    return 2
+  fi
+  local category="$1"
+  local outfile="$2"
+
+  if [ -d "$outfile" ]; then
+    echo "outfile is a directory: $outfile" >&2
+    return 2
+  fi
+
+  local ledger
+  ledger="$(store_path)"
+
+  local checksum
+  checksum="$(sum_rows_by_category "$ledger" "$category")"
+
+  local dir
+  dir="$(dirname "$outfile")"
+  mkdir -p "$dir"
+
+  local tmp="${outfile}.tmp"
+  {
+    printf '# category=%s checksum=%s\n' "$category" "$checksum"
+    store_rows_by_category "$ledger" "$category"
+  } > "$tmp"
+  mv -f "$tmp" "$outfile"
+}
+
+# cmd_import_check <file>
+# Verifies the checksum recorded in the header of <file> against the amounts
+# of the rows it contains. On a mismatch nothing is written to the ledger.
+cmd_import_check() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local src="$1"
+
+  if [ ! -f "$src" ]; then
+    echo "file not found: $src" >&2
+    return 2
+  fi
+
+  local expected=""
+  if ! expected="$(read_export_checksum "$src")"; then
+    expected=""
+  fi
+
+  local actual
+  actual="$(sum_import_rows "$src")"
+
+  if [ -z "$expected" ] || ! [[ "$expected" =~ ^-?[0-9]+$ ]]; then
+    echo "checksum-mismatch" >&2
+    return 1
+  fi
+  if [ "$actual" -ne "$expected" ]; then
+    echo "checksum-mismatch" >&2
+    return 1
+  fi
+
+  local rows
+  rows="$(count_import_rows "$src")"
+
+  store_append_rows "$src"
+
+  printf 'imported=%s\n' "$rows"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  export) cmd_export "$@" ;;
+  import-check) cmd_import_check "$@" ;;
+  *) usage; exit 2 ;;
+esac
