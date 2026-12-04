@@ -1098,6 +1098,19 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
                 }
             };
             let ep_path = endpoint.unwrap_or_else(|| ep.to_path_buf());
+            // Single-instance guard: an OS service unit and an on-demand
+            // spawn can both try to serve the same endpoint. The second
+            // one must exit cleanly instead of overwriting the endpoint
+            // file and orphaning the first authority.
+            if let Ok(info) = daemon::probe(&ep_path) {
+                eprintln!(
+                    "authority already running on {} (pid {}, port {}) — exiting",
+                    ep_path.display(),
+                    info.pid,
+                    info.port
+                );
+                return ExitCode::SUCCESS;
+            }
             eprintln!(
                 "mace authority serving on {} (db: {})",
                 ep_path.display(),
