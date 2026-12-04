@@ -1,6 +1,6 @@
 # Mace — Agent Root Contract
 
-このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.15.1（commit `bb839f2fcf3c26709b4725d80891de6f8472f4f0`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
+このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.15.3（commit `43d6393ba5bc2fe62df3123ccea9492ce51c4b04`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
 
 ## Project
 
