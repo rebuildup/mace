@@ -19,6 +19,21 @@ mace authority serve --db .mace/authority.db --endpoint .mace/authority.json
 endpoint ファイル（`{port, pid, protocol_version, host_version}`）が書き出され、
 以降の `mace` コマンドと hook はこれを既定で読む。`MACE_ENDPOINT` で明示指定も可。
 
+### 常駐と on-demand 起動（v0.0.3）
+
+- `mace authority status` — endpoint の生存（pid/port/version）を報告する。
+- `mace authority ensure` — authority が未起動なら detached プロセスとして
+  `authority serve` を spawn し、endpoint が応答するまで待機する（冪等）。
+- 通常の CLI コマンド・hook・`mace watch`（`--once` を除く）は、connect 失敗時に
+  一度だけ `ensure` 相当の spawn を試みてから再試行する。冷えた project で
+  `mace marker list` や hook 発火を実行するだけで authority が立ち上がる。
+- spawn される authority は endpoint ファイルの `db_path` を優先して再利用し、
+  なければ endpoint と同じ directory の `authority.db` を使う。stderr は
+  `authority.log`（endpoint と同じ directory）へ追記される。
+- `MACE_AUTHORITY_AUTOSTART=0` で自動 spawn を無効化できる（CI・デバッグ用）。
+- spawn 競合は `<endpoint dir>/authority.spawn.lock` で抑止し、stale lock は
+  120 秒で回収する。
+
 ## 2. プラグイン導入
 
 ```sh
@@ -45,7 +60,9 @@ mace plugin remove --harness <name>         # 解除（mace 管理ファイル�
 | `Stop` | ターン終了時に marker 集計を stderr へ報告 |
 
 hook は `mace hook <name>` として実装され、authority 未到達時も exit 0 で
-空出力を返す（fail-safe。ハーネスをブロックしない）。
+空出力を返す（fail-safe。ハーネスをブロックしない）。v0.0.3 以降、hook は
+connect 失敗時に authority の on-demand spawn を 1 回だけ試み（hook budget 内、
+最大 5 秒）、成功すれば通常どおり context を注入する。
 
 ## 4. 最小協調ループ（dogfooding）
 
@@ -122,6 +139,8 @@ mace watch \
 - codex hook の context 注入形式は install 時の互換フィールドに依存
   （未対応フィールドはハーネス側で無視される）。
 - authority は loopback TCP のみ。リモートハーネスからの直接接続は v0.0.1 範囲外。
+- OS サービス（launchd / systemd user / Windows）への常駐登録は未実装。
+  現行の常駐経路は on-demand spawn（§1）で、Issue #314 の残件。
 
 ## 7. v0.0.2 dogfooding 記録（2026-11-30, Windows, release-0-0-2 head）
 
