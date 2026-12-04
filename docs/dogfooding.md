@@ -412,3 +412,76 @@ mace authority install              # binary path が変わった場合のみ再
 - 更新を跨いだ DB 互換は「新 binary が旧 DB を migrate して open」で
   保証される。旧 binary での downgrade は保証しない（migration は
   前方適用のみ）。
+
+## 14. v0.0.3 OS 別導入手順（#313, 2026-12-05 確定）
+
+### 配布経路
+
+- **正本**: crates.io `mace-cli` → `cargo install mace-cli`
+  （`v*` tag で release.yml が publish。要 rustup/cargo）。
+- **副経路**: GitHub Releases の prebuilt binary
+  （`.github/workflows/binaries.yml` が tag で 3 OS 分を build・添付。
+  rust toolchain 不要の install を可能にする）。
+- crates.io publish は v0.0.2 release PR #141 の merge 認可待ちで
+  blocked。publish 後の `cargo install mace-cli` smoke は #313 の
+  残件として release verification で実施する。
+
+### 共通の導入流れ
+
+```sh
+mace --version                    # 導入確認
+mace plugin install --harness <h> # claude-code | codex | opencode
+mace plugin doctor                # installed + 版整合を確認
+cd <project> && mace marker list  # authority が on-demand spawn
+mace authority install            # 任意: OS ログイン時常駐化
+```
+
+state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
+指定時はそちら）、DB `<cwd>/.mace/authority.db`、spawn log
+`authority.log`、plugin cache `~/.local/share/mace/plugin-bundle`
+（`$MACE_STATE_DIR` 時はその配下）、opencode plugin
+`~/.config/opencode/plugins/mace.ts`。
+
+### Windows（native）
+
+1. rustup 経由で cargo を導入（prebuilt binary を使う場合は不要）。
+2. `cargo install mace-cli`（`~/.cargo/bin` が PATH にあれば即利用可）。
+3. plugin install → doctor。claude-code/codex は各 CLI が必要、
+   opencode は plugin file 配置のみ。
+4. `mace authority install` は Startup フォルダに hidden launcher を
+   配置（ユーザー権限、管理者不要）。クラッシュ後の復帰は
+   on-demand spawn が担う（§1）。
+- 実測: 本機で `cargo install --path` 相当の debug build により
+  全経路を検証済み（§5/§7/§9/§12）。
+
+### WSL / Linux
+
+1. `cargo install mace-cli`（rustup または distro cargo）。
+2. plugin install: opencode は file copy。claude-code/codex を WSL 内で
+   使う場合は各 CLI を WSL 側に導入すること（Windows 側 CLI は
+   interop PATH 経由で「検出」されるが plugin は WSL home に別途必要。
+   doctor が区別して報告する、§11 既知制約）。
+3. `mace authority install` → systemd user unit（`systemctl --user`）。
+   WSL2 での VM 再起動復帰は実測済み（§10）。
+- 実測: Ubuntu WSL2 で全経路 PASS（§10）。
+
+### macOS
+
+1. rustup 経由で cargo を導入、`cargo install mace-cli`。
+2. plugin install → doctor（手順は他 OS と同一）。
+3. `mace authority install` → `~/Library/LaunchAgents/
+   dev.mace.authority-<hash>.plist`（launchd、`gui/<uid>` domain）。
+- **NOT RUN**: launchd backend は CI compile のみ。実機未検証。
+
+### SSH 先
+
+- v0.0.x 範囲外。authority は loopback TCP のみでリモート harness
+  からの直接接続は不可。M2-01/M2-02/M2-11 の remote 経路が前提。
+  **NOT RUN**。
+
+### clean 環境からの再現
+
+- WSL Ubuntu での clone→build→全経路実測は §10（ほぼ clean に近い
+  再現）。真の clean-room（fresh user/コンテナ/VM イメージ）からの
+  導入再現は **NOT RUN**。crates.io 公開後に release verification で
+  実施する。
