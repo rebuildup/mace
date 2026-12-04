@@ -52,7 +52,7 @@ pub fn probe(endpoint_path: &Path) -> Result<EndpointInfo, String> {
 /// DB path a respawned authority should use: prefer the `db_path` recorded
 /// in the existing endpoint file so a respawn never silently switches to a
 /// different database; fall back to `authority.db` next to the endpoint.
-fn resolve_db_path(endpoint_path: &Path) -> PathBuf {
+pub(crate) fn resolve_db_path(endpoint_path: &Path) -> PathBuf {
     if let Some(info) = read_endpoint(endpoint_path) {
         if let Some(db) = info.db_path {
             let p = PathBuf::from(db);

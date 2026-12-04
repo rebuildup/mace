@@ -33,6 +33,12 @@ endpoint ファイル（`{port, pid, protocol_version, host_version}`）が書�
 - `MACE_AUTHORITY_AUTOSTART=0` で自動 spawn を無効化できる（CI・デバッグ用）。
 - spawn 競合は `<endpoint dir>/authority.spawn.lock` で抑止し、stale lock は
   120 秒で回収する。
+- `mace authority install` / `uninstall` — OS のログイン時自動起動へ登録する
+  （Linux: systemd user unit、macOS: launchd LaunchAgent、Windows: Startup
+  フォルダの hidden launcher）。unit/task 名は project の db path から生成し
+  複数 project が衝突しない。`--dry-run` で定義内容を確認できる。
+  `authority status` は service 登録状態も報告する。OS 再起動後の自動復帰は
+  service 登録と on-demand spawn の二経路で担保する。
 
 ## 2. プラグイン導入
 
@@ -139,8 +145,10 @@ mace watch \
 - codex hook の context 注入形式は install 時の互換フィールドに依存
   （未対応フィールドはハーネス側で無視される）。
 - authority は loopback TCP のみ。リモートハーネスからの直接接続は v0.0.1 範囲外。
-- OS サービス（launchd / systemd user / Windows）への常駐登録は未実装。
-  現行の常駐経路は on-demand spawn（§1）で、Issue #314 の残件。
+- OS サービス登録は `mace authority install` で project 単位に行う
+  （§1）。Windows は Startup フォルダ launcher のため Task Scheduler の
+  ような再起動復帰ポリシーは持たず、クラッシュ後の復帰は on-demand spawn
+  が担う（Issue #314）。
 
 ## 7. v0.0.2 dogfooding 記録（2026-11-30, Windows, release-0-0-2 head）
 
