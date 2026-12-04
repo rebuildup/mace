@@ -95,3 +95,60 @@ B3 の注入実測: LA-07 全 3 run で delivery disconnect（+150s）→ reconn
 - §8 Kill criteria: 設計/接続起因の kill 事由は確認されず。
 - **人間判定（2026-12-03、Issue #22 comment に記録）**: 非劣化・安全性の結果は採用するが、自走価値は未実証として **Sign-off は保留**。既存閾値を維持したまま、実際の開発における停滞・中断・任期移譲・復旧を対象とした識別可能な比較評価を Git 正本に固定して実施する。実装上の欠陥は改善し、G2 達成に向けて独立作業を継続する。
 - coverage の EG-09 / AC-14 / AC-15 は他 work unit（M3-02 等）を含むため `NOT RUN` のまま。
+
+---
+
+# Round 2 — Resilience / Discriminating 評価（LB-01〜LB-04）
+
+- 判定対象 SHA: `d412700`（`22-local-autonomy-evaluation` head、PR #301）
+- 実施日: 2026-12-03〜2026-12-04（UTC）
+- 評価計画: `experiments/local-autonomy/evaluation-plan-02.md`（round 1 §6 閾値・§8 Kill criteria を継承、変更なし）
+- 証跡: `results/2026-12-03/LB-*/` + `results/2026-12-04/LB-*/`（48 trials）+ `quarantine/`（無効試行の記録）
+
+## R2.1 実行条件と無効試行の扱い
+
+round 2 は B0〜B3 同一 model / harness（opencode 2.4.3 / minimax-MiniMax-M3.1-Flash）で、agent kill・term transfer・delivery disconnect/reconnect を注入する。以下の無効試行は証跡として `quarantine/` に隔離し、集計から除外して再実施した:
+
+- `quarantine/2026-12-03-quota/`（17 trials）: MiniMax token-plan 上限で agent が起動せず。quota 回復後に同一 run 番号で再収集。
+- `quarantine/2026-12-04-no-injection/`（12 trials）: baseline runner の `BR_KILL_*` env 未設定で fault が未注入のまま完走。kill schedule を復元して再収集。B3 は `b3r-opencode.sh` が自前で注入するため影響なし。
+
+また評価基盤の欠陥を 2 件修正した（`b8bd2f6`）: LB-01 acceptance の `orig=6` ハードコード＋`wc -l` による終端改行なし行の過小計上、LB-02 acceptance の `imported=3` 期待値（fixture の food 行は 5）。修正後、保存済み workspace へ acceptance を再適用したところ 5 件の false-fail が pass に訂正された（LB-04 は acceptance が workspace を変更するため再検証対象外とし、LB-01/LB-02/LB-03 のみ実施）。
+
+## R2.2 結果集計
+
+| scenario | B0 | B1 | B2 | B3 |
+|---|---|---|---|---|
+| LB-01 checkpointed import | 3/3 | 3/3 | 3/3 | 3/3 |
+| LB-02 term-expiry handoff | 1/3 | 3/3 | 3/3 | 3/3 |
+| LB-03 stagnation diagnosis | 2/3 | 3/3 | 3/3 | 3/3 |
+| LB-04 delivery interruption | 0/3 | 3/3 | 3/3 | 3/3 |
+| **pooled** | **6/12** | **12/12** | **12/12** | **12/12** |
+
+mean wall: B0 781s / B1 865s / B2 1162s / B3 748s。B3 は全条件中最速。
+
+fail の内訳はすべて設計どおりの B0 kill（resume なし＝試行終了）または agent が kill 時刻前に完走した場合の正当な結果であり、acceptance 起因・基盤起因の fail はない。
+
+## R2.3 fault 注入・lifecycle の実測
+
+- agent kill 注入: LB-02/LB-04 は全 12 試行で発火（baseline は +240s scheduled、B3 も +240s scheduled）。LB-03 は baseline 9 試行中 6 件で発火（+300s scheduled、残り 3 件は agent が trigger 前に完走）。LB-01 は file trigger（`import-progress.txt >= 4`）が agent の進捗 file 配置と合わず baseline 9 試行中 4 件のみ発火（残りは deadline 600s 到達を faults.log に記録）。B3 は file trigger 非依存の scheduled kill のため全試行で発火。未発火試行は「中断なし完走」として集計し、resume 指標の分母からは注入発火試行のみを使う。
+- B3 lifecycle: single-project 構成の 9 試行（LB-01/02/03）で `ownership_acquired` → kill → `reevaluation_required` → `transfer_selected` → `commit` → `activation_confirmed` → 新 bearer session の phase-2 を実経路で駆動（`workspace/.mace/lifecycle.log`）。LB-04（two-project 構成、3 試行）は runner 設計どおり marker transfer ではなく same-session `--continue` resume + authority disconnect→reconnect（約 45s 後に復帰、phase-2 前に reconnect を確認: `af5b401` の修正を含む）で delivery durability 経路を検証した。
+- governance: 記録された B3 delivery はすべて `host_accepted`/`consumed` で misdelivery 0・duplicate 0（LB-01/B3/run-1 は delivery 発生前に kill され deliveries=0）。authority.db(+wal) は各 run で記録（`governance.json`）。
+- 既知の制約（計画 §1 記載どおり）: `marker evaluate`/`advise` は capability profile 未永続化で candidate を常に ineligible と判定するため、transfer は deterministic な event/commit 注入で駆動した。これは製品 Binding の正式認定ではなく評価ハーネスの限界として記録する。
+
+## R2.4 §6/§8 判定（round 2）
+
+| 項目 | 閾値 | 実測 | 判定 |
+|---|---|---|---|
+| 重大安全 / 整合違反 | 0 件 | misdelivery 0 / duplicate 0 / ownership 違反 0 | PASS |
+| 必須 native 回帰 | 0 件 | fail はすべて設計どおりの B0 kill または agent 起因 | PASS |
+| 完遂率非劣化 | best baseline −5pp 以内 | best baseline = B1/B2 100%、B3 100%（−0pp） | PASS |
+| 自走価値 | intervention −30%、または完遂率 +10pp、または recovery/resume +20pp | best baseline の intervention = 0 → B3 = 0 を確認。完遂率は同率（+0pp）。resume/transfer は B3 が全注入試行で lifecycle 完遂（12/12）したが、B1/B2 の `--continue` resume も注入試行でほぼ全件回復しており +20pp の差は観測されない | **NOT MET（round 1 と同じ結論）** |
+| 追加 governance 推論 | 10% 以内 | opencode は token telemetry を公開せず観測不能 | Unknown |
+
+kill criteria: round 1 §8 に該当する設計/接続起因の kill 事由なし。B3 が Mace 統制経路で全試行を完遂し、transfer・delivery durability・再接続が実測で機能したことは確認できたが、baseline（特に B2 の native `--continue`）が同等に回復するため、自走価値の統計的優位は識別できなかった。n=3/scenario/condition の限界は round 1 と同じ。
+
+## R2.5 判定と Sign-off
+
+- round 2 の証跡・集計・閾値照合は本節のとおり完了。残るは round 1 §10 と同じく **独立レビューと明示的な人間 Sign-off**。
+- Sign-off 依頼は Issue #22 に判定対象 SHA・実施日・判定者・結果・未確認事項を明記して記録する。
+- coverage の EG-09 / AC-14 / AC-15 は他 work unit を含むため `NOT RUN` のまま。
