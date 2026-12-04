@@ -62,12 +62,13 @@ ADR-0011 に従い、#8 sign-off を待たずに実装依存（#9/#10/#15）の�
 - これらの PR は ticket-class として CI（fmt/clippy/test/lint）通過後に自律 landing されており、各々の局所検証証跡は PR 本文に記録されている。
 - #8 の受入条件（A-02/03/04/06/08/10 必須、ログ再読・独立レビュー・禁止抜け道確認、2 独立ハーネスの深いネイティブ接続証明）は本節の追加によって変更しない。候補 Binding の存在は「Binding 契約を実装・試験する土台ができた」ことの証跡であり、能力認定そのものではない。
 - M1-10 の残りスライス（advisory.request dispatch、`admin.marker.advise` wire surface、outcome の marker event commit）は PR #282/#283/#285/#286/#288 で land 済み。#18 の issue は #16/#17 の受入（#8 待ち）と併せて open のまま。
+- 2026-12-04: 両候補 Binding の live contract test を現行コードで再実行し、opencode / claude-code ともに PASS を確認（`../results/2026-12-04/LIVE-CONTRACT-TESTS.md`）。acp live test は認証注入経路未整備のため NOT RUN（M0 probe 証跡は有効）。claude-code cold start での 5s read-gap timeout 1 件を既知の制約として記録。
 
 ## 証跡対象 SHA
 
 - v0.0.2 RC freeze: `ab39097`（release-0-0-2 の最終コード head、PR #243 merge commit。Release PR #141 head `23afd0b` は freeze 以降が docs-only の evidence 追記のみ）
 - 旧 freeze pin `5252049` / PR #141 head `a4b5d2f` はその後の統合で `ab39097` へ更新済み。コード freeze の正本は release-0-0-2 の `docs/release/v0.0.2-verification.md`
-- release-0-1-0 系統の候補 Binding 層: 上表の merge commit（2026-12-02 時点）。本 gate 文書の 2026-12-04 更新時点の release-0-1-0 head は `9f2b822`（PR #308 merge）
+- release-0-1-0 系統の候補 Binding 層: 上表の merge commit（2026-12-02 時点）。本 gate 文書の 2026-12-04 更新時点の release-0-1-0 head は `37bc4cc`（PR #309 merge）
 - 本 gate 文書の更新: release-0-1-0 系統（#8 branch）
 
 ## 独立レビュー・禁止抜け道確認
