@@ -275,9 +275,11 @@ impl ClaudeCodeClient {
             if remaining.is_zero() {
                 return Err(ClaudeCodeError::Timeout("turn result".into()));
             }
-            let msg = match self.recv(remaining.min(Duration::from_secs(5)))? {
-                Some(v) => v,
-                None => return Err(ClaudeCodeError::Closed),
+            let msg = match self.recv(remaining.min(Duration::from_secs(5))) {
+                Ok(Some(v)) => v,
+                Ok(None) => return Err(ClaudeCodeError::Closed),
+                Err(ClaudeCodeError::Timeout(_)) => continue,
+                Err(e) => return Err(e),
             };
             match msg.get("type").and_then(Value::as_str) {
                 Some("system") if msg.get("subtype").and_then(Value::as_str) == Some("init") => {

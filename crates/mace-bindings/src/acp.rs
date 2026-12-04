@@ -241,9 +241,11 @@ impl AcpClient {
             if remaining.is_zero() {
                 return Err(AcpError::Timeout(format!("response id={want_id}")));
             }
-            let msg = match self.recv(remaining.min(Duration::from_secs(5)))? {
-                Some(v) => v,
-                None => return Err(AcpError::Closed),
+            let msg = match self.recv(remaining.min(Duration::from_secs(5))) {
+                Ok(Some(v)) => v,
+                Ok(None) => return Err(AcpError::Closed),
+                Err(AcpError::Timeout(_)) => continue,
+                Err(e) => return Err(e),
             };
             if msg.get("id").and_then(Value::as_u64) == Some(want_id) {
                 if let Some(err) = msg.get("error") {
