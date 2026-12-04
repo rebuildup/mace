@@ -33,6 +33,6 @@ MACE_CLAUDE_CMD='bun C:\Users\rebui\.dotfiles\script\agent.ts claude-minimax' \
 ## 未実施・既知の注意
 
 - `acp_live_contract` は **NOT RUN**: `claude-agent-acp` が内部で spawn する `claude` は claude.ai OAuth が期限切れであり、dotfiles の provider 注入（`agent.ts` route）は `claude.*` harness 専用で ACP agent への env 注入経路が未整備。M0 probe 証跡（`../2026-11-29/A-*/acp-claude-agent/`、OpenRouter env auth）は有効のまま。provisional ACP binding の正式認定は #8 の対象。
-- claude-code の初回実行は cold start（bun wrapper + claude 起動）で stream-json の最初の message まで 5 秒を超え、binding の read-gap timeout（`recv` 5s）により `Timeout("read")` で 1 回失敗。再実行で PASS。5 秒無通信で turn を打ち切る現行実装は低速起動環境で false-negative を起こし得るため、既知の制約として記録する（製品側の改善候補、#8 判定の対象外）。
+- claude-code の初回実行は cold start（bun wrapper + claude 起動）で stream-json の最初の message まで 5 秒を超え、binding の read-gap timeout（`recv` 5s）により `Timeout("read")` で 1 回失敗。再実行で PASS。この false-negative は Issue #311 で修正済み（gap timeout を poll interval 化し turn deadline に委譲）。修正後の再実行でも PASS（44.65s）。
 - codex の live contract test は存在しない（codex は候補 Binding 対象外）。
 - これらは live contract の局所検証（T2/T4 相当）であり、A-01〜14 / EG-01〜05 の認定判定を代替しない。
