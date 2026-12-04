@@ -342,3 +342,41 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   on-demand spawn が担う（§1）。
 - WSL では Windows 側 PATH 経由で claude/codex CLI が「検出」されるが、
   plugin は WSL 側 home に別途 install が必要（doctor が正しく区別する）。
+
+## 13. v0.0.3 更新経路（#315, 2026-12-05 確定）
+
+### 正本手順
+
+```sh
+cargo install mace-cli --force   # crates.io 公開後。公開前は cargo install --path crates/mace-cli --force
+mace plugin install --harness <h>   # 利用中の各 harness について再実行
+mace plugin doctor                  # 版整合を確認（version_skew / stale 検出）
+mace authority install              # binary path が変わった場合のみ再実行
+```
+
+- **self-update は実装しない**: v0.0.x では更新は明示操作を正本とし、
+  自動更新の常駐化は別判断（#315 non-scope）。`cargo install --force`
+  で十分であり、self-update コマンドの必要性は実測上認められなかった。
+- **plugin の版整合**: `plugin install` は実行バイナリに embed された
+  asset を書き込むため、CLI 更新後に再 install すれば bundle・hook・
+  plugin file が全て新版へ揃う。`plugin doctor` が CLI/bundle 版 skew
+  （claude-code/codex）と installed asset の staleness（opencode の
+  byte 比較）を `version_skew` として報告する（#315 で実装）。
+- **authority service の binary path**: systemd/launchd/Startup launcher
+  の ExecStart は install 時の絶対パスを保持する。`cargo install` で
+  同一 path に上書きされる限り再 install 不要。path が変わる導入形態
+  （例: versioned binary dir）では `authority uninstall` → `install`
+  で定義を更新する。
+
+### state dir / DB の後方互換（実測）
+
+- 2026-12-01 作成の v0.0.2 freeze DB（`mace-dogfood/proj/.mace/
+  authority.db`、実 delivery/marker データ入り、309KB WAL）を
+  release-0-0-3 head の `mace` で open することを確認。
+- `Host::open` 時の idempotent migration（`session_bindings.
+  participant_id` 追加など store.rs の版付き migration）が自動適用され、
+  `marker list`（旧 marker id 返却）・`delivery list`（旧 delivery 残存）
+  が正常応答。既存データは保持される。
+- 更新を跨いだ DB 互換は「新 binary が旧 DB を migrate して open」で
+  保証される。旧 binary での downgrade は保証しない（migration は
+  前方適用のみ）。
