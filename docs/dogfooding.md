@@ -38,7 +38,9 @@ endpoint ファイル（`{port, pid, protocol_version, host_version}`）が書�
   フォルダの hidden launcher）。unit/task 名は project の db path から生成し
   複数 project が衝突しない。`--dry-run` で定義内容を確認できる。
   `authority status` は service 登録状態も報告する。OS 再起動後の自動復帰は
-  service 登録と on-demand spawn の二経路で担保する。
+  service 登録と on-demand spawn の二経路で担保する設計だが、実際の OS
+  再起動→復帰の実測は NOT RUN（登録内容は install/`--dry-run` で検証済み。
+  Issue #314 参照）。
 
 ## 2. プラグイン導入
 
