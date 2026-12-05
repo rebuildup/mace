@@ -74,6 +74,34 @@ const BUNDLE: &[(&str, &str)] = &[
 
 const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode/mace.ts");
 
+fn cli_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+fn bundle_file(rel: &str) -> Option<&'static str> {
+    BUNDLE
+        .iter()
+        .find(|(path, _)| *path == rel)
+        .map(|(_, content)| *content)
+}
+
+fn bundle_version(rel: &str) -> Option<String> {
+    let json: Value = serde_json::from_str(bundle_file(rel)?).ok()?;
+    json.get("version")?.as_str().map(str::to_string)
+}
+
+fn skew_note(plugin_version: Option<&str>) -> String {
+    match plugin_version {
+        Some(v) if v != cli_version() => {
+            format!(
+                " (version skew: plugin bundle v{v} vs CLI v{})",
+                cli_version()
+            )
+        }
+        _ => String::new(),
+    }
+}
+
 fn harnesses(filter: Option<&str>) -> Vec<&'static str> {
     match filter {
         Some("claude-code") => vec!["claude-code"],
@@ -420,7 +448,17 @@ fn remove(harness: &str) -> ExitCode {
 
 fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
     let mut checks = Vec::new();
+    let mut skewed = false;
     for h in harnesses(harness) {
+        let plugin_version = match h {
+            "claude-code" => bundle_version("mace-claude/.claude-plugin/plugin.json"),
+            "codex" => bundle_version("mace-codex/.codex-plugin/plugin.json"),
+            _ => None,
+        };
+        let note = skew_note(plugin_version.as_deref());
+        skewed |= plugin_version
+            .as_deref()
+            .is_some_and(|v| v != cli_version());
         let (cli_present, detail) = match h {
             "claude-code" => {
                 let cli = which("claude");
@@ -428,14 +466,12 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                     && run_tool("claude", &["plugin", "list"])
                         .map(|o| o.contains("mace"))
                         .unwrap_or(false);
-                (
-                    cli,
-                    if installed {
-                        "plugin installed".to_string()
-                    } else {
-                        "cli present, plugin not detected".to_string()
-                    },
-                )
+                let state = match (cli, installed) {
+                    (true, true) => "plugin installed".to_string(),
+                    (true, false) => "cli present, plugin not detected".to_string(),
+                    (false, _) => "cli not found".to_string(),
+                };
+                (cli, format!("{state}{note}"))
             }
             "codex" => {
                 let cli = which("codex");
@@ -443,36 +479,51 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                     && run_tool("codex", &["plugin", "list", "--json"])
                         .map(|o| o.contains("mace"))
                         .unwrap_or(false);
-                (
-                    cli,
-                    if installed {
-                        "plugin installed".to_string()
-                    } else {
-                        "cli present, plugin not detected".to_string()
-                    },
-                )
+                let state = match (cli, installed) {
+                    (true, true) => "plugin installed".to_string(),
+                    (true, false) => "cli present, plugin not detected".to_string(),
+                    (false, _) => "cli not found".to_string(),
+                };
+                (cli, format!("{state}{note}"))
             }
             "opencode" => {
                 let p = opencode_plugin_path();
-                (
-                    which("opencode"),
-                    if p.exists() {
-                        format!("installed: {}", p.display())
-                    } else {
-                        "plugin file not found".to_string()
-                    },
-                )
+                let (state, stale) = match std::fs::read_to_string(&p) {
+                    Ok(installed) if installed == OPENCODE_PLUGIN => {
+                        (format!("installed: {}", p.display()), false)
+                    }
+                    Ok(_) => (
+                        format!("installed: {} (stale — reinstall to update)", p.display()),
+                        true,
+                    ),
+                    Err(_) => ("plugin file not found".to_string(), false),
+                };
+                skewed |= stale;
+                (which("opencode"), state)
             }
             _ => unreachable!(),
         };
-        checks.push(serde_json::json!({"harness": h, "cli": cli_present, "detail": detail}));
+        let mut check = serde_json::json!({"harness": h, "cli": cli_present, "detail": detail});
+        if let Some(v) = plugin_version {
+            check["plugin_version"] = Value::String(v);
+        }
+        checks.push(check);
     }
-    let v = serde_json::json!({"checks": checks});
+    let v = serde_json::json!({
+        "cli_version": cli_version(),
+        "version_skew": skewed,
+        "checks": checks,
+    });
     if json_out {
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
     } else {
         for c in checks {
-            println!("{}: {} — {}", c["harness"], c["cli"], c["detail"]);
+            println!(
+                "{}: {} — {}",
+                c["harness"].as_str().unwrap_or("?"),
+                c["cli"].as_bool().unwrap_or(false),
+                c["detail"].as_str().unwrap_or("?")
+            );
         }
     }
     ExitCode::SUCCESS

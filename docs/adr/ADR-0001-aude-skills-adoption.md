@@ -10,7 +10,7 @@ Mace の開発環境を `rebuildup/aude-skills` の初期化・設計・開発�
 
 ## Decision
 
-- 採用版: `rebuildup/aude-skills` **v0.14.1**（tag）、commit `2ac7951c01cdce3a59dade7eb6434e9b13382cb8`（2026-11-27 リリース、最新正式リリース）。
+- 採用版: `rebuildup/aude-skills` **v0.15.3**（tag）、commit `43d6393ba5bc2fe62df3123ccea9492ce51c4b04`（2026-12-03 リリース、最新正式リリース）。v0.15.1（`bb839f2fcf3c26709b4725d80891de6f8472f4f0`）からの更新は 2026-12-04 に実施。配布差分は v0.15.2 の `worktree-workflow` dev profile debug 削減 shape 完全形化と、v0.15.3 の全 Skill・文書の標準 Markdown リンク化と参照保証で、routing 契約・採否判定への変更はない。
 - 適用 profile: `release-driven-solo`（default）。
 - project-local Agent Skills は `.agents/skills/` に `--copy` で導入し、`skills-lock.json` を commit する。
 
@@ -18,7 +18,7 @@ Mace の開発環境を `rebuildup/aude-skills` の初期化・設計・開発�
 
 | Skill | source | ref / commit |
 | --- | --- | --- |
-| code-naming, system-quality, engineering-decisions, interaction-discipline, onboarding, agent-recovery, github-delivery, agent-delivery-estimation, design-refinement, quality-gate, correctness-assurance, security-maintenance, parallel-orchestration, sandbox-runtime, worktree-workflow, linear-release-control, skill-selection | rebuildup/aude-skills | `v0.14.1` / `2ac7951c01cdce3a59dade7eb6434e9b13382cb8` |
+| code-naming, system-quality, engineering-decisions, interaction-discipline, onboarding, agent-recovery, github-delivery, agent-delivery-estimation, design-refinement, quality-gate, correctness-assurance, security-maintenance, parallel-orchestration, sandbox-runtime, worktree-workflow, linear-release-control, skill-selection, resource-efficiency | rebuildup/aude-skills | `v0.15.3` / `43d6393ba5bc2fe62df3123ccea9492ce51c4b04` |
 | writing-discipline, natural-japanese | rebuildup/writing-skills | commit `15b4c08344be401ef06472fea839079db13c0586`（tag なし・main HEAD） |
 | code-review, diagnosing-bugs | mattpocock/skills | commit `bbadaa631c37af594e5a05c9cefacd9956136b18` |
 | tdd（manual 起動） | cursor/plugins `pstack/skills/tdd` | commit `b7b93c36be9bcc36a74db438e0fd385d660bc559` |
@@ -33,6 +33,8 @@ Mace の開発環境を `rebuildup/aude-skills` の初期化・設計・開発�
 - design: 非自明な設計文書があるため design-refinement を導入。
 - orchestration: 複数 worker 運用の既定に備え parallel-orchestration / sandbox-runtime / worktree-workflow を導入。実運用開始時に `templates/agent-routing/` と `.config/wt.toml` 等を materialize する。
 - debugging: diagnosing-bugs。tdd は manual invocation のため root contract から path 指定で routing。
+- resource: v0.14.2 で追加された resource-efficiency を導入。ディスク・キャッシュ・worktree 滞留などのリソース制約への対応判断（削除前の保護対象特定・可逆操作優先）を扱う。worktree 操作の正本は worktree-workflow、検証十分性は quality-gate に残る。
+- debug-execution: v0.15.0 で追加された候補。GUI・入力・modal/alert・desktop window を伴うデバッグ/動作確認が現状の Mace 開発経路にないため導入しない。`quality-gate` / `sandbox-runtime` が参照するのは conditional であり、該当 surface が現れた時点で `skill-selection` により再判定する。
 
 ## 見送った候補
 

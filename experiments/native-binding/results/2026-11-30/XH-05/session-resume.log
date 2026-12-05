@@ -1,0 +1,13 @@
+# XH-05 session resume linkage probe (2026-11-30, same authority /tmp/mace-xh04b)
+# Worker session from XH-04: ses_dd54f5dc6ffeKsgswAChyny15s (opencode, title xh04-worker4)
+# Bound to post-transfer bearer execution EXEB=22222222-0000-4000-8000-0000000000e2.
+
+$ mace session bind --namespace opencode --session-ref ses_dd54f5dc6ffeKsgswAChyny15s --execution 22222222-0000-4000-8000-0000000000e2
+session binding 84c87101-072b-47a1-85a6-fe276769f2bd
+
+$ mace session get --execution 22222222-0000-4000-8000-0000000000e2
+opencode / ses_dd54f5dc6ffeKsgswAChyny15s -> 84c87101-072b-47a1-85a6-fe276769f2bd
+
+$ opencode run --standalone --session ses_dd54f5dc6ffeKsgswAChyny15s -m openrouter/nvidia/nemotron-3-ultra-550b-a55b:free "In one line, what result_ref did you submit via mace_complete earlier?"
+> build · nvidia/nemotron-3-ultra-550b-a55b:free
+reply:task:compute-fib10-xh04=55

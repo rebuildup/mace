@@ -19,6 +19,29 @@ mace authority serve --db .mace/authority.db --endpoint .mace/authority.json
 endpoint ファイル（`{port, pid, protocol_version, host_version}`）が書き出され、
 以降の `mace` コマンドと hook はこれを既定で読む。`MACE_ENDPOINT` で明示指定も可。
 
+### 常駐と on-demand 起動（v0.0.3）
+
+- `mace authority status` — endpoint の生存（pid/port/version）を報告する。
+- `mace authority ensure` — authority が未起動なら detached プロセスとして
+  `authority serve` を spawn し、endpoint が応答するまで待機する（冪等）。
+- 通常の CLI コマンド・hook・`mace watch`（`--once` を除く）は、connect 失敗時に
+  一度だけ `ensure` 相当の spawn を試みてから再試行する。冷えた project で
+  `mace marker list` や hook 発火を実行するだけで authority が立ち上がる。
+- spawn される authority は endpoint ファイルの `db_path` を優先して再利用し、
+  なければ endpoint と同じ directory の `authority.db` を使う。stderr は
+  `authority.log`（endpoint と同じ directory）へ追記される。
+- `MACE_AUTHORITY_AUTOSTART=0` で自動 spawn を無効化できる（CI・デバッグ用）。
+- spawn 競合は `<endpoint dir>/authority.spawn.lock` で抑止し、stale lock は
+  120 秒で回収する。
+- `mace authority install` / `uninstall` — OS のログイン時自動起動へ登録する
+  （Linux: systemd user unit、macOS: launchd LaunchAgent、Windows: Startup
+  フォルダの hidden launcher）。unit/task 名は project の db path から生成し
+  複数 project が衝突しない。`--dry-run` で定義内容を確認できる。
+  `authority status` は service 登録状態も報告する。OS 再起動後の自動復帰は
+  service 登録と on-demand spawn の二経路で担保する設計。Linux/WSL では
+  `wsl --shutdown` による VM 再起動後の unit 自動起動→hook 発火まで
+  実測済み（§10）。Windows/macOS の literal reboot は NOT RUN。
+
 ## 2. プラグイン導入
 
 ```sh
@@ -45,7 +68,9 @@ mace plugin remove --harness <name>         # 解除（mace 管理ファイル�
 | `Stop` | ターン終了時に marker 集計を stderr へ報告 |
 
 hook は `mace hook <name>` として実装され、authority 未到達時も exit 0 で
-空出力を返す（fail-safe。ハーネスをブロックしない）。
+空出力を返す（fail-safe。ハーネスをブロックしない）。v0.0.3 以降、hook は
+connect 失敗時に authority の on-demand spawn を 1 回だけ試み（hook budget 内、
+最大 5 秒）、成功すれば通常どおり context を注入する。
 
 ## 4. 最小協調ループ（dogfooding）
 
@@ -60,6 +85,35 @@ mace participant register <file.json>                     # participant 登録
 mace delivery submit ...                                  # mailbox 配送
 ```
 
+### 外部イベント起点の wake（`mace watch`, #216）
+
+binding 側に常駐 watcher を置き、delivery 到着（= 外部イベントによる待機解除）を
+検出したら宣言済み native session へ wake command を dispatch する。モデルの
+自発的 tool 呼出や operator の手動 resume に依存しない経路。
+
+```sh
+mace watch \
+  --bind <participant_id>:<namespace>:<session_ref> \
+  --wake-command 'opencode run --session {session_ref} "delivery {delivery_id} arrived"' \
+  --await-timeout-ms 30000
+```
+
+- `--bind` は繰返し指定可。wake 対象の participant→session 対応は deployment 宣言。
+- `--auto-bind <participant_id>`（繰返し、#234）を使うと、起動時に authority の
+  `admin.session.find`（`mace session find --participant <id>` でも確認可）で
+  その participant の active session binding を自動解決し watch 対象に加える。
+  released 済み binding は対象外。`--bind` と併用可。
+- `session.find` は `session_bindings.participant_id`（`mace session bind
+  --participant <id>` で記録、#240）または executions join で解決する。
+  executions 行が未作成の段階では `--participant` 付きで bind すること。
+- `--wake-command` の placeholder: `{participant_id}` `{session_namespace}`
+  `{session_ref}` `{delivery_id}` `{marker_id}` `{payload_ref}` `{mode}`。
+  harness 固有の resume/notify コマンドは deployment が指定する。
+- wake 済み delivery は `delivery.await` の `exclude_delivery_ids` で除外され、
+  未消費でも再接続 churn や後続 delivery の遮断（shadowing）が起きない。
+- await 失敗時は 5s backoff で再試行、spawn 失敗は stderr 記録して継続。
+- `--once` で単一 await サイクルのみ実行（smoke 用）。
+
 ## 5. 検証済み証跡（2026-11-29, Windows）
 
 - claude-code: `claude plugin list` に `mace@mace`。`--debug` ログで
@@ -73,6 +127,18 @@ mace delivery submit ...                                  # mailbox 配送
 - opencode: `~/.config/opencode/plugins/mace.ts` 配置後、opencode ログで
   plugin ロード成功（エラーなし）。`tools.mace_status()` がエージェントから
   呼び出されることを確認（tool 登録済み）。
+- mace watch（#216, 2026-12-01）: 実 authority + `delivery send` 2件で wake
+  command dispatch を確認。`exclude_delivery_ids` 導入後は個別 wake・
+  long-poll 維持・TIME_WAIT 収束を再確認。
+- mace watch --auto-bind（#234/#240, 2026-12-01）: `session bind --participant`
+  → `session find` → auto-bind 解決 → `delivery send` で、実 opencode session
+  （`ses_dd84…`）への `opencode run --session` resume dispatch とモデル応答
+  （delivery id を含む ack）を確認。モデル自発的 tool 呼出・operator resume
+  なし。詳細は Issue #110 のコメント参照。
+- 同経路の全 loop（#110, 2026-12-01）: wake された opencode session が
+  `delivery transition --event native_accepted` → `delivery complete` を
+  自律実行し、delivery `807bf7f6…` が `host_accepted` → `delivered` →
+  `consumed` まで人手なしで収束することを確認（wake exit=0）。
 
 ## 6. 既知の制約
 
@@ -81,3 +147,458 @@ mace delivery submit ...                                  # mailbox 配送
 - codex hook の context 注入形式は install 時の互換フィールドに依存
   （未対応フィールドはハーネス側で無視される）。
 - authority は loopback TCP のみ。リモートハーネスからの直接接続は v0.0.1 範囲外。
+- OS サービス登録は `mace authority install` で project 単位に行う
+  （§1）。Windows は Startup フォルダ launcher のため Task Scheduler の
+  ような再起動復帰ポリシーは持たず、クラッシュ後の復帰は on-demand spawn
+  が担う（Issue #314）。
+
+## 7. v0.0.2 dogfooding 記録（2026-11-30, Windows, release-0-0-2 head）
+
+- **導入**: `cargo install --path crates/mace-cli --debug --force` で
+  `mace 0.0.1`（workspace version）を `~/.local/share/mise/cargo/bin` に導入。
+  crates.io 公開は release tag 時の `release.yml` が担当（未公開）。
+- **配布契約 smoke**: `cargo package --list` 全 5 crate OK、
+  `cargo publish -p mace-core --dry-run` 成功（依存 crate は公開順序依存のため
+  dry-run は leaf のみ実施）。`mace plugin pack --harness all` が
+  claude-code/codex marketplace bundle + opencode `mace.ts` を生成、
+  `mace plugin doctor` が 3 harness 全て installed を報告。
+- **実利用**: XH-06/XH-07（`experiments/native-binding/results/2026-11-30/`）で
+  実 git repo を anchor に pin した marker 上、claude-code→opencode の
+  実タスク委譲（fib/multiply 実装・pytest・commit）→ consumed →
+  native_reply `reply_to` 相関 → session bind → resume 想起 → term 境界
+  transfer → generation fencing を実施。XH-07 は**部分実証**として扱う:
+  sender 側 worker が `native_accepted` を自己報告し、receiver 側 ack は
+  旧 reply の誤選択で失敗、プロンプト誘導も含まれる。非誘導（コマンド列・
+  ツール名なし）の一次証跡は release-0-1-0 系統の XH-08（同一 harness 間、
+  PR #153）のみで、異種×非誘導の組合せは #110 の残存条件。
+- **失敗と復旧の記録**: `admin.marker.create` が objective_anchor を破棄する
+  バグを XH-06 run-1 で検出 → #134 で修正。reply delivery の complete は
+  receiver 側 `native_accepted` 前提であり、sender 自己遷移が必要になる
+  運用上の罠を XH-06/07 で確認。`plugin doctor` は harness 検出に十数秒
+  要する（timeout ではない）。
+- **未対応能力**: receiver 側の reply_to 自動照合・notify 選択精度、
+  execution-scoped membership（M1+）、bearer execution の実体登録、
+  transfer 判断の自動化。
+
+## 8. v0.0.2 plugin 更新検証（2026-12-01, Windows, release-0-0-2 + #172）
+
+- crates.io `mace-cli 0.0.1` を別 root に install し、claude-code / codex /
+  opencode に 0.0.1 plugin を導入 → 現行 HEAD build で `plugin install`
+  再実行。claude `mace@mace` と codex `mace-codex@mace` が 0.0.1→0.0.2 に
+  更新され、opencode `mace.ts` が現行 asset と一致することを確認
+  （`docs/release/v0.0.2-verification.md` §プラグイン導入・更新・解除）。
+- codex `plugin add` は同一版数でも cache を marketplace source から
+  再 materialize することを tamper 実験で確認。自動 refresh は未確認の
+  ため版数更新を upgrade 経路の正本とする。
+- **教訓**: `plugin install` は実行バイナリに embed された asset を書き込む。
+  asset が旧版の binary で install すると bundle が旧版に戻るため、
+  install/検証には対象 SHA から build した `mace` を使う。
+
+## 9. v0.0.2 freeze build の別プロジェクト利用試行（2026-12-01, Windows, freeze `5252049`）
+
+crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同一コード
+（`5252049` + docs-only）から build した `mace 0.0.2` を、Mace repo では
+ない実 git プロジェクト（`Desktop/mace-dogfood/proj`、demo-utils）で利用した。
+
+- **環境構築**: `mace authority serve`（proj/.mace、doctor healthy）→
+  participant PA/PB 登録 → git ObjectiveAnchor（repo HEAD + acceptance_refs）
+  付き marker 作成 → `delivery send` で PA→PB task delivery
+  （`2c9bc6f9`、state=host_accepted）。
+- **plugin install**: opencode は `~/.config/opencode/plugins/mace.ts` を
+  出力、claude-code は `mace@mace 0.0.2` が enabled（`plugin list` で確認）。
+- **hook ack の実測**: claude-code `claude -p` 起動時の SessionStart hook が
+  `mace hook session-start` を実行し、delivery を context 注入した上で
+  `native_accepted` を報告 → delivery が `host_accepted → delivered` に遷移
+  することを `delivery inspect` で確認。**エージェント本体は OAuth 失効で
+  実行されなかったが、binding 側の notify/ack 機構は設計どおり動作した**。
+- **失敗と復旧**: 全 harness の agent 実行が認証/利用枠で停止
+  （opencode: OpenCode Console API key 期限切れ + MiniMax Token Plan 枯渇、
+  codex: usage limit（15:48 JST 解除予定）、claude: OAuth session 失効）。
+  delivery は `delivered`（= actionable、非終端）のまま残り、次の
+  hook/await で再提示されるため消失しないことを確認。
+- **未実施（要 quota/認証回復後）**: agent による task 実作業
+  （`src/fizzbuzz.py` 実装）→ `mace_complete` → `consumed` の完結。
+  再試行手順: codex usage limit 解除後に `Desktop/mace-dogfood/run-pb-codex.sh`
+  を実行（`codex exec --approve-for-me`、cwd=proj、
+  `MACE_PARTICIPANT_ID=PB`。MCP server は `<cwd>/.mace/authority.json` を
+  fallback 解決する）。
+- **記録上の注意**: 本試行は prompt が「Mace delivery を確認せよ」と
+  指示する guided 形であり、非誘導自発選択の証跡ではない（その証跡は
+  XH-08/11/12/14 を参照）。本記録の目的は配布版の導入・hook・状態遷移・
+  復旧性の確認である。
+
+## 10. v0.0.3 WSL/Linux 実機検証（2026-12-05, Ubuntu WSL2, release-0-0-3 + #314/#326）
+
+`~/mace-wsl` に release-0-0-3 head を clone し `cargo build -p mace-cli`。
+`~/mace-smoke` を project dir として以下を実測した。
+
+- **導入**: `mace 0.0.2`。`mace marker list` が authority 未起動を検出し
+  on-demand spawn（detached `authority serve`）→ `authority status` が
+  pid/port/version を報告。
+- **hook**: `echo '{}' | mace hook session-start` が実 authority の
+  marker 集計を `additionalContext` で返す（auto-ensure 経路）。
+- **plugin**: `mace plugin install --harness opencode` →
+  `~/.config/opencode/plugins/mace.ts` 配置、`plugin doctor` が installed
+  を報告。claude/codex は WSL から Windows 側 CLI を検出するが plugin 未導入
+  （`cli present, plugin not detected` と正しく報告）。
+- **OS service**: `mace authority install` が systemd user unit
+  （`~/.config/systemd/user/mace-authority-<hash>.service`、`enabled`）を
+  生成し `systemctl --user` で active を確認。`--dry-run` で定義内容を
+  事前確認可能。
+- **単一 instance guard（#326 で修正）**: on-demand 稼働中に service install
+  すると service 側 `serve` が endpoint を上書きして先行 process が孤児化
+  する不具合を実機で発見。`serve` 起動時の probe guard により 2 台目は
+  exit 0（systemd `inactive (dead)`、restart ループなし）。
+- **service 復旧経路**: 稼働中 authority を `kill` → `authority status` が
+  stale endpoint を正しく報告 → `systemctl --user start` で新 instance が
+  endpoint を再公開 → hook が service instance に対して発火。
+- **OS 再起動復帰（実測）**: `mace authority install` で enabled unit を
+  登録した状態で `wsl --shutdown` → WSL2 VM 全停止 → 再起動後の新 session
+  で `systemctl --user status` が `enabled; active (running)`（boot 直後に
+  自動起動）を示し、`authority status` が新 pid/port を報告、
+  `mace hook session-start` が復帰した authority に対して context を返した。
+  service 登録→環境再起動→hook 発火の受入連鎖を Linux/WSL で完遂。
+- **on-demand 復旧経路**: service instance を `kill` → `mace marker list`
+  が再 spawn して serving 再開。二経路の復旧を両方実測。
+- **uninstall**: `mace authority uninstall` で unit 除去・`systemctl` 側も
+  停止を確認。
+
+## 11. v0.0.3 実用化検証記録（2026-12-05, #316/#317/#318）
+
+実用化ゴール（#319）の環境別 Proof と、ハーネス正式接続・session 帰属の
+現状を集約する。PASS の証跡は §5/§7/§9/§10 および本節、未実施は NOT RUN。
+
+### 環境別 Proof matrix
+
+| 環境 | 導入→通常開発経路 | 証跡 | 状態 |
+| --- | --- | --- | --- |
+| Windows | plugin install→doctor→hook→delivery→session bind→watch auto-bind→wake | §5, §7, §9 | PASS |
+| WSL/Linux | build→on-demand authority→hook→plugin install→systemd service→復旧二経路 | §10 | PASS |
+| macOS | CI artifact で install→plugin doctor→authority→hook | §16, §17 | PASS（CI）/ NOT RUN（実機・login 自動起動） |
+| SSH 先 | SSH 越しに remote host で CLI→authority→hook→plugin install→doctor | §15, §17 | PASS（WSL host 実測） |
+
+### 正式対応ハーネスと接続手順（#316）
+
+正式対応は **claude-code / codex / opencode** の 3 件で維持する
+（`mace plugin install|doctor|remove` が面倒を見る範囲）。接続手順の正本は
+§2（導入）→ §3（authority）→ §4（watch/bind）の流れで、各ハーネス共通:
+
+1. `mace plugin install --harness <h>` → `mace plugin doctor` で installed
+   と版整合（version skew 検出、#315）を確認。
+2. project dir で `mace authority ensure`（または任意の `mace` コマンドで
+   on-demand spawn）。`mace authority install` で OS 常駐化（任意）。
+3. harness 実 session 起動 → hook（SessionStart/UserPromptSubmit/Stop）が
+   `mace hook <event>` を呼び marker/delivery context を注入。
+4. delivery の native 遷移は hook の `native_accepted` ack と
+   `mace watch --bind/--auto-bind` の wake command が担う。
+
+ハーネス別の既知差異・未対応能力:
+
+- **claude-code**: hook stdin の `session_id` で session を識別可能
+  （resume は `--resume <id>` 系）。context 注入は `additionalContext`。
+  実 session での hook 発火・ack は §9 で実測済み。
+- **codex**: `codex plugin marketplace add` + `plugin add` で導入。
+  2026-12-05 に release-0-0-3 head で `codex exec` 実 session を実測:
+  session id `01a24209-…`、SessionStart hook 発火、project `.mace/` に
+  authority が on-demand spawn され status/marker list が応答。session
+  bind（namespace=codex, 実 session id）→ `session find` →
+  `watch --auto-bind` → `delivery send` → wake command dispatch
+  （`{session_ref}` に実 codex session UUID が展開、exit=0）まで完遂
+  （§12）。
+- **opencode**: plugin file 配置型。`tools.mace_status()` tool と session
+  hook を提供。session id は `ses_*` 形式で `session bind --namespace
+  opencode --session-ref ses_*` に使えることを §5 で実測済み。
+- **MCP**: v0.0.x の plugin bundle は hook/tool 経路のみ。MCP server としての
+  公開は v0.0.x 範囲外（M1 系が所有）。
+
+### 自動セッション帰属（#317）
+
+通常開発経路での帰属は **明示 bind → 自動解決** の 2 段で構成される:
+
+- `mace session bind --namespace <harness> --session-ref <id>
+  --execution <uuid> [--participant <pid>]` で session binding を予約
+  （participant 未作成の executions が無い段階では `--participant` を付ける）。
+- `mace watch --auto-bind <pid>` が起動時に `admin.session.find` で
+  participant の active binding を解決し、delivery 到着時に
+  `{session_namespace}`/`{session_ref}` を wake command へ展開する。
+- binding は authority DB（SQLite）に永続化されるため authority 再起動を
+  跨いで維持される。released 済みは `session.find` の対象外。
+
+帰属できない境界（実装挙動と一致することを確認済み）:
+
+- **hook からの session_id 自動取得は未実装**: hook は harness から
+  `session_id` を含む JSON を stdin で受け取るが session binding を
+  自動作成しない。通常経路では
+  operator/binding 側が `session bind` を実行する（§4 の宣言型モデル）。
+  hook payload の session_id を bind に自動接続する拡張は将来判断。
+- **session 識別子が取れない harness**: binding を作れないため auto-bind
+  対象外。`--bind` の明示指定か participant 未解決のまま運用。
+- **resume 後の session 変化**: harness が resume で新 session id を発行
+  した場合、旧 binding は stale になる。wake command 側の resume 戦略は
+  deployment 責務（`{session_ref}` placeholder に新 id を渡す運用）。
+- **同一 session への複数 binding**: `(namespace, session_ref)` の
+  unreleased binding は一意制約（INV-13）。同一 execution の再 bind は
+  旧 binding を自動 release する。
+
+### 既知制約の集約
+
+- authority は loopback TCP のみ。リモート harness からの直接接続は
+  v0.0.x 範囲外（SSH 経路は M2 依存、#318 で NOT RUN 記録）。
+- `plugin doctor` は harness CLI 検出に十数秒かかることがある（§7 記録、
+  timeout ではない）。
+- Windows の OS service は Startup フォルダ launcher であり Task
+  Scheduler 型の再起動ポリシーは持たない。クラッシュ後の復帰は
+  on-demand spawn が担う（§1）。
+- WSL では Windows 側 PATH 経由で claude/codex CLI が「検出」されるが、
+  plugin は WSL 側 home に別途 install が必要（doctor が正しく区別する）。
+
+## 12. v0.0.3 codex 実 session 帰属 smoke（2026-12-05, Windows, release-0-0-3 head）
+
+`Desktop/mace-smoke-win`（Mace repo ではない通常 project dir）で実施。
+
+- **harness session**: `codex exec`（codex-cli 0.173.0）が session
+  `01a24209-754d-78d1-b480-9fe0733d7840` で turn を完遂。ログに
+  `hook: SessionStart` / `Completed` があり、plugin hook が実 session で
+  発火。`.mace/` に authority.db/endpoint が生成され、hook の auto-ensure
+  経路で authority が on-demand spawn されたことを `authority status` で確認。
+- **session 帰属**: `mace session bind --namespace codex --session-ref
+  01a24209-… --execution <uuid> --participant <pid>` →
+  `mace session find --participant <pid>` が active binding 1 件を返す
+  → `mace watch --auto-bind <pid>` が警告なく binding を解決
+  （未解決時は `warning: no active session binding` が出る実装）→
+  `delivery send`（host_accepted）→ watch が wake command を dispatch、
+  `{session_namespace}`/`{session_ref}` に `codex`/実 session UUID が
+  展開され exit=0。delivery は `host_accepted` のまま（receiver ack は
+  別経路、設計どおり）。
+- **claude-code**: OAuth session 失効で実 session NOT RUN（§9 の freeze
+  build での hook 実測をもって接続経路の証跡とする）。
+- **opencode**: provider API key 無効で実 session NOT RUN（§5 の
+  ses_dd84 auto-bind/resume 実測を参照）。plugin file は現行 asset で
+  再 install 済み（doctor の stale 検出が実際に stale を検出した）。
+## 13. v0.0.3 更新経路（#315, 2026-12-05 確定）
+
+### 正本手順
+
+```sh
+cargo install mace-cli --force   # crates.io 公開後。公開前は cargo install --path crates/mace-cli --force
+mace plugin install --harness <h>   # 利用中の各 harness について再実行
+mace plugin doctor                  # 版整合を確認（version_skew / stale 検出）
+mace authority install              # binary path が変わった場合のみ再実行
+```
+
+- **self-update は実装しない**: v0.0.x では更新は明示操作を正本とし、
+  自動更新の常駐化は別判断（#315 non-scope）。`cargo install --force`
+  で十分であり、self-update コマンドの必要性は実測上認められなかった。
+- **plugin の版整合**: `plugin install` は実行バイナリに embed された
+  asset を書き込むため、CLI 更新後に再 install すれば bundle・hook・
+  plugin file が全て新版へ揃う。`plugin doctor` が CLI/bundle 版 skew
+  （claude-code/codex）と installed asset の staleness（opencode の
+  byte 比較）を `version_skew` として報告する（#315 で実装）。
+- **authority service の binary path**: systemd/launchd/Startup launcher
+  の ExecStart は install 時の絶対パスを保持する。`cargo install` で
+  同一 path に上書きされる限り再 install 不要。path が変わる導入形態
+  （例: versioned binary dir）では `authority uninstall` → `install`
+  で定義を更新する。
+
+### state dir / DB の後方互換（実測）
+
+- 2026-12-01 作成の v0.0.2 freeze DB（`mace-dogfood/proj/.mace/
+  authority.db`、実 delivery/marker データ入り、309KB WAL）を
+  release-0-0-3 head の `mace` で open することを確認。
+- `Host::open` 時の idempotent migration（`session_bindings.
+  participant_id` 追加など store.rs の版付き migration）が自動適用され、
+  `marker list`（旧 marker id 返却）・`delivery list`（旧 delivery 残存）
+  が正常応答。既存データは保持される。
+- 更新を跨いだ DB 互換は「新 binary が旧 DB を migrate して open」で
+  保証される。旧 binary での downgrade は保証しない（migration は
+  前方適用のみ）。
+
+## 14. v0.0.3 OS 別導入手順（#313, 2026-12-05 確定）
+
+### 配布経路
+
+- **正本**: crates.io `mace-cli` → `cargo install mace-cli`
+  （`v*` tag で release.yml が publish。要 rustup/cargo）。
+- **副経路**: GitHub Releases の prebuilt binary
+  （`.github/workflows/binaries.yml` が tag で 3 OS 分を build・添付。
+  rust toolchain 不要の install を可能にする）。
+- crates.io publish は v0.0.2 release PR #141 の merge 認可待ちで
+  blocked。publish 後の `cargo install mace-cli` smoke は #313 の
+  残件として release verification で実施する。
+
+### 共通の導入流れ
+
+```sh
+mace --version                    # 導入確認
+mace plugin install --harness <h> # claude-code | codex | opencode
+mace plugin doctor                # installed + 版整合を確認
+cd <project> && mace marker list  # authority が on-demand spawn
+mace authority install            # 任意: OS ログイン時常駐化
+```
+
+state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
+指定時はそちら）、DB `<cwd>/.mace/authority.db`、spawn log
+`authority.log`、plugin cache `~/.local/share/mace/plugin-bundle`
+（`$MACE_STATE_DIR` 時はその配下）、opencode plugin
+`~/.config/opencode/plugins/mace.ts`。
+
+### Windows（native）
+
+1. rustup 経由で cargo を導入（prebuilt binary を使う場合は不要）。
+2. `cargo install mace-cli`（`~/.cargo/bin` が PATH にあれば即利用可）。
+3. plugin install → doctor。claude-code/codex は各 CLI が必要、
+   opencode は plugin file 配置のみ。
+4. `mace authority install` は Startup フォルダに hidden launcher を
+   配置（ユーザー権限、管理者不要）。クラッシュ後の復帰は
+   on-demand spawn が担う（§1）。
+- 実測: 本機で `cargo install --path` 相当の debug build により
+  全経路を検証済み（§5/§7/§9/§12）。
+
+### WSL / Linux
+
+1. `cargo install mace-cli`（rustup または distro cargo）。
+2. plugin install: opencode は file copy。claude-code/codex を WSL 内で
+   使う場合は各 CLI を WSL 側に導入すること（Windows 側 CLI は
+   interop PATH 経由で「検出」されるが plugin は WSL home に別途必要。
+   doctor が区別して報告する、§11 既知制約）。
+3. `mace authority install` → systemd user unit（`systemctl --user`）。
+   WSL2 での VM 再起動復帰は実測済み（§10）。
+- 実測: Ubuntu WSL2 で全経路 PASS（§10）。
+
+### macOS
+
+1. rustup 経由で cargo を導入、`cargo install mace-cli`。
+2. plugin install → doctor（手順は他 OS と同一）。
+3. `mace authority install` → `~/Library/LaunchAgents/
+   dev.mace.authority-<hash>.plist`（launchd、`gui/<uid>` domain）。
+- **NOT RUN（実機）/ CI PASS**: launchd backend は macOS runner の
+  os-smoke（§16）で install→bootstrap→service-provided serve→
+  uninstall まで実測済み。配布 artifact からの install→doctor→
+  authority→hook も §17 で実測済み。実機での login 時自動起動と
+  harness 実 session は引き続き NOT RUN。
+
+### SSH 先
+
+- v0.0.x の authority は loopback TCP のため、SSH 先 host 上で mace を
+  動かす形（remote host local の authority）を対象とする。SSH 越しに
+  remote harness が local authority へ直接繋ぐ経路は M2-01/M2-02/M2-11
+  依存で範囲外。
+- **実測（2026-12-05, §15）**: Windows から WSL2 Ubuntu の sshd
+  （port 2222）へ SSH し、remote host 上で `mace --version` →
+  `marker list`（authority on-demand spawn）→ `authority status` →
+  `hook session-start` → `plugin install opencode` → `plugin doctor`
+  まで完遂。SSH 先環境での通常導入経路は PASS。
+
+### clean 環境からの再現
+
+- WSL Ubuntu での clone→build→全経路実測は §10。
+- **Docker clean-room（実測, 2026-12-05）**: `rust:slim` コンテナ
+  （procps なしの最小環境）で `cargo install --path crates/mace-cli
+  --locked` → `mace --version` → `plugin doctor`（cli 未導入を正しく
+  "cli not found" と報告）→ `marker list`（authority on-demand spawn）
+  → `authority status` → `hook session-start`（context 注入）まで完遂。
+  この検証で procps 非依存の `pid_alive` 不具合を発見・修正した
+  （`/proc/<pid>` 判定へ変更。無いと全 RPC が stale endpoint 化する）。
+- crates.io 経由の clean install smoke は publish 後に release
+  verification で実施する。
+
+## 15. v0.0.3 SSH 先環境 smoke（2026-12-05, Windows → WSL2 Ubuntu sshd）
+
+Windows から `ssh -p 2222 basic@<wsl-ip>`（鍵認証）で WSL2 Ubuntu の
+sshd へ接続し、remote host 上で以下を実測。authority は SSH 先 host
+local の loopback で動作（v0.0.x の想定形態）。
+
+- `mace --version` → `mace 0.0.2`
+- `mace marker list` → authority が remote host の `~/ssh-proj/.mace/`
+  に on-demand spawn
+- `mace authority status` → pid/port/version を報告
+- `echo {} | mace hook session-start` → context JSON を返す
+- `mace plugin install --harness opencode` → remote の
+  `~/.config/opencode/plugins/mace.ts` に配置
+- `mace plugin doctor --harness opencode` → installed を報告
+
+備考: WSL2 の localhost port forwarding は間欠的に refused になる
+ことがあった（VM 側 sshd 再起動と関連する可能性）。実運用の SSH は
+remote host の sshd へ直接接続する形で問題ない。remote host 上の
+harness 実 session（claude/codex/opencode の SSH 先側 CLI）は未実施
+で、plugin file 配置と doctor 到達までを本証跡の範囲とする。
+
+## 16. per-OS authority install/service smoke（CI os-smoke, 2026-12-05）
+
+`.github/workflows/os-smoke.yml` + `scripts/smoke-authority.sh` を追加。
+使い捨て project dir で `authority install --dry-run` → apply install →
+**client ensure 前に service が endpoint を自前公開することを検証** →
+`hook session-start` → `marker list`（実 RPC）→ uninstall → artifact
+消失までを実 CLI で通す。Linux/macOS で on-demand spawn が service
+未起動を覆い隠さないよう、status の `running:true` を install 直後に
+要求する設計。
+
+初回実行（PR #335）で 3 OS 全て PASS:
+
+- **ubuntu-latest**: `~/.config/systemd/user/mace-authority-<hash>.service`
+  が書き込まれ `systemctl --user is-enabled` = enabled。`enable --now`
+  で起動した service の serve が endpoint を公開（pid/port を status が
+  報告）→ hook → marker list → `disable --now` + unit 削除まで完遂。
+- **macos-latest**: `~/Library/LaunchAgents/dev.mace.authority-<hash>.plist`
+  が書き込まれ `launchctl bootstrap gui/<uid>` で load。RunAtLoad の
+  serve が client 呼出し前に endpoint を公開（pid 2008 / port 49173 を
+  実測）→ hook → marker list → `bootout` + plist 削除、`launchctl
+  print` が unload を確認。**launchd backend の初の実動作検証**。
+- **windows-latest**: Startup folder に `MaceAuthority-<hash>.vbs` が
+  配置されることを確認（file-only install のため service 起動はなく、
+  client 側 on-demand ensure 経路を別途検証）→ hook → marker list →
+  uninstall で vbs 削除。
+
+この smoke は pull_request 毎に 3 OS で継続実行され、OS autostart
+backend の回帰を恒常的に検出する。残る NOT RUN は「実機での OS
+login/再起動時の自動起動」のみ（CI runner は login セッションを
+模擬しない）。
+
+## 17. v0.0.3 配布 artifact smoke（2026-12-05, PR #336 / merge `208c792`）
+
+release 用 build job と同一の prebuilt binary を、Rust toolchain のない
+環境へ展開して通常の初回導入経路を検証する。`scripts/smoke-artifact.sh`
+が一時 HOME/state/project を作り、次を通す:
+
+1. `mace --version`
+2. `mace plugin install --harness opencode` → `plugin doctor`
+   （`version_skew:false` を確認）
+3. `mace marker list` による authority の on-demand spawn →
+   `authority status`（pid/port/version）
+4. `mace hook session-start` が `hookSpecificOutput` を返す
+
+CI run [47480012796](https://github.com/rebuildup/mace/actions/runs/47480012796)
+（head `2196b5b`, PR #336）で 4 target build + 3 OS artifact smoke が
+success。`github release` job は PR では意図どおり skip。
+
+| 環境 | artifact | 実測 |
+| --- | --- | --- |
+| ubuntu-26.04 | `mace-linux-x86_64` | `mace 0.0.3`、doctor skew=false、pid=2214/port=33299、hook context PASS |
+| Windows Server 2025 | `mace-windows-x86_64.exe` | `mace 0.0.3`、doctor skew=false、pid=1832/port=50011、hook context PASS |
+| macOS 26.7.2 arm64 | `mace-macos-aarch64` | `mace 0.0.3`、doctor skew=false、pid=2371/port=49173、hook context PASS |
+
+artifact の SHA256（GitHub Actions の download digest）:
+
+- linux-x86_64: `5244185069e68f56e1dc87cf0a11e10165ce7f0fd1b2f6a274cd09348a334fd2`
+- windows-x86_64: `81b75f39833471d58075ea981e20913a77d03e16b738075918c52d1c4852669f`
+- macos-aarch64: `126130bc1ec06112c78ad9555e88f865480d810c4659c47a1fe9ca728fc373b2`
+
+実機・実接続の追加証跡:
+
+- **Windows 実機**: `target/release/mace.exe`（0.0.3）で
+  `bash scripts/smoke-artifact.sh target/release/mace.exe 0.0.3` が PASS。
+- **WSL2 Ubuntu**: 上記 CI artifact を download し、WSL 内で同じ
+  smoke を実行して PASS。
+- **SSH 先**: Windows から WSL2 Ubuntu の sshd（port 2222）へ入り、
+  artifact と script を scp して remote host 上で smoke を実行し PASS
+  （remote pid=44565/port=43667）。§15 の source build 経路を、
+  配布 artifact 経路で再確認した。
+
+残る NOT RUN:
+
+- macOS 実機（Apple hardware）での login 時自動起動と harness 実
+  session。CI の macOS は artifact install→doctor→authority→hook まで。
+- crates.io publish 後の `cargo install mace-cli` smoke。release tag の
+  発行承認後に実施する（§14 の配布契約）。
+- Windows / macOS の literal reboot 後の自動起動（CI runner は login
+  セッションを模擬しない、§16）。

@@ -5,12 +5,20 @@
 //! Hooks must never block the harness: every failure path exits 0 with empty
 //! or minimal output.
 
+use crate::daemon;
+use mace_core::ids::ParticipantId;
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
-use mace_runtime::net;
+use mace_runtime::net::{self, RpcError};
 use serde_json::{Value, json};
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// One ensure attempt per hook invocation: a failed or slow spawn must not
+/// be retried by every context query inside the same hook budget.
+static ENSURE_TRIED: AtomicBool = AtomicBool::new(false);
 
 fn endpoint() -> PathBuf {
     std::env::var("MACE_ENDPOINT")
@@ -24,14 +32,58 @@ fn read_stdin() -> Value {
     serde_json::from_str(&buf).unwrap_or(Value::Null)
 }
 
-/// Best-effort authority query; `None` when unreachable.
-fn try_rpc(method: &str, params: Value) -> Option<Value> {
-    net::rpc(&endpoint(), &JsonRpcRequest::new(method, params)).ok()
+/// Whole-hook budget: the bundled hooks.json sets a 10s timeout and the
+/// harness discards hook output on expiry, so every authority call must
+/// finish well inside it. 8s leaves margin for process startup and I/O.
+const HOOK_BUDGET: Duration = Duration::from_secs(8);
+/// Per-RPC cap for context queries: one slow authority response must not
+/// consume the whole hook budget.
+const HOOK_RPC_CAP: Duration = Duration::from_secs(3);
+/// Per-RPC cap for acknowledgements: tighter because acks run after
+/// emission and only have the leftover budget.
+const HOOK_ACK_RPC_CAP: Duration = Duration::from_secs(2);
+
+/// Best-effort authority query bounded by the hook deadline and `cap`;
+/// `None` when unreachable or out of budget. On a connect failure the hook
+/// gets one chance to spawn the authority (`ensure`, capped at 5s) and
+/// retry, so a cold project still surfaces Mace context on first use.
+fn try_rpc(method: &str, params: Value, deadline: Instant, cap: Duration) -> Option<Value> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return None;
+    }
+    let ep = endpoint();
+    let req = JsonRpcRequest::new(method, params);
+    match net::rpc_timeout(&ep, &req, remaining.min(cap)) {
+        Ok(v) => Some(v),
+        Err(RpcError::Connect(_))
+            if !daemon::autostart_disabled() && !ENSURE_TRIED.swap(true, Ordering::SeqCst) =>
+        {
+            let ready = deadline
+                .saturating_duration_since(Instant::now())
+                .min(Duration::from_secs(5));
+            if ready.is_zero() {
+                return None;
+            }
+            let _ = daemon::ensure(&ep, ready);
+            let remaining = deadline.saturating_duration_since(Instant::now());
+            if remaining.is_zero() {
+                return None;
+            }
+            net::rpc_timeout(&ep, &req, remaining.min(cap)).ok()
+        }
+        Err(_) => None,
+    }
 }
 
 /// Marker summary for context injection: counts by status.
-fn marker_summary() -> Option<String> {
-    let markers = try_rpc(methods::method::ADMIN_MARKER_LIST, json!({}))?;
+fn marker_summary(deadline: Instant) -> Option<String> {
+    let markers = try_rpc(
+        methods::method::ADMIN_MARKER_LIST,
+        json!({}),
+        deadline,
+        HOOK_RPC_CAP,
+    )?;
     let ids = markers["markers"].as_array()?;
     if ids.is_empty() {
         return Some("Mace: no markers registered.".into());
@@ -40,7 +92,15 @@ fn marker_summary() -> Option<String> {
     let mut unowned = 0;
     let mut other = 0;
     for id in ids.iter().filter_map(Value::as_str).take(50) {
-        if let Some(m) = try_rpc(methods::method::ADMIN_MARKER_GET, json!({"marker_id": id})) {
+        if Instant::now() >= deadline {
+            break;
+        }
+        if let Some(m) = try_rpc(
+            methods::method::ADMIN_MARKER_GET,
+            json!({"marker_id": id}),
+            deadline,
+            HOOK_RPC_CAP,
+        ) {
             match m["marker"]["status"].as_str() {
                 Some("active") => active += 1,
                 Some("unowned") => unowned += 1,
@@ -54,6 +114,159 @@ fn marker_summary() -> Option<String> {
     ))
 }
 
+/// Participant this harness session serves, when the operator/binding has
+/// declared it (`MACE_PARTICIPANT_ID`). Without it the hook can only report
+/// aggregate counts and cannot attribute or acknowledge deliveries.
+fn self_participant() -> Option<ParticipantId> {
+    std::env::var("MACE_PARTICIPANT_ID")
+        .ok()
+        .and_then(|s| s.parse().ok())
+}
+
+fn is_actionable(state: Option<&str>) -> bool {
+    !matches!(state, Some("consumed") | Some("failed"))
+}
+
+/// Reports `native_accepted` for deliveries this binding just surfaced into
+/// the harness context (ADR-0009: the binding, not the agent, drives the
+/// native-side transition). Only `host_accepted` records can take this event;
+/// anything else is left for the operator/await path.
+fn ack_deliveries(deliveries: &[Value], deadline: Instant) {
+    // Acknowledging runs after context emission and shares the hook
+    // deadline: each transition gets at most 2s and whatever budget
+    // remains. Deliveries skipped here stay `host_accepted` and resurface
+    // on the next hook event.
+    for d in deliveries {
+        if d["state"].as_str() != Some("host_accepted") {
+            continue;
+        }
+        let Some(id) = d["delivery_id"].as_str() else {
+            continue;
+        };
+        let remaining = deadline.saturating_duration_since(Instant::now());
+        if remaining.is_zero() {
+            break;
+        }
+        let _ = try_rpc(
+            methods::method::DELIVERY_TRANSITION,
+            json!({
+                "delivery_id": id,
+                "event": {"event": "native_accepted"},
+                "actor": "mace-hook",
+            }),
+            deadline,
+            HOOK_ACK_RPC_CAP,
+        );
+    }
+}
+
+/// Pending/actionable delivery summary for context injection (ADR-0009:
+/// hooks surface inbound work so agents do not need to poll spontaneously).
+/// When `MACE_PARTICIPANT_ID` is set, deliveries addressed to that
+/// participant are listed individually. Returns the context text plus the
+/// deliveries actually shown; the caller acknowledges them only after the
+/// context has been emitted, so a receipt never claims deliveries the
+/// harness did not see and a slow ack cannot race the hook timeout.
+fn delivery_summary(deadline: Instant) -> Option<(String, Vec<Value>)> {
+    if let Some(pid) = self_participant() {
+        let list = try_rpc(
+            methods::method::DELIVERY_LIST,
+            json!({"participant_id": pid.to_string()}),
+            deadline,
+            HOOK_RPC_CAP,
+        )?;
+        let deliveries = list["deliveries"].as_array()?;
+        let mut actionable: Vec<Value> = deliveries
+            .iter()
+            .filter(|d| is_actionable(d["state"].as_str()))
+            .cloned()
+            .collect();
+        if actionable.is_empty() {
+            return None;
+        }
+        // The display is capped; prioritize host_accepted records that the
+        // binding has not acknowledged yet so a backlog of already-acked
+        // deliveries cannot starve them out of the context window.
+        actionable.sort_by_key(|d| match d["state"].as_str() {
+            Some("host_accepted") => 0,
+            _ => 1,
+        });
+        let shown: Vec<Value> = actionable.iter().take(10).cloned().collect();
+        let rendered: Vec<String> = shown
+            .iter()
+            .map(|d| {
+                let reply = d["reply_to"]
+                    .as_str()
+                    .map(|rt| format!(",reply_to={}", &rt[..rt.len().min(8)]))
+                    .unwrap_or_default();
+                format!(
+                    "{}({},{}){}",
+                    d["delivery_id"].as_str().unwrap_or("?"),
+                    d["mode"].as_str().unwrap_or("?"),
+                    d["payload_ref"].as_str().unwrap_or("?"),
+                    reply
+                )
+            })
+            .collect();
+        let more = if actionable.len() > shown.len() {
+            format!(" +{} more", actionable.len() - shown.len())
+        } else {
+            String::new()
+        };
+        return Some((
+            format!(
+                "Mace deliveries for {pid}: {} actionable — {}{}. Reply via `mace delivery complete <id> --result-ref <ref>`; correlate replies with `--reply-to <task-delivery-id>`; wait via `mace delivery await --participant {pid}`.",
+                actionable.len(),
+                rendered.join(", "),
+                more
+            ),
+            shown,
+        ));
+    }
+    let list = try_rpc(
+        methods::method::DELIVERY_LIST,
+        json!({}),
+        deadline,
+        HOOK_RPC_CAP,
+    )?;
+    let deliveries = list["deliveries"].as_array()?;
+    let actionable = deliveries
+        .iter()
+        .filter(|d| is_actionable(d["state"].as_str()))
+        .count();
+    if actionable == 0 {
+        return None;
+    }
+    Some((
+        format!(
+            "Mace deliveries: {actionable} actionable (non-terminal). Set MACE_PARTICIPANT_ID for per-participant notify; use `mace delivery list` / `mace delivery await` to receive."
+        ),
+        Vec::new(),
+    ))
+}
+
+/// `ack` selects whether the shown deliveries may be acknowledged after
+/// emission; diagnostic-only events (Stop) pass false and leave state
+/// untouched.
+fn context(deadline: Instant, ack: bool) -> Option<(String, Vec<Value>)> {
+    let mut parts = Vec::new();
+    let mut shown = Vec::new();
+    if let Some(s) = marker_summary(deadline) {
+        parts.push(s);
+    }
+    if let Some((s, d)) = delivery_summary(deadline) {
+        parts.push(s);
+        if ack {
+            shown = d;
+        }
+    }
+    if parts.is_empty() {
+        None
+    } else {
+        Some((parts.join(" "), shown))
+    }
+}
+
 fn emit_context(event: &str, context: &str) {
     // Claude Code hookSpecificOutput shape; Codex accepts the same JSON
     // context fields for UserPromptSubmit-class events (verified at install
@@ -65,13 +278,18 @@ fn emit_context(event: &str, context: &str) {
         }
     });
     println!("{}", serde_json::to_string(&out).unwrap());
+    let _ = std::io::stdout().flush();
 }
 
 /// `mace hook session-start`
 pub fn session_start() {
     let _input = read_stdin();
-    match marker_summary() {
-        Some(s) => emit_context("SessionStart", &s),
+    let deadline = Instant::now() + HOOK_BUDGET;
+    match context(deadline, true) {
+        Some((s, shown)) => {
+            emit_context("SessionStart", &s);
+            ack_deliveries(&shown, deadline);
+        }
         None => println!("{{}}"),
     }
 }
@@ -99,17 +317,24 @@ pub fn prompt_submit() {
         println!("{{}}");
         return;
     }
-    match marker_summary() {
-        Some(s) => emit_context("UserPromptSubmit", &s),
+    let deadline = Instant::now() + HOOK_BUDGET;
+    match context(deadline, true) {
+        Some((s, shown)) => {
+            emit_context("UserPromptSubmit", &s);
+            ack_deliveries(&shown, deadline);
+        }
         None => println!("{{}}"),
     }
 }
 
 /// `mace hook stop` — turn end: report pending coordination state to stderr
-/// (harness ignores stdout here); never blocks.
+/// (harness ignores stdout here); never blocks. The summary is read-only:
+/// deliveries are not acknowledged here because they were not injected
+/// into the harness context on this event.
 pub fn stop() {
     let _input = read_stdin();
-    if let Some(s) = marker_summary() {
+    let deadline = Instant::now() + HOOK_BUDGET;
+    if let Some((s, _)) = context(deadline, false) {
         eprintln!("[mace] {s}");
     }
     println!("{{}}");
