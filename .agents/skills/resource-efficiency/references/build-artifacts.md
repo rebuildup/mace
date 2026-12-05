@@ -2,6 +2,15 @@
 
 `target/`、`node_modules/`、`.venv/`、各種キャッシュなど、再生成可能だが巨大になりやすい成果物の扱い。
 
+## 環境提供の定期 hygiene と容量予算
+
+実行環境が、開発 checkout の再生成可能なビルド成果物(`target/`・`node_modules/`・`.next/`・`DerivedData/`)を定期的に回収する保守機構(スケジューラ・systemd timer・LaunchAgent等)と、デバイス別の容量予算を提供する場合がある。この場合の agent 側の判断:
+
+- **予算超過のWARN・通知は「活動中の成果物を消してよい」根拠ではない**。保守機構は非活動期間を条件に動くため、活動中のworktreeの`target/`を手動で全削除しない。手動の全削除が必要なのは checkout が休眠している・ディスクが逼迫している等、従来どおりの条件を満たす場合だけ。
+- **保守機構の対象外にある成果物**(実行中ビルドが生成中のファイル、checkout 直下でない cache 等)の整理は、このreferenceの各手順に従う。
+- **worktree削除時の成果物解放はworktree管理機構(`wt remove`/`git worktree remove`)に従う**。保守機構が残存checkoutの成果物を扱うため、削除時に個別のcleanを二重実行しない。
+- 保守機構が無い環境では、従来どおり手動の観測・選択的削除で対処する。機構の有無は環境のドキュメントかstatus出力で確認し、推測で存在を仮定しない。
+
 ## cargo clean / target 削除
 
 - **解決する問題**: `target/` が数十GBに達し、ディスク逼迫やバックアップ/同期の遅延を招く。
@@ -30,7 +39,7 @@
 - **適用条件**: 複数worktree・複数プロジェクトで同じ依存をビルドする、CIとローカルで同じcrateをビルドする。
 - **保護対象**: キャッシュサーバーが他者と共有されている場合の他者のキャッシュ内容（削除・クリアは共有範囲を確認してから）。
 - **利用ツール**: `sccache`（RUSTC_WRAPPER）、`CARGO_BUILD_JOBS`、CI側のcache設定。
-- **実行方法**: `RUSTC_WRAPPER=sccache` を環境変数として Cargo 起動前に設定するか、toolchain 設定（`~/.cargo/config.toml` や project `.cargo/config.toml`）には `[build]` の `rustc-wrapper = "sccache"` を記載する（config.toml は TOML なので `key = "value"` 形式が必要で、`RUSTC_WRAPPER=sccache` のような引用符なしの環境変数形式は書けない）。キャッシュ統計は `sccache --show-stats`。
+- **実行方法**: `RUSTC_WRAPPER=sccache` を toolchain 設定（`~/.cargo/config.toml` や project `.cargo/config.toml`）に置く。キャッシュ統計は `sccache --show-stats`。
 - **副作用/再生成コスト**: 初回はキャッシュミスで遅くなる。キャッシュDB自体が肥大化することがある（`sccache --stop-server` + cache dir削除でリセット可能だが再ウォームが必要）。
 - **効果確認**: `sccache --show-stats` の hit rate とビルド時間を before/after で比較。
 - **適用禁止条件**: キャッシュが別マシン・別CI間で整合しない構成（feature/target違いで誤hitする既知問題がある環境）で無検証導入。
