@@ -59,6 +59,38 @@ jobs:
           path: mace-${{ matrix.name }}*
           if-no-files-found: error
 
+  artifact-smoke:
+    name: artifact smoke (${{ matrix.name }})
+    needs: build
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, name: linux-x86_64, bin: mace-linux-x86_64 }
+          - { os: windows-latest, name: windows-x86_64, bin: mace-windows-x86_64.exe }
+          - { os: macos-latest, name: macos-aarch64, bin: mace-macos-aarch64 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mace-${{ matrix.name }}
+          path: dist
+      - name: Distribution artifact smoke (no Rust toolchain)
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x "dist/${{ matrix.bin }}"
+          bash scripts/smoke-artifact.sh "dist/${{ matrix.bin }}" \
+            | tee artifact-smoke.log
+          {
+            echo "### artifact smoke: ${{ matrix.name }}"
+            echo '```'
+            cat artifact-smoke.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
   release:
     name: github release
     needs: build
