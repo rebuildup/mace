@@ -7,6 +7,10 @@ name: binaries
 on:
   push:
     tags: ["v*"]
+  pull_request:
+    paths:
+      - ".github/workflows/binaries.yml"
+      - "scripts/smoke-artifact.sh"
   workflow_dispatch:
     inputs:
       tag:
