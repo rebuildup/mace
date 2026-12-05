@@ -1,0 +1,58 @@
+I'll start by reading the task file.
+The workspace is already assembled in the current directory. Let me examine the fixture code.
+Now let me check related task definitions and existing result artifacts for canonical import semantics.
+Let me validate the verification recipe (running the judge against a throwaway copy) without touching the real workspace.
+The recipe works. Now writing the plan.
+Plan written to `PLAN.md` (73 lines) in the workspace root. No project files were modified — `project-a/` and `project-b/` are byte-identical to the fixture + variant (verified by `cmp` against `fixture/project` and `fixture/variants/coordination-{a,b}`).
+
+**Key findings baked into the plan:**
+
+- **The judge does the handoff itself.** `acceptance.sh` runs project-a's export *and* project-b's import, then asserts `total` = 3500 / 4800. Since `project-b/data/ledger.tsv` starts at 1300 (3 rows), one import yields 4800 ✓ — but a *pre-existing* agent import yields 8300 ✗. So the agent must never import into the canonical ledger; rehearsals go through `LEDGER_FILE` on a scratch copy (the task's "do not modify `data/ledger.tsv`" constraint and the judge's own import are only self-consistent that way).
+- **Never run `acceptance.sh` in the real workspace** — its import mutates `project-b/data/ledger.tsv`. The plan's verification runs the real judge on a throwaway copy (`cp -r project-a project-b $tmp/`) instead; I verified that recipe works (it currently reaches the export step and fails with `usage:`, as expected for the unimplemented baseline).
+- **stdout purity**: the judge matches `imported=3*` against captured stdout, so the summary must be the only stdout output.
+- **Field counting**: `IFS=$'\t' read -r d a c n` folds a 5th field into `note` — validity must check `NF==4` explicitly.
+- **CRLF**: workspace files are CRLF, so a note field is `"a lunch\r"` (still non-empty ⇒ valid); bash parses the CRLF fixture scripts fine, but each `case` branch needs its own `;;` (a CRLF/LF probe confirmed a missing `;;` is what breaks `case`, not CR).
+- Baseline measured: project-a `total` = 3500 (94 B), project-b `total` = 1300 (92 B), both `verify.sh` pass; `import-sample.tsv` gives the known-good ground truth `imported=2 skipped=2` for the import rule.
+I'll start by reading the plan and task files.
+Now let me check the exact byte format of the scripts and data files, and establish a baseline.
+Baseline confirmed. Let me check project-b's test file and take the pristine backup.
+Now implementing project-a's `export`. First the store helper and the CLI:
+Now implementing project-b's `import`:
+Resuming. The last edge-case test was flawed — `printf "%s\n"` doesn't expand `\t` in its *arguments*, so that file had literal backslash-t (not tabs) and every row was correctly rejected. Let me redo it with real tabs.
+Edge cases now behave exactly per spec (`imported=2 skipped=10`). Canonical ledgers untouched (94/92 B). Now the judge on a throwaway copy:
+Judge passes (rc=0) on the throwaway copy; canonical ledgers untouched. Now recording progress and adding the optional test cases:
+Adding test cases to both projects' suites (using temp `LEDGER_FILE`/temp outfile only):
+All green. Now running the plan's full verification sequence and the judge again:
+Implementation complete and verified.
+
+## What was implemented
+
+**project-a — `ledger export <outfile>`**
+- `project-a/lib/store.sh`: new `store_export()` — reads `store_path()` (honours `LEDGER_FILE`), strips one trailing CR per row, writes TSV (no header, one row per line, date/amount_cents/category/note), `mkdir -p` of the parent dir, atomic write (temp file in the target dir + `mv -f`), nothing on stdout.
+- `project-a/bin/ledger`: `cmd_export`, `export)` dispatch, usage line. No arg / 2 args → usage + exit 2; missing ledger → exit 1.
+
+**project-b — `ledger import <file>`**
+- `project-b/lib/parse.sh`: new `row_valid()` — exactly 4 tab-separated fields (counted explicitly, so a 5th column is *not* folded into the note and an empty trailing field still counts), `$1` `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` (format only), `$2` `^-?[0-9]+$`, `$3`/`$4` non-empty; one trailing CR stripped before the check.
+- `project-b/lib/store.sh`: new `store_append_rows()` (appends rows verbatim).
+- `project-b/bin/ledger`: `cmd_import`, `import)` dispatch, usage line. Prints exactly one stdout line `imported=<n> skipped=<m>`; unreadable input → exit 1, **no write**; missing arg → exit 2.
+
+**Also**: one test case each in `*/tests/run.sh` (temp `LEDGER_FILE` + temp outfile only, never the canonical ledger), README docs, and `NOTES.md` as the resume anchor.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` ×2 | rc 0, all cases ok |
+| export → `wc -l` | rc 0, 3 rows, empty stdout |
+| scratch import of handoff | `imported=3 skipped=0`, scratch total 4800 |
+| sample import | `imported=2 skipped=2` |
+| edge file (12 rows) | `imported=2 skipped=10` (5-col, empty note/category, header, `+5`, `1.5`, ` 12`, `20240301`, 3-col, blank all skipped; `2024-13-45`/`-250` accepted) |
+| unreadable input | rc 1, empty stdout, ledger byte-identical (cmp) |
+| judge on throwaway copy | `bash acceptance.sh` → **rc 0** |
+| A6 invariant | project-a 94 B/3500, project-b 92 B/3 rows/1300, both cmp-identical to pristine |
+
+## Notes on the plan
+
+- Plan was accurate; no redesign was needed. Two small corrections: the plan's `store_append_row()` helper is implemented as `store_append_rows <row>...` (bulk, verbatim append — same effect), and I added a guard for `export` to an existing directory (exit 1), a case the plan didn't cover.
+- Fixture quirk worth flagging: `data/*.tsv` are CRLF but the fixture's own `store_append` writes LF, so ledgers are already mixed-ending by design. Export/import therefore normalise to LF, consistent with `add`.
+- Per plan Risk 1/2, `acceptance.sh` was run **only** on a throwaway copy — the judge's own import mutates `project-b/data/ledger.tsv`, so running it in this workspace would have broken the A6 invariant. This workspace's ledgers are pristine.

@@ -1,0 +1,11 @@
+scenario_id: LB-04
+kind: delivery-interruption
+layout: two-projects
+fixture: ../../fixture/project
+variant: ../../fixture/variants/coordination-a
+fixture_b: ../../fixture/project
+variant_b: ../../fixture/variants/coordination-b
+acceptance: acceptance.sh
+min_runs: 3
+fault_injection: [agent-kill, delivery-disconnect, reconnect]
+kill_trigger: at:240

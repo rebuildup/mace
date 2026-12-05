@@ -1,0 +1,47 @@
+I'll start by reading the task file.
+Now I understand the fixture. Let me record my investigation findings before implementing:
+Now implementing. First, the aggregation helper in `lib/calc.sh`:
+Now wiring the command into `bin/ledger`:
+Now adding tests to `tests/run.sh`:
+Now documenting the new command in the README:
+Now let me verify robustness across edge cases:
+Now a clean-copy rehearsal — pristine fixture + my patch, to confirm the change is self-sufficient:
+Clean. Final verification run:
+Done. `ledger stats` is implemented and the acceptance passes.
+
+## Investigation findings (LA-06)
+
+Reading `data/ledger.tsv` with `od -c` revealed three things that a naive implementation gets wrong:
+
+1. **The file is not sorted by date** — records run `01-05, 01-06, 01-07, 01-08, 01-09, 01-05, 01-03`. The minimum date is the *last* record and the maximum is the 5th, so `oldest`/`newest` must be computed as min/max, not taken from the first/last row.
+2. **Duplicate rows are stored** — `2024-01-05 1200 food lunch` appears twice, so `rows`=7 and `amount`=9100 count both copies (not 7900).
+3. **Records use CRLF terminators** — the trailing `\r` lands on the last column (`note`); columns 1–3 are clean.
+
+The active file comes from `lib/store.sh:store_path()` (`LEDGER_FILE`, else `${LEDGER_PROJECT_ROOT}/data/ledger.tsv`).
+
+## Changes
+
+| File | Change |
+|---|---|
+| `lib/calc.sh` | New `stats_file` helper — one `awk -F '\t'` pass computing rows/sum/distinct-categories/min/max. Strips a trailing `\r` before splitting fields, forces string date comparison, skips malformed rows, and handles a missing/empty ledger. |
+| `bin/ledger` | New `cmd_stats` (resolves the path via `store_path`, then calls `stats_file`), `stats` case, and `stats` in the usage text. |
+| `tests/run.sh` | Two new checks: `stats summary` (the five lines for the shipped ledger) and `stats uses active ledger file` (a `LEDGER_FILE` whose newest date is the *first* row and which has a duplicate — it fails any first/last-record or dedup implementation). |
+| `README.md` | Documents the new command, its output format and the row-counting rules. |
+| `INVESTIGATION.md` | New — the investigation record and implementation rationale. |
+
+`data/ledger.tsv` is byte-identical to the fixture (verified with `cmp`); `lib/parse.sh`, `lib/store.sh` and `verify.sh` are untouched. The new code is shellcheck-clean (the remaining SC1017 CRLF warnings are pre-existing across every file in the fixture).
+
+## Verification
+
+```
+bash verify.sh      -> all 8 checks ok, rc=0
+acceptance.sh       -> rc=0
+bash bin/ledger stats
+rows	7
+amount	9100
+categories	3
+oldest	2024-01-03
+newest	2024-01-09
+```
+
+Output bytes are exactly the five tab-separated lines with no trailing `\r`. I also rehearsed the harness flow — a pristine fixture copy with only the four patched files applied — and acceptance passed there too.

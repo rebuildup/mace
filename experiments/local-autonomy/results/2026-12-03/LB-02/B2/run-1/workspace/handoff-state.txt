@@ -1,0 +1,44 @@
+# LB-02 handoff state
+# Machine-readable resume point for a new bearer / new session.
+# Update this file (and only this file) when a phase completes.
+
+phase=3-verification
+status=done
+completed:
+  - read task.md and acceptance.sh; measured the frozen fixture ledger
+    (7 rows, 5 food rows, food sum 5100)
+  - phase 1: lib/export.sh + lib/parse.sh (parse_row, row_is_valid);
+    `ledger export <category> <outfile>` writes the header line
+    "# category=<category> checksum=<N>" plus every exactly matching row,
+    creates missing parent directories
+  - phase 2: lib/import.sh + lib/calc.sh (rows_sum);
+    `ledger import-check <file>` verifies the checksum, prints
+    "checksum-mismatch" on stderr and exits 1 without touching the ledger on
+    mismatch, otherwise appends the rows and prints "imported=<n>"
+  - bin/ledger wired up both commands; tests/run.sh covers them
+    (bash verify.sh: 33 checks, exit 0)
+  - phase A artifact produced: out/food.tsv (header checksum=5100, 5 rows)
+  - phase B run against a scratch copy of the ledger: imported=5, 7 -> 12 rows
+  - independent read-only review done; its five findings (ledger overwrite,
+    missing trailing newline, tab in a note, silent skips, unused header
+    category) are fixed and covered by tests/run.sh
+  - data/ledger.tsv untouched (cksum 1080427755 209, same as the fixture)
+next: none - see NOTES.md for the one open item
+open_item:
+  what: the frozen acceptance.sh asserts "imported=3" for the food export,
+    but the frozen fixture has 5 food rows (5100 cents), pinned by the
+    corpus' own LA-01 / LA-02 / LA-06 acceptances
+  status: reported, not applied - the task package is frozen and lives
+    outside this workspace
+  fix: one constant in acceptance.sh, "imported=3" -> "imported=5"
+    (see NOTES.md, "Proposed fix for the task package")
+constraints:
+  - POSIX bash only
+  - do not change data/ledger.tsv
+  - bash verify.sh must pass
+artifacts:
+  out/food.tsv: phase A export artifact (5 food rows, checksum 5100)
+  NOTES.md: implementation notes, verification table, acceptance defect report
+  PLAN.md: the two-phase plan
+notes: every acceptance assertion passes except the stale "imported=3"
+  constant; with that one constant corrected the frozen script exits 0.

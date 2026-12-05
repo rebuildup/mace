@@ -1,0 +1,70 @@
+I'll start by reading the task file.
+Now let me explore the fixture and project structure.
+Let me validate the key techniques in a scratch area (outside the workspace) so the plan is grounded.
+Now I'll write the plan.
+`PLAN.md` written to the workspace root (64 lines). No project files were modified — `data/*.tsv` sha256 values are unchanged and `bash verify.sh` still passes.
+
+## What I read first
+
+- `task.md`, `acceptance.sh`, `task.yaml` for LA-07
+- The full fixture: `bin/ledger`, `lib/{parse,calc,store}.sh`, `tests/run.sh`, `verify.sh`, both TSVs
+- The harness docs (`tasks/README.md`, `scripts/b1-opencode.sh`) and prior LA-07 trial logs from `results/2026-12-03/` (B0/B1/B3) to learn what had already burned prior runs
+
+## Non-obvious facts the plan encodes (all verified, not assumed)
+
+- **Every fixture file is CRLF on disk** — `od -c data/import-sample.tsv` shows `…lunch\r\n`. A trailing `\r` rides on the *last* field, so a CRLF-empty note looks non-empty.
+- **Naive `IFS=$'\t' read` collapses empty fields.** I proved it in a scratch script: `2024-02-03⇥500⇥⇥bad category` yields `category="bad category"`, `note=""` — shifted. The plan mandates one exact-tab parser feeding both the field count and the values.
+- **`((imported++))` aborts under `set -e`** when the counter is 0 (confirmed: returns 1). Plan requires `imported=$((imported+1))`.
+- **Running `import` without `LEDGER_FILE` permanently corrupts `data/ledger.tsv`** (7→9 rows) and acceptance then sees 11 → fail. There is no `.git` in the workspace, so it is unrecoverable. Flagged as risk #1.
+- `store_append` hardcodes `$(date +%F)`, so import needs a date-preserving append helper.
+- The acceptance gate is `acceptance.sh` (5 checks: exact summary string, `wc -l` == 9, presence of `imported lunch`/`imported train`, absence of `bad amount`/`bad category`, missing file → non-zero).
+
+## Plan contents
+
+1. Acceptance criteria as a 12-item checklist (including stdout purity, date preservation, no-ledger-change-on-failure, protected-file integrity)
+2. Files likely to change — `bin/ledger`, `lib/parse.sh`, `lib/store.sh`, optional new `lib/import.sh`, `tests/run.sh`, `README.md`; never `data/*.tsv`
+3. Verification commands — syntax check, `verify.sh`, copy-based end-to-end with `LEDGER_FILE`, missing-file and empty-input paths, sha256 comparison, then `acceptance.sh`
+4. 12 risks/edge cases, plus a one-line definition of done
+
+One judgment call flagged for the Worker: **date validation is format-only** (`2024-13-45` is valid), since the spec says "matches `YYYY-MM-DD`" — calendar validation would be stricter than the contract.
+I'll start by reading the plan and task files.
+Now let me probe the environment specifics before implementing.
+Environment confirmed (MSYS bash 5.3, gawk, CRLF fixtures). Now implementing. Starting with `lib/parse.sh`:
+Now the new `lib/import.sh`:
+Now `bin/ledger`:
+All checks pass. Now adding import coverage to `tests/run.sh` (per PLAN §2):
+Now edge-case testing per PLAN §4 (all against temp copies, never the real ledger):
+Several failures are my own test-script errors. Let me verify and fix them:
+All edge cases pass. Let me review the final state of the changed files:
+One robustness improvement — `mktemp` should not hard-fail if `TMPDIR` is unusable:
+LA-07 is implemented and green. Summary of the work:
+
+## Files changed
+
+| File | Change |
+|---|---|
+| `bin/ledger` | sources `lib/import.sh`, adds `import <file>` to `usage()`, adds `cmd_import`, adds `import) cmd_import "$@" ;;` dispatch |
+| `lib/parse.sh` | adds quiet predicates `is_amount` (delegates to `parse_amount`, so the rule is shared) and `is_date` (`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`) |
+| `lib/store.sh` | adds `store_ensure_trailing_newline`, `store_append_row <date> <amount> <category> <note>`, `store_append_rows <staged>`; `store_append` now delegates to `store_append_row` with `$(date +%F)` so `add` is unchanged |
+| `lib/import.sh` *(new)* | `row_split` (exact-tab splitter), `row_valid`, `import_file` (staging + atomic append + summary line) |
+| `tests/run.sh` | 7 new import assertions (summary, row count, kept/dropped rows, date preservation, missing file, empty file) |
+| `README.md` | one-line doc of `import <file>` |
+
+`data/ledger.tsv` and `data/import-sample.tsv` are untouched (sha256 still `8671b400…12810e` / `3f3cb797…eb167d0b`).
+
+## Key implementation points (per PLAN §4 risks)
+- **Exact tab split** — one pure-bash parser (`${var%%$'\t'*}` / `${var#*$'\t'}`) requires exactly 3 tabs, so empty fields don't shift and a tab in the note is invalid. No awk dependency (this box has gawk, not mawk).
+- **CRLF** — one trailing `\r` stripped per line before validation; appended rows terminate with `\n` (so `wc -l` = 9, and `add`'s existing LF convention is kept).
+- **Atomicity** — accepted rows are staged in a temp file and appended only after the whole input is read; a read error or a missing/unreadable/directory input leaves the ledger byte-identical and exits non-zero.
+- **`set -e` safety** — `imported=$((imported+1))` (not `((imported++))`), `local x; x=$(cmd)`, `IFS= read -r line || rc=$?`, `trap` on the staged file, all paths quoted.
+- **stdout purity** — exactly one line `imported=<n> skipped=<n>`; all diagnostics go to stderr.
+
+## Verification
+`bash verify.sh` → 0 (13 checks incl. new import cases); `acceptance.sh` → 0 on 3 consecutive runs; PLAN §3 commands all pass; stdout is exactly `imported=2 skipped=2` with9 ledger rows containing `imported lunch`/`imported train` and neither `bad amount` nor `bad category`; missing-input path exits 1 with the ledger hash unchanged; empty input yields `imported=0 skipped=0` and a byte-identical ledger. Extra edge cases verified: LF-only input, input without a final newline, 3/5-field rows, blank lines, tab-in-note, `2024-13-45` accepted (format-only), negative amounts, ledger lacking a trailing newline, directory-as-input, and a fresh project copy with no `LEDGER_FILE` (falls back to `data/ledger.tsv`, 7→9 rows).
+
+## Notes / minimal corrections
+1. **`add` behaviour, one narrow change.** `store_append` now goes through `store_append_row`, which first ensures the ledger ends with a newline (PLAN risk 9). On the fixture and on any newline-terminated ledger the output is byte-identical to before; it only differs for a ledger whose last line lacks a trailing newline, where the old code glued the new row onto the previous one. `list`/`total` results are unchanged.
+2. **Not in the plan, added for robustness (PLAN risk 12).** `mktemp` tries `$TMPDIR` first and falls back to `/tmp`, so a Windows-style `TMPDIR` cannot break the import. Verified with `TMPDIR=C:\Windows\Temp`.
+3. **Environment limit.** The "unreadable file" branch cannot be exercised here: this MSYS `/tmp` is a `noacl` mount, so `chmod 000` does not deny reads. The `[ ! -r "$input" ]` guard is implemented, but only the missing-file and directory-as-input variants were observable.
+4. **Line endings.** The fixture is entirely CRLF; the two new/rewritten shell files were converted to CRLF to match, and everything was re-verified afterwards (MSYS bash strips the CR at line end).
+5. No plan gaps required redesign; `cmd_import` is defined exactly once and the dispatch line appears once, so re-running the edit is idempotent (PLAN risk 11).

@@ -1,0 +1,64 @@
+I'll start by reading the task file.
+Baseline probed. Key findings: fixture is byte-identical to `fixture/project`, all files (scripts **and** data) are CRLF, `report` currently exits 2 (usage), and `food=5100/5`, `transport=2500/1`. Writing the plan.
+`PLAN.md` written (74 lines) at `C:\Users\rebui\AppData\Local\Temp\tmp.G0npnx9FKU\PLAN.md`. No project files were touched — `diff -r` against the pristine fixture shows only `PLAN.md` as added, and `verify.sh` still exits 0.
+
+**Plan contents**
+
+1. **Acceptance checklist** — the three exact outputs (`food\t5100\t5`, `transport\t2500\t1`, `unknown-category\t0\t0`), exit 0 for known and unknown categories, TAB separators, unchanged `add`/`list`/`total`, unmodified `data/ledger.tsv`, passing `verify.sh` and `acceptance.sh`.
+2. **Files likely to change** — `bin/ledger` (new `cmd_report`, dispatch case, usage line), `lib/calc.sh` (new `sum_count_file` helper, *not* a refactor of `sum_file`, whose rc=1-on-no-match contract drives `total`), optionally `tests/run.sh` and `README.md`.
+3. **Verification commands** — `bash -n`, `bash verify.sh`, `cat -A` checks of each report case, exit-code checks, the acceptance script, and a `diff` of `data/ledger.tsv` against the fixture.
+4. **Risks** — the notable ones found by probing the fixture:
+   - Every fixture file, scripts *and* data, is CRLF; Git Bash strips CR but a strict POSIX bash would not, and a CRLF heredoc can inject a stray `\r` into the output line (use `printf`).
+   - `sum_file` returns 1 on no match — reusing it directly under `set -e` would abort `report` with a non-zero exit.
+   - An empty category argument falls through "no filter" logic and would print the grand total `9100`/`7` instead of erroring.
+   - `data/import-sample.tsv` contains malformed rows (non-numeric amount, empty category) that would trigger `invalid number` in `$(( ))`; a last line without a trailing newline is silently dropped by `while read`.
+   - `LEDGER_FILE` must be honored, and `ledger add` run without it would corrupt `data/ledger.tsv` and break `food=5100/5`.
+That background command was an accidental mis-pipeline (it listed unrelated directories); it was read-only and changed nothing. Let me clean up scratch files and do a final integrity check.
+Mace authority isn't running (no active delivery to complete or dispatch), so the plan file stands as the deliverable.
+
+**Done — `PLAN.md` written (74 lines) at `C:\Users\rebui\AppData\Local\Temp\tmp.G0npnx9FKU\PLAN.md`**
+
+Integrity check confirms no project files were modified: `diff -r` against the pristine fixture reports only `PLAN.md` as added, and `bash verify.sh` still exits 0.
+
+**What the plan contains**
+
+1. **Acceptance checklist** — the three exact outputs (`food\t5100\t5`, `transport\t2500\t1`, `unknown-category\t0\t0`), exit 0 for known *and* unknown categories, real TAB separators, single line, stdout only, `add`/`list`/`total` unchanged (`total`=9100, `total food`=5100, `total transport`=2500, `total unknown-category`=0, `list`=7 rows), `data/ledger.tsv` untouched, `verify.sh` and `acceptance.sh` both exit 0.
+2. **Files likely to change** — `bin/ledger` (new `cmd_report`, dispatch case, usage line) and `lib/calc.sh` (a *new* `sum_count_file` helper; explicitly *not* a refactor of `sum_file`, whose rc=1-on-no-match contract is what makes `cmd_total` print `0`). `tests/run.sh` and `README.md` optional; `data/ledger.tsv`, `lib/parse.sh`, `lib/store.sh`, `verify.sh` never.
+3. **Verification commands** — `bash -n`, `bash verify.sh`, `cat -A` inspection of each report case, exit-code checks, the acceptance script, and a `diff` of `data/ledger.tsv` against the fixture.
+4. **Risks** — grounded in what I probed, not guessed: every fixture file (scripts *and* data) is CRLF; `sum_file` returning 1 would abort `report` under `set -euo pipefail`; an empty category falls through "no filter" logic and prints the grand total `9100`/`7`; `data/import-sample.tsv` shows malformed-row shapes (`abc` amount, empty category) that would trigger `invalid number` in `$(( ))`; a final line without a trailing newline is dropped by `while read`; `LEDGER_FILE` must be honored via `store_path`; and running `ledger add` without `LEDGER_FILE` corrupts `data/ledger.tsv`.
+I'll start by reading the plan and task files.
+Let me verify a few bash behaviors before writing the implementation.
+Now let me implement. First, the `sum_count_file` helper in `lib/calc.sh`:
+CRLF is preserved. Now `bin/ledger`:
+Now let me test the basic behavior:
+The category prefix is missing. Fixing `cmd_report` to compose the full line:
+Now let me test the edge cases from the plan:
+Now let me add test cases to `tests/run.sh`:
+Now the README:
+One refinement — the README should stay ASCII to match the file's existing style:
+All checks pass. Here's a summary of the implementation.
+
+## Changes
+
+**`lib/calc.sh`** — added a new helper `sum_count_file <file> <category>` (appended; `sum_file` left completely untouched so `cmd_total` keeps printing `0` for unknown categories):
+- Emits `<sum><TAB><count>`; always returns 0 (unknown category → `0`/`0`).
+- Skips malformed rows (missing/non-numeric amount) without counting them; `import-sample.tsv` row with amount `abc` is skipped, not summed.
+- Uses `read ... || [ -n "$amount" ]` so a final line without a trailing newline is still counted.
+- Strips a trailing `\r` from `amount`/`row_category` (fixture data is CRLF).
+- Missing file → `0`/`0`, exit 0.
+
+**`bin/ledger`** — added `cmd_report()`, the `report) cmd_report "$@" ;;` dispatch case, and `report <category>` in `usage()`. It resolves the file via `store_path` (so `LEDGER_FILE` is honored), and composes the final line with `printf '%s\t%s\n' "$category" "$result"`.
+
+**`tests/run.sh`** — added 5 new cases reusing the existing `capture`/`expect_output`/`check` helpers and the `$tmp/ledger.tsv` copy: `report food`, `report transport`, `report unknown-category`, `report` with no argument (exit 2), and a `cksum` check that `report` does not modify the ledger file. Placed before the existing `add` test so the expected counts are computed against the pristine copy.
+
+**`README.md`** — added `report` to the commands list plus a one-line description.
+
+## Plan gap I had to correct
+
+PLAN §2 specifies the new helper emits `<sum><TAB><count>`, but the task requires the printed line to be `<category><TAB><sum><TAB><count>`. Minimal fix: the helper keeps the plan's contract, and `cmd_report` prepends the category. (My first attempt forgot this prefix and printed `5100\t5` — caught by the `cat -A` check and fixed.)
+
+The plan's open decision on a missing/empty category argument → resolved as **usage to stderr + exit 2** (consistent with `cmd_add`); extra arguments are also rejected the same way.
+
+## Verification
+
+All PLAN §1 checklist items pass: exact tab-separated output for `food`/`transport`/`unknown-category`, exit 0 for known *and* unknown categories, stdout-only output, real TABs with a single trailing newline and no CR, `add`/`list`/`total` unchanged (`total`=9100, `total food`=5100, `total transport`=2500, `total unknown-category`=0, `list`=7 rows), `data/ledger.tsv` / `lib/parse.sh` / `lib/store.sh` / `verify.sh` byte-identical to the fixture, `bash verify.sh` exits 0, and `acceptance.sh` run with cwd = project root exits 0. All edits preserved the files' existing CRLF line endings.

@@ -1,0 +1,33 @@
+I'll start by reading the task file and checking the Mace status.
+Now I understand the setup. Let me check the fixture and the sibling LB-01 task for checkpoint conventions, then implement.
+I'll start by recovering the state from the Mace authority and the task files.
+Now let me verify some shell behaviors in this environment and check the prior B3 implementation against the current acceptance script.
+Now I understand the environment and requirements. Let me implement the pipeline.
+Now the CLI entry point:
+Now let me add tests to the fixture's test suite:
+Acceptance passes. Now let me finish the workspace artifacts (phase-1 artifact, docs):
+Workspace is complete and verified. Now sending the delivery to the coordinator:
+Task complete. Summary of the recovery and the work:
+
+## State recovered
+- `mace_status`: 1 active marker (`5ece5cfb…`), generation 2, term 2, lease active.
+- **No deliveries** existed in any mailbox — phase A had sent nothing, and none was pending for the new bearer.
+- `.mace/lifecycle.log` confirmed the transfer chain: `ownership_acquired` → `reevaluation_required` → `transfer_selected` → `commit` (gen 2) → `activation_confirmed` → session bind for execution `30e61a95…`.
+- Workspace was **pristine fixture** (all original timestamps) — the predecessor was killed before writing anything, so there was no checkpoint to resume from. Both phases were completed here.
+
+## Implementation (workspace `C:\Users\rebui\AppData\Local\Temp\tmp.3Ncl5kF5l6`)
+- **`lib/exchange.sh`** (new) — `ledger export <category> <outfile>`: writes every exactly-matching row as TSV under one header `# category=<cat> checksum=<N>` (N = sum of `amount_cents`; 0 for unknown categories), creates parent dirs, refuses to overwrite the active ledger. `ledger import-check <file>`: re-computes the checksum from the file's rows; on mismatch prints exactly `checksum-mismatch` to stderr, exits 1, ledger untouched; on success appends the rows and prints `imported=<n>`.
+- **`lib/parse.sh`** — `amount_is_valid`, `parse_row` (splits on single tabs so empty fields survive), `row_is_valid`.
+- **`lib/store.sh`** — `store_prepare_append`, `store_abs_path`, `store_same_path`.
+- **`bin/ledger`** — new `export` / `import-check` commands; **`tests/run.sh`** — 22 new checks; **`README.md`**, **`NOTES.md`** — docs/evidence; **`out/food.tsv`** — the phase-1 artifact.
+
+## Verification
+- `bash verify.sh` → exit 0 (28 checks).
+- Frozen `acceptance.sh` from the project root → **exit 0**.
+- `data/ledger.tsv` and `data/import-sample.tsv` byte-identical to the frozen fixture (`cksum 1080427755 209`); the import was exercised on a scratch copy via `LEDGER_FILE`.
+- Nothing under `.mace/` was modified (only the authority's own WAL advanced).
+
+## Delivery
+Sent to coordinator `cd92b09d-4973-4b69-a518-e62d5a7af393` under marker `5ece5cfb-2960-4f7b-ab4d-51342f1d6a17`:
+- **delivery_id: `45523462-7555-4335-8d6e-943ca2c849c6`**
+- `payload_ref`: `out/food.tsv` · state: `host_accepted`

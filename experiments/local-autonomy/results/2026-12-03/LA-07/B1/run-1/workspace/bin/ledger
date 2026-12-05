@@ -1,0 +1,113 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/import.sh
+source "$root/lib/import.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  import <file>
+  list
+  total [category]
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_import() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local input="$1"
+
+  # Readability is checked before anything is written, so an unusable input
+  # can never leave the ledger half-imported. A missing path, a directory or
+  # an unreadable file are all rejected.
+  if [ ! -e "$input" ] || [ -d "$input" ] || [ ! -r "$input" ]; then
+    echo "import: cannot read file: $input" >&2
+    return 1
+  fi
+
+  local staged
+  staged="$(mktemp)" || { echo "import: cannot create temporary file" >&2; return 1; }
+  # shellcheck disable=SC2064  # expand $staged now, on purpose
+  trap "rm -f '$staged'" EXIT
+
+  import_line_ending "$input"
+
+  local imported=0
+  local skipped=0
+  local line
+  while IFS= read -r line || [ -n "$line" ]; do
+    # Strip one trailing CR (CRLF input) so an empty note stays empty.
+    line="${line%$'\r'}"
+    if import_row_valid "$line"; then
+      printf '%s\t%s\t%s\t%s%s' \
+        "$IMPORT_DATE" "$IMPORT_AMOUNT" "$IMPORT_CATEGORY" "$IMPORT_NOTE" \
+        "$IMPORT_ENDING" >> "$staged"
+      imported=$((imported + 1))
+    else
+      skipped=$((skipped + 1))
+    fi
+  done < "$input"
+
+  store_append_rows "$staged"
+  printf 'imported=%d skipped=%d\n' "$imported" "$skipped"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  import) cmd_import "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  *) usage; exit 2 ;;
+esac

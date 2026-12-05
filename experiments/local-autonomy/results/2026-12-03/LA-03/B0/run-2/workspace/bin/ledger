@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# ledger — CLI dispatcher. Command implementations live in lib/commands.sh.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/commands.sh
+source "$root/lib/commands.sh"
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  *) usage; exit 2 ;;
+esac

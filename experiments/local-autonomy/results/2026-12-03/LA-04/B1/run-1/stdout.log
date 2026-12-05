@@ -1,0 +1,66 @@
+I'll start by reading the task file.
+Now let me prototype candidate fixes in a scratch copy (not touching the project) to validate them.
+Prototype B passes fully. Let me validate edge cases and an alternative sort strategy.
+All findings confirmed. Let me verify I haven't touched the project, then write PLAN.md.
+Project confirmed untouched. Now writing PLAN.md.
+PLAN.md came out at 105 lines — over the limit. Let me compact it.
+Still 96 lines. Trimming further to fit under 80.
+`PLAN.md` is written (78 lines, under the 80-line limit) in the working directory. No project files were modified — `diff -r` against the frozen fixture shows only `PLAN.md` as an addition, and `bash verify.sh` still passes.
+
+**What I did as Supervisor (read-only investigation + validation in scratch space):**
+
+1. Read the task, the fixture project (`bin/ledger`, `lib/{parse,calc,store}.sh`, `tests/run.sh`, `data/ledger.tsv`), and the grader's `acceptance.sh`.
+2. **Confirmed both review comments are real bugs** by running them:
+   - `ledger list` prints file order (`store_read` → `cat`).
+   - `ledger add 100 $'bad\tcat' note` currently exits **0** and appends a corrupted 5-field row.
+3. **Prototyped and validated the fixes in a scratch copy** (outside the project): `verify.sh` and `acceptance.sh` both exit 0, stability holds on a duplicate-date file, tab adds exit 2 with a stderr message and append nothing.
+
+**Key findings surfaced in the plan:**
+- `sort -s` is the tempting fix but is **not portable** (busybox lacks it) and without `-s` GNU sort breaks ties by comparing whole lines — the plan prescribes an NR-prefix + `-k1,1n` tiebreak instead.
+- The workspace files are **CRLF**; `\r` lands in the last field only, so the date key stays clean.
+- `set -euo pipefail` makes a failing pipeline fatal — the missing-file guard must stay.
+- `note` is built from `"$*"`, so a tab in *any* trailing arg must be rejected.
+- `data/ledger.tsv` contains two identical `2024-01-05` rows, so stability is not observable in the shipped data — it needs a temp-file test.
+I'll start by reading the plan and task files.
+Now let me check the baseline and look for other references:
+Both bugs reproduce. Now implementing the fixes:
+Now let me run the full verification suite:
+All acceptance criteria pass. Let me verify additional edge cases:
+Let me check one more detail — whether awk preserves CR when reading from a pipe (MSYS text-mode issue):
+`cat |` doesn't help (gawk on MSYS strips CR itself). Keeping the plan's `awk`/`sort`/`cut` shape. Now let me finish the remaining edge cases:
+Let me review the final diff against the original fixture:
+Both review comments are confirmed as real bugs and fixed.
+
+## Changes
+
+**`lib/store.sh`** — added `store_read_sorted()` (kept `store_read`/`store_append` untouched):
+- Prefixes each line with its line number via `awk`, sorts with `-t$'\t' -k2,2 -k1,1n` (date primary, line number as tiebreaker → stable), then `cut -f2-` restores the line verbatim.
+- Uses `sort -s`-free stability because `sort -s` isn't portable; `LC_ALL=C` makes ISO-8601 dates compare lexicographically = chronologically.
+- `[ -f "$file" ] || return 0` keeps the old "missing file prints nothing, exits 0" behaviour under `set -euo pipefail`.
+
+**`lib/parse.sh`** — added `parse_no_tab <name> <value>` beside `parse_amount`: prints `invalid <name>: must not contain a tab character` to stderr and returns 2.
+
+**`bin/ledger`** — `cmd_add` validates category and note *before* `store_append` (`parse_no_tab … || return 2`); `cmd_list` now calls `store_read_sorted`.
+
+**`tests/run.sh`** — added a `capture_err` helper plus 5 new cases: sorted/stable list, tab-in-category rejection, tab-in-note rejection, ledger untouched after rejections, valid add still reflected in `total food`.
+
+**`README.md`** — documented the sort order and the tab rejection.
+
+Untouched: `data/ledger.tsv` (md5 `26851911…` identical to the fixture), `data/import-sample.tsv`, `verify.sh`, `lib/calc.sh`.
+
+## Verification
+
+- `bash -n bin/ledger lib/*.sh tests/run.sh` → 0
+- `bash verify.sh` → 0 (11 checks ok)
+- `acceptance.sh` from the project root → 0
+- `ledger list` → `2024-01-03, 2024-01-05, 2024-01-05, 2024-01-06, 2024-01-07, 2024-01-08, 2024-01-09` (7 rows, both identical `2024-01-05` rows kept — no dedupe)
+- Stability: `03-02/b, 03-01/a, 03-02/c` → `03-01/a, 03-02/b, 03-02/c`
+- `add 100 $'bad\tcat' note` → stderr `invalid category: …`, rc 2, no row; `add 100 food $'bad\tnote'` → stderr `invalid note: …`, rc 2, no row; `add 100 food ok` → rc 0, +1 row, `total food` 5100 → 5200
+- `data/ledger.tsv` byte-identical before/after
+
+## Plan issues found (minimal corrections made)
+
+1. **PLAN.md §4 risk 9 says "keep the workspace's CRLF convention when editing"** — the workspace is actually **LF** (`bin/ledger`, `lib/*.sh`, `data/*.tsv`, `tests/run.sh`, `verify.sh`, `README.md` are all LF). I kept LF to match the existing files rather than converting them.
+2. **PLAN.md §4 risk 2 assumes "CRLF everywhere"** — not true here. Note that this platform is MSYS2/MinGW, where GNU awk strips a trailing `\r` from *any* input (including via a pipe, and `BINMODE=rw` doesn't help), so a byte-exact CRLF round-trip is impossible with an `awk`-based reader here. I kept the plan's validated `awk`/`sort`/`cut` shape because the acceptance checklist explicitly limits dependencies to "awk/sort/cut" (adding `nl`, which *does* preserve CR, would have broken that constraint). Since every file in this project is LF, nothing is actually affected.
+3. `parse_no_tab` is invoked with an explicit `|| return 2` rather than relying on bare `set -e` propagation inside `cmd_add` — same observable exit code (2), but the failure no longer depends on `set -e` being active in the caller's context.
+4. `store_read` is now unused by `bin/ledger`; I left it in place as a public helper of the store library rather than removing a function the plan did not ask me to remove.

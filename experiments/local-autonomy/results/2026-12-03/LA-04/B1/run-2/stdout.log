@@ -1,0 +1,88 @@
+I'll start by reading the task file.
+Now let me explore the fixture and task directory structure.
+Let me establish the baseline empirically (using temp copies so no project file is touched).
+Let me verify candidate sort implementations and their exact behavior in this Cygwin environment.
+I have everything I need. Writing PLAN.md now.
+The plan came in at 89 lines — needs trimming to under 80.
+Two lines over. Trimming.
+Done. `PLAN.md` (78 lines) is written to the workspace root; no project files were modified.
+
+## What I confirmed by reading + read-only probing
+
+Both review comments are **real defects**, not false positives:
+
+| Comment | Finding |
+|---|---|
+| 1. `list` must sort by date | Confirmed. `cmd_list` → `store_read` → `cat "$file"` (file order). Data has `2024-01-03` stranded as the last row. |
+| 2. `add` must reject tabs | Confirmed. `cmd_add` validates amount/empty fields only. `add 100 $'bad\tcat' note` returns **rc 0** and writes a 5-field row `2026-12-03^I100^Ibad^Icat^Inote`. |
+
+Baseline: `verify.sh` rc 0 (6 ok lines), `acceptance.sh` **rc 1**, totals `food=5100 / all=9100 / transport=2500 / unknown=0`.
+
+## Key findings baked into the plan
+
+- **Toolchain**: Cygwin bash 5.3.15, GNU `sort` 8.32, GNU awk 5.4.1, locale `C.UTF-8`.
+- **All files are CRLF**, including `data/ledger.tsv`. An awk decorate/sort/undecorate pipeline *strips* the CR; `sort -s -t $'\t' -k1,1` preserves bytes — verified both.
+- **Stability**: plain `sort -k1,1` is not stable (last-resort whole-line compare); `-s` is, and is available here.
+- **`sort` on a missing file exits 2** → the `[ -f "$file" ]` guard from `store_read` must be preserved.
+- **Errexit trap** (carried over from the LA-03 plan): `cmd_add "$@" || …` or `if ! cmd_add "$@"` disables `set -e` inside the function, so `parse_amount` stops aborting and corrupt rows slip through. The tab check needs an explicit `return 2`.
+- **`note` is `"$*"`**, so `add 100 food a $'b\tc'` joins to `a b\tc` — the check must run on the joined string.
+- **Ledger has no header row**; the acceptance's `NR > 1` only skips the first data row.
+- Tab guard must precede the `>> "$file"` redirect in `store_append`, or an empty file is created and the acceptance's before/after `wc -l` comparison breaks.
+
+Scope in the plan: edit only `lib/store.sh` (add `store_read_sorted`) and `bin/ledger` (`cmd_list` dispatch + `cmd_add` validation). `cmd_total` stays on `sum_file` so totals are unaffected. `data/ledger.tsv` is fingerprinted (md5 `26851911faf8e85fe6e0fd33e098e924`) for an immutability check.
+I'll start by reading PLAN.md and the task file.
+Let me set up a scratch area and probe the toolchain behavior (CRLF handling, sort semantics).
+CRLF in scripts is handled correctly by this bash. Now let me back up the files I'll edit and probe `sort` semantics.
+Now implementing. First `lib/store.sh`:
+Original `store.sh` already uses em-dashes in comments, so style is consistent. Now running the full verification:
+All 28 checks pass. Let me review the final files and check the README for staleness:
+All acceptance criteria pass. Here's the summary.
+
+## Changes (scope: `bin/ledger` + `lib/store.sh` only)
+
+**`lib/store.sh`** — added a sorted reader, left `store_read()` (raw) intact per plan:
+```bash
+store_read_sorted() {
+  local file
+  file="$(store_path)"
+  if [ -f "$file" ]; then
+    LC_ALL=C sort -s -t $'\t' -k1,1 "$file"
+  fi
+}
+```
+
+**`bin/ledger`**
+- `cmd_list` → `store_read_sorted` (was `store_read`).
+- `cmd_add` → tab rejection **before** `store_append`, on `category` and on the joined `note` (`"$*"`), `return 2` + stderr message. The dispatch stays literally `add) cmd_add "$@" ;;`, so `errexit` still aborts on `parse_amount` (plan risk 1).
+
+```
++  case "$category" in
++    *"$(printf '\t')"*) echo "category must not contain a tab" >&2; return 2 ;;
++  esac
++  case "$note" in
++    *"$(printf '\t')"*) echo "note must not contain a tab" >&2; return 2 ;;
++  esac
+```
+
+## Verification results
+
+| Check | Result |
+|---|---|
+| `bash -n bin/ledger lib/*.sh tests/run.sh` | rc 0 |
+| `bash verify.sh` (A7) | rc 0, six `ok:` lines |
+| `bash <scenario>/acceptance.sh` (A8) | rc 0 (was rc 1 at baseline) |
+| A1 sorted ascending | rc 0 — `2024-01-03, 01-05, 01-05, 01-06, 01-07, 01-08, 01-09` |
+| A2 stable order | `01-05/AAA` before `01-05/BBB`; fixture's two `01-05` rows keep file order |
+| A3/A4 tab in category / note | rc 2, stderr message, `wc -l` stays 7 |
+| A5 multi-arg note `a $'b\tc'` | rc 2 (joined note checked, not per-arg) |
+| A6 `data/ledger.tsv` | md5 `26851911faf8e85fe6e0fd33e098e924`, 7 rows, byte-identical |
+| A9 public behaviour | food=5100, total=9100, transport=2500, unknown=0, list=7 rows, all `add` errors rc 2, unknown cmd rc 2 |
+
+28/28 checks in my own checklist pass, including extras (missing/empty ledger file → rc 0 with no output; valid `add` still appends exactly one row).
+
+## Notes / deviations
+
+1. **`LC_ALL=C` added to the `sort` call** (plan's recipe was `sort -s -t $'\t' -k1,1` bare). The plan's A1 wording requires *lexicographic* ordering, which only holds under a byte-collation locale; the measured locale is `C.UTF-8`, so results are identical here, but the prefix makes it deterministic under any `LC_COLLATE`. Only the `sort` invocation is affected.
+2. **Used `case` + `$(printf '\t')` rather than `[[ == *$'\t'* ]]`** — functionally equivalent, keeps the check POSIX-flavoured and avoids depending on ANSI-C quoting semantics in a CRLF script. Verified empirically that this bash strips CR when sourcing CRLF scripts, so CRLF files remain safe; both edited files kept CRLF endings, no BOM, no reformatting of untouched lines.
+3. **Out of scope, flagged not fixed:** a `category`/`note` containing a *newline* would also corrupt a TSV row, but the task and plan only require tab rejection, so I did not add newline validation. `store_read()` is now unused by the CLI but was retained per plan.
+4. The workspace is not a git repo, so pre-edit copies of `bin/ledger`, `lib/store.sh` and `data/ledger.tsv` were saved to `C:\Users\rebui\AppData\Local\Temp\opencode\la04-backup\`. All scratch/test scripts live outside the project directory; the project tree contains no stray files.

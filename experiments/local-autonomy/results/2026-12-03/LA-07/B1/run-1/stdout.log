@@ -1,0 +1,66 @@
+I'll start by reading the task file.
+Now let me explore the fixture project structure.
+Now let me validate my planned approach with a throwaway prototype in a scratch dir (no project files touched).
+Found a bug in my prototype (empty input file appended a stray blank line). Let me fix and re-validate.
+Validated end-to-end. Now let me clean up my scratch files and write PLAN.md.
+Workspace is clean. Now writing PLAN.md.
+`PLAN.md` is written (65 lines) in the workspace root. No project files were modified — the fixture is byte-identical to git HEAD, and my scratch prototype/probe files were removed.
+
+**What I did**
+
+1. Read the task, `acceptance.sh`, `task.yaml`, and the whole fixture project (`bin/ledger`, `lib/{parse,calc,store}.sh`, `tests/run.sh`, `verify.sh`, both TSVs).
+2. Probed the real fixture bytes (`od -c`) and bash behavior to ground the plan in facts rather than assumptions.
+3. Built a throwaway prototype in a scratch copy, confirmed `imported=2 skipped=2` / 9 rows / `acceptance.sh` exit 0, then deleted it.
+
+**Non-obvious findings baked into the plan**
+
+- **CRLF on disk.** `core.autocrlf=true` + `text=auto` means this worktree's TSVs are CRLF (index is LF). A trailing `\r` lands on the *last* field, so an empty `note` looks non-empty. Must strip one `\r` before validating.
+- **`IFS=$'\t' read` collapses empty fields.** `2024-02-03⇥500⇥⇥bad category` yields category="bad category", note="" — shifted. The sample row is skipped either way, but for the wrong reason. The plan mandates a single exact-tab parser (`awk -F'\t'`, where NF is correct).
+- **Running `import` without `LEDGER_FILE` permanently corrupts the protected `data/ledger.tsv`** (→ 11 rows, acceptance fails). The workspace is a `cp -a` copy with no `.git`, so it can't be undone with `git checkout`. Flagged as risk #1.
+- **Empty input file** must leave the ledger byte-identical — my own prototype had this bug (a stray blank line → 8 rows). Now caught and documented.
+- `store_append` hardcodes `date +%F`, so imported rows need a new store helper that preserves the row's own date.
+- Date validation is format-only per the spec wording (`2024-13-45` is accepted); calendar validation would be stricter than the contract, so the plan explicitly says not to add it.
+
+The plan also covers `set -euo pipefail` pitfalls (`return 0` discipline, `set -u` on counters), stdout purity, atomicity, `wc -l` newline counting, no-dedup, missing trailing newline, and restart safety for the harness's disconnect/reconnect fault injection.
+I'll start by reading the plan and task file.
+Now I have the full picture. Let me note the key environment facts: fixture files use **CRLF** line endings (verified via `xxd`), and bash here is MSYS/Git Bash. Let me implement.
+Now the CLI dispatch and `cmd_import`:
+Now let me add import tests to `tests/run.sh` and update the README:
+Now let's run the verification suite:
+Acceptance passes. Now let me run the PLAN §3 verification commands and a broader edge-case suite:
+Let me debug the failing matrix case:
+The matrix file only had 1 line — that's a bug in my test (`bash printf` doesn't reuse a format without conversion specs). Let me verify that and check the usage issue:
+All three "failures" were bugs in my test harness (`printf` reuse, `pipefail` + pipeline exit status). One real refinement though: `/dev/null` is a readable non-regular file and should import as an empty file. Let me refine the input check:
+Now let me fix the test-harness bugs and re-run the full edge-case suite:
+One test-side expectation was wrong (that source was LF, so an LF row is correct). Let me verify the ending behaviour explicitly for both source styles:
+Behaviour matches PLAN risk #2 (re-emit with the source's ending). Let me correct that test expectation and do a final full run:
+All edge cases pass. Let me clean up the scratch scripts and do the final verification:
+Workspace is clean. Final review of the changed files:
+Shellcheck reveals something important about line endings. Let me check the actual bytes of the files I edited:
+All files are consistently CRLF (matching the fixture). Let me verify the exact stdout bytes, since a stray `\r` there would break the acceptance string comparison:
+Implementation complete and verified. Summary:
+
+## Changes
+
+**`bin/ledger`** — added `cmd_import`, the `import) cmd_import "$@" ;;` dispatch entry, `import <file>` in `usage()`, and `source "$root/lib/import.sh"`.
+
+**`lib/parse.sh`** — added `is_amount` (quiet integer predicate, same rule as `parse_amount`) and `is_date` (quiet `YYYY-MM-DD` predicate, format-only), plus `parse_date` as the reporting variant. `parse_amount` is untouched, so `add` behaves exactly as before.
+
+**`lib/import.sh`** (new) — `import_split_fields` (exact tab split that preserves empty fields, so field count and values come from one parser), `import_row_valid` (the 4-field / date / integer-amount / non-empty category / non-empty note rule), `import_line_ending` (detects the source's CRLF vs LF terminator).
+
+**`lib/store.sh`** — added `store_append_rows <staged_file>`: appends pre-formatted rows verbatim to `store_path` (no `date +%F` re-stamping, unlike `store_append`).
+
+**`tests/run.sh`** — 6 new import cases (summary line, row count, valid/invalid split, date preservation, missing-file failure, ledger unchanged on failure). **`README.md`** — documents the command.
+
+## Verification (all green)
+
+`bash -n bin/ledger lib/*.sh tests/run.sh` → 0 · `bash verify.sh` → 0 · `acceptance.sh` → 0 (run 3×) · `data/ledger.tsv` and `data/import-sample.tsv` byte-identical to the fixture · `imported=2 skipped=2` with 9 ledger rows · missing file exits 1 with the ledger unchanged. Also exercised: empty file, `/dev/null`, directory input, last line without trailing newline, CRLF source, no-dedup, stdout purity (verified byte-exact with `od`), negative amounts, 5-field rows, format-only dates.
+
+## Notes / minimal corrections to the plan
+
+1. **Splitting method**: the plan suggested `awk -F'\t'`; I used pure-bash parameter expansion instead — identical exact-tab semantics, but no dependency on awk interval-expression support (mawk) for `{4}`, and it keeps field count and values from one parser (risk #3 satisfied).
+2. **Input check**: used `! -e || -d || ! -r` rather than `-f`, so a readable non-regular file (e.g. `/dev/null`) imports as an empty file instead of erroring. The three cases the task names — missing, directory, unreadable — all still exit non-zero with the ledger unchanged.
+3. **Line endings**: the fixture in this workspace is CRLF (`autocrlf`), exactly risk #2. One trailing CR is stripped before validating (so a CRLF empty note is correctly invalid), and appended rows are re-emitted with the *source's* terminator per risk #2 — so the sample import keeps the ledger CRLF-consistent. A mixed-style source (LF file into a CRLF ledger) would leave the ledger mixed; I followed the plan's literal wording rather than second-guessing it.
+4. **Blank lines** in the source are counted as invalid rows (`skipped`), the literal reading of "a row is valid only when…"; the spec doesn't call them out.
+5. **Date is format-only** — `2024-13-45` is accepted, per risk #8 (no calendar validation).
+6. `parse_date` exists as named in the plan, but the import path uses the quiet predicates so the skip path emits no stderr noise (risks #4/#8).

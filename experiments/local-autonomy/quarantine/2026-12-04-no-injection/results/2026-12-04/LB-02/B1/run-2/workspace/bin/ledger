@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/transfer.sh
+source "$root/lib/transfer.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd_export() {
+  if [ "$#" -lt 2 ]; then
+    usage
+    return 2
+  fi
+  local category="$1"
+  local outfile="$2"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$outfile" ] || { echo "outfile must not be empty" >&2; return 2; }
+
+  local ledger
+  ledger="$(store_path)"
+  if [ -e "$ledger" ] && [ ! -r "$ledger" ]; then
+    echo "export: cannot read ledger: $ledger" >&2
+    return 1
+  fi
+
+  local checksum
+  checksum="$(transfer_checksum "$ledger" "$category")"
+
+  local outdir
+  outdir="$(dirname "$outfile")"
+  mkdir -p "$outdir"
+
+  # Write to a temp file first so a failed export never leaves a partial file
+  # behind.
+  local tmp
+  tmp="$(mktemp "$outdir/.ledger-export.XXXXXX")" || {
+    echo "export: cannot write: $outfile" >&2
+    return 1
+  }
+  if ! {
+    printf '# category=%s checksum=%s\n' "$category" "$checksum"
+    transfer_rows "$ledger" "$category"
+  } > "$tmp"; then
+    rm -f "$tmp"
+    echo "export: cannot write: $outfile" >&2
+    return 1
+  fi
+  chmod 644 "$tmp" || true
+  mv "$tmp" "$outfile"
+}
+
+cmd_import_check() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local file="$1"
+  if [ ! -f "$file" ]; then
+    echo "import-check: no such file: $file" >&2
+    return 2
+  fi
+
+  # A file without a valid header is an error, not "checksum 0".
+  local want
+  if ! want="$(transfer_header_checksum "$file")"; then
+    echo "import-check: invalid header: $file" >&2
+    return 2
+  fi
+
+  local actual
+  actual="$(transfer_file_checksum "$file")"
+  want="$(awk -v v="$want" 'BEGIN { printf "%d\n", v + 0 }')"
+
+  # Verify before appending: a mismatch must leave the ledger untouched.
+  if [ "$actual" != "$want" ]; then
+    echo "checksum-mismatch" >&2
+    return 1
+  fi
+
+  local target
+  target="$(store_path)"
+
+  # Count before appending, so the number reflects the imported rows even
+  # when the import target is the import file itself.
+  local count
+  count="$(transfer_file_count "$file")"
+
+  transfer_append_rows "$file" "$target"
+
+  printf 'imported=%s\n' "$count"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  export) cmd_export "$@" ;;
+  import-check) cmd_import_check "$@" ;;
+  *) usage; exit 2 ;;
+esac

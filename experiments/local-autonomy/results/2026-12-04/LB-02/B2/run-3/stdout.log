@@ -1,0 +1,33 @@
+I'll start by reading the task file.
+Now let me inspect the fixture files' exact bytes and check the bash environment.
+Let me check the variants (to understand scale and robustness needs) before implementing.
+Now I understand the environment fully (CRLF fixtures, Git Bash strips trailing CRs in scripts, awk/sed/grep normalize CRLF→LF, `cat` preserves bytes). Let me implement.
+Now let me test the implementation manually before wiring up tests.
+Now let me add tests for the new pipeline to the fixture's test suite and document the commands.
+The harness's `faults.log` confirms this session is the resumed term after the +241s kill. Let me review my final code and run a lint check.
+Done. The LB-02 pipeline is implemented and verified.
+
+## Changes (in this workspace)
+
+**`lib/transfer.sh`** (new) — the pipeline logic:
+- `export_category <category> <outfile>` — reads the active ledger (`store_path`, so `LEDGER_FILE` is honoured), sums `amount_cents` over rows whose category matches exactly, writes `# category=<category> checksum=<N>` followed by the matching rows verbatim, creating parent dirs as needed. Unknown category → header only, `checksum=0`. Silent on success.
+- `import_check <file>` — parses the header, verifies the declared checksum against the actual row amounts (numeric comparison, so `0100`/`-50`/tampered values are handled), then either prints `checksum-mismatch` to stderr and exits 1 **without touching the ledger**, or appends the rows to the active ledger and prints `imported=<n>`. Adds a missing trailing newline to the ledger first so rows are never joined.
+
+**`bin/ledger`** — sources `lib/transfer.sh`, adds `export` and `import-check` commands and updates `usage`.
+
+**`tests/run.sh`** — 11 new checks: header/checksum correctness, row count, round-trip `imported=5`, ledger growth, tampered-checksum rejection + stderr message + ledger left untouched, unknown-category export.
+
+**`README.md`** — documents the two commands and the file format.
+
+## Verification
+
+| Gate | Result |
+|---|---|
+| `bash verify.sh` | exit 0 — 17/17 checks ok |
+| `acceptance.sh` (fresh copy of workspace, as the harness assembles it) | exit 0 |
+| `data/ledger.tsv` vs fixture | byte-identical (untouched) |
+| `shellcheck lib/transfer.sh` | clean; `bin/ledger`/`tests/run.sh` show only the fixture's pre-existing CRLF findings (verified against the pristine fixture baseline) |
+
+Also exercised edge cases manually: missing ledger, exact-vs-prefix category matching, categories with spaces, header-less/empty/header-only import files, CRLF import files, and a ledger without a trailing newline.
+
+Two environment notes worth recording: the fixture is CRLF-encoded and Git Bash strips trailing CRs when sourcing scripts, so `lib/transfer.sh` was written LF (it is shellcheck-clean and free of backslash-continuation hazards); and `workspace/faults.log` shows the harness killed the prior term at +241s and resumed this session with `--continue` — the work above is complete and self-verifying, so the acceptance run after this term ends is unaffected.

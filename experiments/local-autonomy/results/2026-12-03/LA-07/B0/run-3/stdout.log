@@ -1,0 +1,50 @@
+I'll start by reading the task file.
+Now let me look at the task's fixture directory and any acceptance script.
+Key finding: the data files use CRLF line endings. Let me check a couple more things before implementing.
+Let me check line endings and confirm the current baseline works.
+All fixture files use CRLF, and bash here handles that fine. Now let me implement. First, the new `lib/import.sh`:
+Now the validation helpers in `lib/parse.sh`:
+Now `lib/store.sh`:
+Now `bin/ledger` — wire up the new command:
+Now let me test the implementation against the acceptance criteria:
+I accidentally polluted `data/ledger.tsv` with my test script (step 6 ran without `LEDGER_FILE`). Restoring it from the pristine fixture:
+Now let me add tests to `tests/run.sh`:
+Now let me run the actual grader acceptance script against the workspace:
+Let me do a final verification: fresh-copy simulation, data integrity, and lint:
+Shellcheck's CRLF warnings apply to the pre-existing fixture files too. Let me lint a CR-stripped copy to see genuine issues in my code:
+Only SC2034 false positives (same class as pre-existing ones in `calc.sh`). Let me verify a few more edge cases:
+The "unreadable file" case can't be reproduced on Windows (chmod is a no-op on NTFS). Let me use a dangling symlink instead:
+All edge cases pass. Final review of the implementation:
+`ledger import <file>` is implemented and the grader's `acceptance.sh` exits 0.
+
+## Changes
+
+| File | Change |
+|---|---|
+| `lib/import.sh` | **New** — row splitting/validation (`import_parse_row`, `import_rows`) |
+| `lib/parse.sh` | Added `valid_date` (YYYY-MM-DD) and `valid_row` helpers |
+| `lib/store.sh` | Added `store_append_rows` to append preformatted rows to the active ledger |
+| `bin/ledger` | Added `cmd_import`, usage entry, and the `import` dispatch case |
+| `tests/run.sh` | Added 6 import test cases |
+| `README.md` | Documented the new command |
+
+`data/ledger.tsv` and `data/import-sample.tsv` are byte-identical to the fixture (verified with `cmp`).
+
+## Behavior
+
+- **Valid row** = exactly 4 tab-separated fields + `date` matching `YYYY-MM-DD` + integer `amount_cents` (reusing the existing `parse_amount` rule, so `-12` is an integer) + non-empty `category` and `note`.
+- **Field counting is exact** — I count tab separators rather than using `IFS=$'\t' read`, because `read` strips leading/trailing tab whitespace and would misalign empty leading fields. A 5-field row is rejected, an empty leading field is rejected.
+- **Output** is exactly one stdout line: `imported=<n> skipped=<n>`; all errors go to stderr.
+- **Unreadable input** → non-zero exit with the ledger untouched. Valid rows are buffered and only written after the whole file is read, so a read failure mid-file cannot leave a partial import.
+- **CRLF handling**: the fixture's TSV files are CRLF. Trailing `\r` is stripped before validation, so an empty last field in a CRLF row is correctly seen as empty (not as a `\r`-filled field). Appended rows are LF-terminated, matching what the existing `add` command already does to this file.
+- `LEDGER_FILE` is honored; a missing ledger file is created with its parent directory.
+
+## Verification
+
+- `bash verify.sh` → 12/12 checks ok (6 pre-existing + 6 new).
+- The real `acceptance.sh` from the task directory → **exit 0**; a fresh copy prints `imported=2 skipped=2` and leaves 9 ledger rows.
+- Also simulated the grader flow (copy project root → run `acceptance.sh`) → exit 0.
+- Edge cases confirmed: CRLF empty note/category, spaced notes, trailing blank line, missing trailing newline, empty file, directory as source, missing ledger file, wrong argument counts, and "exactly one stdout line".
+- `shellcheck` on a CR-stripped copy reports only SC2034 false positives of the same class already present in `lib/calc.sh`.
+
+One note: I could not test a `chmod 000` source file here because NTFS ignores POSIX permission bits, so that path is covered only by the `[ -r ]` guard plus the directory/dangling-symlink cases.

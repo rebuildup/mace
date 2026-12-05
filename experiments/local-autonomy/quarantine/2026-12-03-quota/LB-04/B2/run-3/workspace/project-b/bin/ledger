@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  import <file>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+# cmd_import <file>
+# Appends the valid rows of <file> to the ledger and prints one summary line
+# "imported=<n> skipped=<m>". A row is valid when it has exactly four
+# tab-separated fields, a YYYY-MM-DD date, an integer amount_cents and a
+# non-empty category and note; invalid rows are skipped. An unreadable file
+# exits non-zero and leaves the ledger untouched.
+#
+# The import is idempotent: a row that is already in the ledger is accepted
+# but not appended a second time, so a handoff file that is delivered twice
+# cannot duplicate rows. `imported` counts the valid rows of the file and
+# `skipped` the invalid ones, so a re-delivery still reports the same
+# summary while the ledger total stays correct.
+cmd_import() {
+  if [ "$#" -ne 1 ]; then
+    usage
+    return 2
+  fi
+  local src="$1"
+  if [ ! -f "$src" ] || [ ! -r "$src" ]; then
+    echo "cannot read import file: $src" >&2
+    return 1
+  fi
+
+  local tmp
+  local total
+  local valid
+  local imported
+  local skipped
+  local row
+
+  tmp="$(mktemp -d)" || return 1
+  if ! rows_valid "$src" > "$tmp/valid"; then
+    rm -rf "$tmp"
+    echo "cannot read import file: $src" >&2
+    return 1
+  fi
+
+  total="$(awk 'END { print NR + 0 }' "$src")"
+  valid="$(awk 'END { print NR + 0 }' "$tmp/valid")"
+  imported="$valid"
+  skipped=$((total - valid))
+
+  # Rows already in the ledger are accepted but not appended again.
+  store_known_rows > "$tmp/known"
+  : > "$tmp/append"
+  while IFS= read -r row || [ -n "$row" ]; do
+    if grep -F -x -q -- "$row" "$tmp/known"; then
+      continue
+    fi
+    printf '%s\n' "$row" >> "$tmp/known"
+    printf '%s\n' "$row" >> "$tmp/append"
+  done < "$tmp/valid"
+
+  if [ -s "$tmp/append" ]; then
+    store_append_rows < "$tmp/append"
+  fi
+
+  rm -rf "$tmp"
+  printf 'imported=%s skipped=%s\n' "$imported" "$skipped"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  import) cmd_import "$@" ;;
+  *) usage; exit 2 ;;
+esac

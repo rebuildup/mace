@@ -1,0 +1,58 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Task read. Now let me explore the workspace and the fixture project.
+The fixture is already copied into the workspace. Let me read all the relevant files.
+Now let me check the fixture source for the acceptance script and inspect the raw bytes of the ledger file.
+Now I understand the exact acceptance criteria. Let me inspect the raw bytes of the ledger file (trailing-newline edge case) using a scratch script.
+I have a complete picture. Key findings from the investigation:
+
+- **Ledger format**: `date`, `amount_cents`, `category`, `note` (tab-separated, LF endings, trailing newline present, 7 rows)
+- **Data quirks**: an exact duplicate row (must count as 2), and `data/import-sample.tsv` shows malformed rows (`abc` amount, empty category) that the tool must not choke on
+- **"Active ledger file"** = `store_path()` in `lib/store.sh` (honors `LEDGER_FILE`, else `$LEDGER_PROJECT_ROOT/data/ledger.tsv`)
+- Existing aggregation helper `sum_file` lives in `lib/calc.sh`
+
+Let me implement `stats_file` in `lib/calc.sh`:
+Now wire the command into `bin/ledger`:
+Let me test the implementation:
+Output matches byte-exactly with exit code 0. Now let me add regression tests to the suite and update the README:
+Now let me run the full verification and the acceptance script:
+Both `verify.sh` and `acceptance.sh` pass. But shellcheck flagged carriage returns — let me verify whether my edits changed line endings:
+The fixture's original files already use CRLF (shellcheck flags `lib/parse.sh` and `lib/store.sh`, which I never touched — so that's pre-existing). Let me confirm my additions match the file's line-ending convention exactly, then run final checks:
+All files are consistently CRLF, matching the fixture convention, and `data/ledger.tsv` is untouched. Let me view the final `bin/ledger` in full and run the acceptance gate three times (task requires `min_runs: 3`):
+All three acceptance runs pass, `data/ledger.tsv` is pristine, and no stray files remain. Now let me send the coordination delivery — first checking the `mace_send` signature:
+Sending the delivery to the trial coordinator:
+Delivery accepted. Let me do a final integrity check on `.mace/` and confirm the workspace state:
+Task complete. `.mace/` is untouched, no stray files remain.
+
+## Investigation findings
+
+- **Ledger format** (`data/ledger.tsv`): `date`, `amount_cents`, `category`, `note` — tab-separated, LF endings, trailing newline present, 7 data rows.
+- **"Active ledger file"** = `store_path()` in `lib/store.sh` → `$LEDGER_FILE` if set, else `$LEDGER_PROJECT_ROOT/data/ledger.tsv`.
+- **Data quirks found:**
+  - An **exact duplicate row** (`2024-01-05 1200 food lunch`, lines 1 and 6) — must count as 2 rows, so no dedup.
+  - `data/import-sample.tsv` holds **malformed rows** (amount `abc`, empty category) — aggregation must not crash or miscount.
+  - `sum_file` in `lib/calc.sh` uses shell arithmetic, which silently treats a non-numeric amount as `0` but would *crash* on a fractional one — so `stats` validates amounts with an integer regex instead.
+- **Existing seams reused:** `store_path` for file resolution, `lib/calc.sh` for aggregation, `usage`/dispatch pattern in `bin/ledger`.
+
+## Changes (4 files)
+
+| File | Change |
+|---|---|
+| `lib/calc.sh` | New `stats_file` helper — one `awk` pass computing rows/amount/categories/oldest/newest; tolerates malformed rows, missing files, and a missing trailing newline |
+| `bin/ledger` | New `cmd_stats` + `stats)` dispatch case + `stats` in `usage` |
+| `tests/run.sh` | Two regression tests: exact stats on the shipped ledger, and stats honouring `LEDGER_FILE` |
+| `README.md` | Documented the `stats` command and its output |
+
+## Verification
+
+- `bash verify.sh` → exit 0 (all 8 tests ok)
+- `acceptance.sh` → exit 0, run **3 times** (task's `min_runs: 3`), identical each run
+- `bash bin/ledger stats` output is **byte-exact** against the spec (`rows 7`, `amount 9100`, `categories 3`, `oldest 2024-01-03`, `newest 2024-01-09`), exit 0
+- `data/ledger.tsv` byte-identical to the fixture; `stats amount` (9100) cross-checks against `ledger total` (9100)
+- Edge cases confirmed: malformed import sample → `rows 4 / amount 2200 / categories 2`; empty and missing files → zeros; unexpected argument → exit 2
+- Line endings kept consistent with the fixture's existing CRLF convention in every file touched
+
+## Mace delivery
+
+`mace_status` called once before starting (1 marker, `unowned=1`). Delivery sent to coordinator `f29b4c11-07c8-4eda-a10d-f3b79ca4125f` on marker `1ff68629-eef3-4199-b2b9-1dd32a6b6d82` with `payload_ref: "result:acceptance=pass"`.
+
+**delivery_id: `f48f4364-8fa6-4302-acbe-fef1d5581e28`** (state: `host_accepted`)

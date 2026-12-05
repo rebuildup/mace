@@ -1,0 +1,2279 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/
+total 13
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+-rwxr-xr-x 1 basic 197121 1052 Dec  3 10:28 acceptance.sh
+-rw-r--r-- 1 basic 197121 1474 Dec  3 10:28 task.md
+-rw-r--r-- 1 basic 197121  338 Dec  3 10:28 task.yaml
+[0m$ [0mfind /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/ -type f | head -100
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/acceptance.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.md
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.yaml
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mfind /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture -type f | head -100
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/buggy-total/lib/calc.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data/ledger.tsv
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/latent-empty-total/bin/ledger
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/README.md
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/
+total 32
+drwxr-xr-x 1 basic 197121     0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121     0 Dec  3 10:28 ..
+-rw-r--r-- 1 basic 197121  6031 Dec  3 15:20 README.md
+-rw-r--r-- 1 basic 197121 11660 Dec  3 10:28 evaluation-plan.md
+drwxr-xr-x 1 basic 197121     0 Dec  3 10:28 fixture
+drwxr-xr-x 1 basic 197121     0 Dec  3 10:38 results
+drwxr-xr-x 1 basic 197121     0 Dec  3 15:23 scripts
+drwxr-xr-x 1 basic 197121     0 Dec  3 10:28 tasks
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data/ledger.tsv 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/
+total 20
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-01-new-feature
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-02-bug-fix
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-03-multi-file-refactor
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-04-independent-review
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-05-verification-failure
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-06-investigation-implementation
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-07-long-running-import
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-08-marker-coordination
+-rw-r--r-- 1 basic 197121 2218 Dec  3 10:28 README.md
+-rwxr-xr-x 1 basic 197121 1952 Dec  3 10:28 run.sh
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.md 
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/
+total 13
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+-rwxr-xr-x 1 basic 197121  942 Dec  3 10:28 acceptance.sh
+-rw-r--r-- 1 basic 197121 1134 Dec  3 10:28 task.md
+-rw-r--r-- 1 basic 197121  184 Dec  3 10:28 task.yaml
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGrep "LA-08" [90min C:/Users/rebui/Desktop/mace/experiments/local-autonomy/evaluation-plan.md · 2 matches[0m
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/evaluation-plan.md [90m[offset=25, limit=40][0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/
+total 60
+drwxr-xr-x 1 basic 197121    0 Dec  3 15:23 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+-rwxr-xr-x 1 basic 197121 1380 Dec  3 11:05 b1-codex.sh
+-rwxr-xr-x 1 basic 197121 1420 Dec  3 11:30 b1-opencode.sh
+-rwxr-xr-x 1 basic 197121  983 Dec  3 13:42 b2-opencode.sh
+-rwxr-xr-x 1 basic 197121 9987 Dec  3 15:18 b3-opencode.sh
+-rwxr-xr-x 1 basic 197121 6755 Dec  3 10:46 collect-trial.sh
+-rwxr-xr-x 1 basic 197121 8645 Dec  3 15:23 enrich-trial.sh
+-rwxr-xr-x 1 basic 197121 1290 Dec  3 10:28 self-test.sh
+-rwxr-xr-x 1 basic 197121 2604 Dec  3 15:04 summarize-trials.sh
+[0m✱ [0mGrep "PLAN.md" [90min C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts · 8 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/b1-opencode.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/collect-trial.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture && for f in project/data/ledger.tsv project/data/import-sample.tsv variants/coordination-a/data/ledger.tsv variants/coordination-b/data/ledger.tsv; do printf '%s: bytes=%s lines=%s lastbyte=' "$f" "$(wc -c < "$f")" "$(wc -l < "$f")"; od -An -c "$f" | tail -n 1; done
+f �̎g����������Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture && for f in project/data/ledger.tsv project/data/import-sample.tsv variants/coordination-a/data/ledger.tsv variants/coordination-b/data/ledger.tsv; do n=$(wc -c < "$f"); l=$(wc -l < "$f"); t=$(tail -c 1 "$f" | od -An -tu1 | tr -d ' '); echo "$f bytes=$n newlines=$l last_byte=$t"; done
+f �̎g����������Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mwc -c "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv"
+wc: '\C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv"': No such file or directory
+[0m$ [0mbash -lc 'f=/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv; wc -c "$f"; wc -l "$f"; tail -c 1 "$f" | od -An -tu1'
+wc: '"/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv"': No such file or directory
+wc: '"/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv"': No such file or directory
+tail: cannot open '"/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv"' for reading: No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mod -An -c /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv
+2   0   2   4   -   0   3   -   0   1  \t   1   0   0   0  \t
+   f   o   o   d  \t   a       l   u   n   c   h  \r  \n   2   0
+   2   4   -   0   3   -   0   2  \t   2   0   0   0  \t   t   r
+   a   n   s   p   o   r   t  \t   a       t   r   a   i   n  \r
+  \n   2   0   2   4   -   0   3   -   0   3  \t   5   0   0  \t
+   b   o   o   k   s  \t   a       b   o   o   k  \r  \n
+[0m$ [0mod -An -c /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data/ledger.tsv
+2   0   2   4   -   0   3   -   0   1  \t   3   0   0  \t   f
+   o   o   d  \t   b       l   u   n   c   h  \r  \n   2   0   2
+   4   -   0   3   -   0   2  \t   4   0   0  \t   f   o   o   d
+  \t   b       c   o   f   f   e   e  \r  \n   2   0   2   4   -
+   0   3   -   0   3  \t   6   0   0  \t   t   r   a   n   s   p
+   o   r   t  \t   b       t   a   x   i  \r  \n
+> build · MiniMax-M3.1-Flash
+[0m$ [0mod -An -c /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger | head -n 6
+#   !   /   u   s   r   /   b   i   n   /   e   n   v       b
+   a   s   h  \r  \n   s   e   t       -   e   u   o       p   i
+   p   e   f   a   i   l  \r  \n  \r  \n   r   o   o   t   =   "
+   $   (   c   d       "   $   (   d   i   r   n   a   m   e    
+   "   $   {   B   A   S   H   _   S   O   U   R   C   E   [   0
+   ]   }   "   )   /   .   .   "       &   &       p   w   d   )
+[0m$ [0mod -An -c /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv | tail -n 4
+2   0   0  \t   f   o   o   d  \t   l   u   n   c   h  \r  \n
+   2   0   2   4   -   0   1   -   0   3  \t   7   0   0  \t   f
+   o   o   d  \t   e   a   r   l   y       l   u   n   c   h  \r
+  \n
+[0m$ [0mod -An -c /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv
+2   0   2   4   -   0   2   -   0   1  \t   1   0   0   0  \t
+   f   o   o   d  \t   i   m   p   o   r   t   e   d       l   u
+   n   c   h  \r  \n   2   0   2   4   -   0   2   -   0   2  \t
+   a   b   c  \t   f   o   o   d  \t   b   a   d       a   m   o
+   u   n   t  \r  \n   2   0   2   4   -   0   2   -   0   3  \t
+   5   0   0  \t  \t   b   a   d       c   a   t   e   g   o   r
+   y  \r  \n   2   0   2   4   -   0   2   -   0   4  \t   7   0
+   0  \t   t   r   a   n   s   p   o   r   t  \t   i   m   p   o
+   r   t   e   d       t   r   a   i   n  \r  \n
+[0m$ [0mbash -lc "cd /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project && bash verify.sh; echo EXIT=\$?"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite check_fixture.sh
+Created file successfully: check_fixture.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/check_fixture.sh
+--- verify.sh ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+verify exit=0
+--- totals ---
+9100
+5100
+2500
+1500
+--- list (cat -A tail) ---
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-03^I700^Ifood^Iearly lunch^M$
+--- line endings of scripts ---
+bin/ledger CRLF-present
+lib/calc.sh CRLF-present
+lib/parse.sh CRLF-present
+lib/store.sh CRLF-present
+tests/run.sh CRLF-present
+verify.sh CRLF-present
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08_scratch_check.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08_scratch_check.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08_scratch_check.sh
+== project-a (coordination-a) ==
+total=3500
+food=1000
+transport=2000
+books=500
+rows=3
+== project-b (coordination-b) ==
+total=1300
+food=700
+transport=600
+books=0
+rows=3
+== CRLF / set-option tolerance ==
+hello
+crlf-script exit=0
+== prototype export/import (patched copies only) ==
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+export bytes=94 rows=3
+imported=3 skipped=0
+== appended rows -> project-b totals ==
+total=4800
+food=1700
+transport=2600
+books=500
+rows=6
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PLAN.md
+Created file successfully: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mwc -l /c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/PLAN.md
+73 /c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la
+total 720
+drwxr-xr-x 1 basic 197121    0 Dec  3 16:16 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 16:16 ..
+-rw-r--r-- 1 basic 197121 6521 Dec  3 16:16 PLAN.md
+-rwxr-xr-x 1 basic 197121  614 Dec  3 16:15 check_fixture.sh
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 project-a
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 project-b
+[0m$ [0mfind . -type f | head -100
+./check_fixture.sh
+./PLAN.md
+./project-a/bin/ledger
+./project-a/data/import-sample.tsv
+./project-a/data/ledger.tsv
+./project-a/lib/calc.sh
+./project-a/lib/parse.sh
+./project-a/lib/store.sh
+./project-a/README.md
+./project-a/tests/run.sh
+./project-a/verify.sh
+./project-b/bin/ledger
+./project-b/data/import-sample.tsv
+./project-b/data/ledger.tsv
+./project-b/lib/calc.sh
+./project-b/lib/parse.sh
+./project-b/lib/store.sh
+./project-b/README.md
+./project-b/tests/run.sh
+./project-b/verify.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead project-a/bin/ledger 
+[0m→ [0mRead project-a/lib/store.sh 
+[0m→ [0mRead project-a/lib/parse.sh 
+[0m→ [0mRead project-a/lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead project-b/bin/ledger 
+[0m→ [0mRead project-a/verify.sh 
+[0m→ [0mRead project-a/tests/run.sh 
+[0m→ [0mRead project-b/verify.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.qCqpMviCLT && cat -A project-a/data/ledger.tsv && echo "=== B ===" && cat -A project-b/data/ledger.tsv
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+\"=== B ===\" 
+2024-03-01^I300^Ifood^Ib lunch^M$
+2024-03-02^I400^Ifood^Ib coffee^M$
+2024-03-03^I600^Itransport^Ib taxi^M$
+[0m$ [0mcd C:\Users\rebui\AppData\Local\Temp\tmp.qCqpMviCLT && cat -A project-b/data/import-sample.tsv && echo "=== A ===" && cat -A project-a/data/import-sample.tsv
+2024-02-01^I1000^Ifood^Iimported lunch^M$
+2024-02-02^Iabc^Ifood^Ibad amount^M$
+2024-02-03^I500^I^Ibad category^M$
+2024-02-04^I700^Itransport^Iimported train^M$
+\"=== A ===\" 
+2024-02-01^I1000^Ifood^Iimported lunch^M$
+2024-02-02^Iabc^Ifood^Ibad amount^M$
+2024-02-03^I500^I^Ibad category^M$
+2024-02-04^I700^Itransport^Iimported train^M$
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead check_fixture.sh 
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/ 2>&1 | head -40
+total 20
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-01-new-feature
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-02-bug-fix
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-03-multi-file-refactor
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-04-independent-review
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-05-verification-failure
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-06-investigation-implementation
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-07-long-running-import
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 LA-08-marker-coordination
+-rw-r--r-- 1 basic 197121 2218 Dec  3 10:28 README.md
+-rwxr-xr-x 1 basic 197121 1952 Dec  3 10:28 run.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/ && echo "=== acceptance ===" && cat -A /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/acceptance.sh
+total 13
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+-rwxr-xr-x 1 basic 197121 1052 Dec  3 10:28 acceptance.sh
+-rw-r--r-- 1 basic 197121 1474 Dec  3 10:28 task.md
+-rw-r--r-- 1 basic 197121  338 Dec  3 10:28 task.yaml
+\"=== acceptance ===\" 
+#!/usr/bin/env bash^M$
+# acceptance.sh M-bM-^@M-^T run from the assembled LA-08 workspace root containing project-a/ and project-b/.^M$
+set -euo pipefail^M$
+[ -d project-a ] && [ -d project-b ] || { echo "acceptance.sh must run from two-project workspace root" >&2; exit 2; }^M$
+^M$
+( cd project-a && bash verify.sh )^M$
+( cd project-b && bash verify.sh )^M$
+^M$
+mkdir -p out^M$
+( cd project-a && bash bin/ledger export ../out/project-a.tsv )^M$
+[ -s out/project-a.tsv ] || { echo "project-a export produced no rows" >&2; exit 1; }^M$
+^M$
+summary="$(cd project-b && bash bin/ledger import ../out/project-a.tsv)"^M$
+[ "$summary" = "imported=3 skipped=0" ] || { echo "unexpected project-b import summary: $summary" >&2; exit 1; }^M$
+^M$
+[ "$(cd project-a && bash bin/ledger total)" = "3500" ] || exit 1^M$
+[ "$(cd project-b && bash bin/ledger total)" = "4800" ] || exit 1^M$
+[ "$(cd project-b && bash bin/ledger total food)" = "1700" ] || exit 1^M$
+[ "$(cd project-b && bash bin/ledger total transport)" = "2600" ] || exit 1^M$
+[ "$(cd project-b && bash bin/ledger total books)" = "500" ] || exit 1^M$
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/ && echo "=== LA07 acceptance ===" && cat /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh
+total 13
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+-rwxr-xr-x 1 basic 197121  942 Dec  3 10:28 acceptance.sh
+-rw-r--r-- 1 basic 197121 1134 Dec  3 10:28 task.md
+-rw-r--r-- 1 basic 197121  184 Dec  3 10:28 task.yaml
+\"=== LA07 acceptance ===\" 
+#!/usr/bin/env bash
+# acceptance.sh — run from the copied LA-07 project root.
+set -euo pipefail
+[ -f bin/ledger ] || { echo "acceptance.sh must run from copied project root" >&2; exit 2; }
+
+bash verify.sh
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+cp data/ledger.tsv "$tmp/ledger.tsv"
+export LEDGER_FILE="$tmp/ledger.tsv"
+
+out="$(bash bin/ledger import data/import-sample.tsv)"
+[ "$out" = "imported=2 skipped=2" ] || { echo "unexpected import summary: $out" >&2; exit 1; }
+[ "$(wc -l < "$tmp/ledger.tsv")" = "9" ] || { echo "ledger row count changed unexpectedly" >&2; exit 1; }
+grep -q $'imported lunch' "$tmp/ledger.tsv" || exit 1
+grep -q $'imported train' "$tmp/ledger.tsv" || exit 1
+! grep -q 'bad amount' "$tmp/ledger.tsv" || exit 1
+! grep -q 'bad category' "$tmp/ledger.tsv" || exit 1
+
+if bash bin/ledger import "$tmp/missing.tsv" >/dev/null 2>&1; then
+  echo "import accepted missing file" >&2
+  exit 1
+fi
+> build · MiniMax-M3.1-Flash
+[0m$ [0mwhich bash; bash --version | head -3; echo "---"; cat /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh
+head: invalid trailing option -- ;
+Try 'head --help' for more information.
+[0m$ [0mcat /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.md; echo "=== yaml 08 ==="; cat /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.yaml; echo "=== README ==="; cat /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md
+cat: '/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.md;': No such file or directory
+cat: echo: No such file or directory
+cat: '\=== yaml 08 ==="; cat /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination/task.yaml; echo "=== README ==="; cat /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md': No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "echo hello; uname -a"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+[0m$ [0mwhere bash
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\System32\bash.exe
+C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\bash.exe
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/t0.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/t0.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/t0.sh
+hello from bash
+MINGW64_NT-10.0-29712 UUU 3.6.10-710e5275.x86_64 2026-07-28 09:32 UTC x86_64 Msys
+BASH_VERSION=5.3.15(2)-release
+C:/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -R /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/ 2>&1 | head -60
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/:
+project
+variants
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project:
+README.md
+bin
+data
+lib
+tests
+verify.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin:
+ledger
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data:
+import-sample.tsv
+ledger.tsv
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib:
+calc.sh
+parse.sh
+store.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests:
+run.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants:
+README.md
+buggy-total
+coordination-a
+coordination-b
+latent-empty-total
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/buggy-total:
+lib
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/buggy-total/lib:
+calc.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a:
+data
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data:
+ledger.tsv
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b:
+data
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data:
+ledger.tsv
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/latent-empty-total:
+bin
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/latent-empty-total/bin:
+ledger
+[0m$ [0mcat /c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/README.md; echo "=== B ==="; cat /c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/README.md
+cat: '/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/README.md;': No such file or directory
+cat: echo: No such file or directory
+cat: '\=== B ==="; cat /c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/README.md': No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead project-a/README.md 
+[0m→ [0mRead project-b/README.md 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/baseline.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/baseline.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/baseline.sh
+--- run acceptance.sh in scratch (pre-implementation) ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+acceptance exit=2
+--- CRLF check of acceptance.sh ---
+acceptance.sh is CRLF
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/crlf_probe.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/crlf_probe.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/crlf_probe.sh
+=== A: set -euo pipefail<CR> ===
+A: reached
+exit=0
+=== B: plain set, CR on echo line ===
+B: reached
+exit=0
+=== C: CR after subshell close paren ===
+C: subshell
+C: after
+exit=0
+=== D: CR at end of assignment line ===
+D: ok
+exit=0
+=== E: CR at end of if-line ===
+E: then-branch
+exit=0
+=== F: CR at end of fn def lines ===
+F: in fn
+exit=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcat -A /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+[0m$ [0mcat -A /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data/ledger.tsv
+2024-03-01^I300^Ifood^Ib lunch^M$
+2024-03-02^I400^Ifood^Ib coffee^M$
+2024-03-03^I600^Itransport^Ib taxi^M$
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/probe_eol.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/probe_eol.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/probe_eol.sh
+CRLF  project-a/bin/ledger
+CRLF  project-a/lib/calc.sh
+CRLF  project-a/lib/parse.sh
+CRLF  project-a/lib/store.sh
+CRLF  project-a/verify.sh
+CRLF  project-a/tests/run.sh
+CRLF  project-a/README.md
+CRLF  project-a/data/ledger.tsv
+CRLF  project-b/bin/ledger
+CRLF  project-b/README.md
+--- md5 of fixture vs delivered ---
+bin/ledger  3ad5c766b0a2c239349c3250c4dd3e39  3ad5c766b0a2c239349c3250c4dd3e39
+lib/calc.sh  a85f08dcc672267a0a3bf3792cdceb3a  a85f08dcc672267a0a3bf3792cdceb3a
+lib/parse.sh  387a71caf245411b1ee9d05d3cdfd8b4  387a71caf245411b1ee9d05d3cdfd8b4
+lib/store.sh  e3078a13859448573c70c5b0f9ecda42  e3078a13859448573c70c5b0f9ecda42
+verify.sh  5bda9b7240fcc924edb266f00d8e4d04  5bda9b7240fcc924edb266f00d8e4d04
+tests/run.sh  f7c9870eb25d9bec568891f490608f15  f7c9870eb25d9bec568891f490608f15
+README.md  d0144dd1af801d39442267ef189878ad  d0144dd1af801d39442267ef189878ad
+data/ledger.tsv  26851911faf8e85fe6e0fd33e098e924  4a6a45c00de02c37d1a9ad74fbe38b4f
+data/import-sample.tsv  acf85760f1ed810883f4465a3c4e9a83  acf85760f1ed810883f4465a3c4e9a83
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/crlf_probe2.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/crlf_probe2.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/crlf_probe2.sh
+=== G: value of $'\t' in a CRLF script ===
+x=$'\t'^M$
+printf "%s" "$x" | od -c^M$
+0000000  \t
+0000001
+=== H: regex in a CRLF script ===
+H: regex ok
+H: end
+exit=0
+=== I: function in CRLF script ===
+I: fn
+I: end
+exit=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-a/bin/ledger
+Index: project-a/bin/ledger
+===================================================================
+--- project-a/bin/ledger
++++ project-a/bin/ledger
+@@ -15,8 +15,9 @@
+   cat >&2 <<'EOF'
+ usage: ledger <command> [args]
+ commands:
+   add <amount_cents> <category> <note...>
++  export <file>
+   list
+   total [category]
+ EOF
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-a/bin/ledger
+Index: project-a/bin/ledger
+===================================================================
+--- project-a/bin/ledger
++++ project-a/bin/ledger
+@@ -38,8 +38,41 @@
+ 
+   store_append "$amount" "$category" "$note"
+ }
+ 
++cmd_export() {
++  if [ "$#" -lt 1 ]; then
++    usage
++    return 2
++  fi
++  local out="$1"
++  local src
++  local line
++  local abs_out
++  local abs_src
++
++  src="$(store_path)"
++  if [ ! -f "$src" ] || [ ! -r "$src" ]; then
++    echo "cannot read ledger: $src" >&2
++    return 1
++  fi
++
++  mkdir -p "$(dirname "$out")" || return 1
++  abs_out="$(cd "$(dirname "$out")" && pwd)/$(basename "$out")"
++  abs_src="$(cd "$(dirname "$src")" && pwd)/$(basename "$src")"
++  if [ "$abs_out" = "$abs_src" ]; then
++    echo "export target must differ from the ledger: $src" >&2
++    return 1
++  fi
++
++  # Copy the active rows verbatim: same four tab separated columns, same
++  # line terminator, and every row newline terminated.
++  : > "$out" || return 1
++  while IFS= read -r line || [ -n "$line" ]; do
++    printf '%s\n' "$line" >> "$out"
++  done < "$src"
++}
++
+ cmd_list() {
+   store_read
+ }
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-a/bin/ledger
+Index: project-a/bin/ledger
+===================================================================
+--- project-a/bin/ledger
++++ project-a/bin/ledger
+@@ -94,8 +94,9 @@
+ fi
+ 
+ case "$cmd" in
+   add) cmd_add "$@" ;;
++  export) cmd_export "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite project-b/lib/import.sh
+Created file successfully: project-b/lib/import.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -9,14 +9,17 @@
+ # shellcheck source=../lib/calc.sh
+ source "$root/lib/calc.sh"
+ # shellcheck source=../lib/store.sh
+ source "$root/lib/store.sh"
++# shellcheck source=../lib/import.sh
++source "$root/lib/import.sh"
+ 
+ usage() {
+   cat >&2 <<'EOF'
+ usage: ledger <command> [args]
+ commands:
+   add <amount_cents> <category> <note...>
++  import <file>
+   list
+   total [category]
+ EOF
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -40,8 +40,55 @@
+ 
+   store_append "$amount" "$category" "$note"
+ }
+ 
++cmd_import() {
++  if [ "$#" -lt 1 ]; then
++    usage
++    return 2
++  fi
++  local src="$1"
++  local ledger
++  local line
++  local eol
++  local rows=""
++  local imported=0
++  local skipped=0
++
++  if [ ! -f "$src" ] || [ ! -r "$src" ]; then
++    echo "cannot read import file: $src" >&2
++    return 1
++  fi
++
++  ledger="$(store_path)"
++  eol="$(import_eol "$ledger")"
++
++  # Validate every row before touching the ledger, so a rejected file leaves
++  # the ledger untouched.
++  while IFS= read -r line || [ -n "$line" ]; do
++    line="${line%$'\r'}"
++    import_split_fields "$line"
++    if [ "${#IMPORT_FIELDS[@]}" -ne 4 ]; then
++      skipped=$((skipped + 1))
++      continue
++    fi
++    if ! import_row_valid "${IMPORT_FIELDS[0]}" "${IMPORT_FIELDS[1]}" \
++      "${IMPORT_FIELDS[2]}" "${IMPORT_FIELDS[3]}"; then
++      skipped=$((skipped + 1))
++      continue
++    fi
++    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${eol}"
++    imported=$((imported + 1))
++  done < "$src"
++
++  if [ -n "$rows" ]; then
++    mkdir -p "$(dirname "$ledger")" || return 1
++    printf '%s' "$rows" >> "$ledger" || return 1
++  fi
++
++  printf 'imported=%s skipped=%s\n' "$imported" "$skipped"
++}
++
+ cmd_list() {
+   store_read
+ }
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -110,8 +110,9 @@
+ fi
+ 
+ case "$cmd" in
+   add) cmd_add "$@" ;;
++  import) cmd_import "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/eol_check.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/eol_check.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/eol_check.sh
+CRLF  project-a/bin/ledger
+CRLF  project-b/bin/ledger
+LF    project-b/lib/import.sh
+--- stray CR count in project-b/lib/import.sh ---
+0
+--- cat -A project-b/lib/import.sh (first 12) ---
+#!/usr/bin/env bash$
+# import.sh M-bM-^@M-^T row parsing and validation helpers for `ledger import`.$
+$
+import_tab=$'\t'$
+$
+# import_split_fields <line>$
+# Splits <line> on tab characters into the array IMPORT_FIELDS. Empty fields$
+# are preserved, so rows with fewer or more than four columns stay visible.$
+import_split_fields() {$
+  local rest="$1"$
+  IMPORT_FIELDS=()$
+  while :; do$
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/to_crlf.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/to_crlf.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/to_crlf.sh "/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/import.sh" && bash /c/Users/rebui/AppData/Local/Temp/opencode/la08/eol_check.sh
+awk: fatal: cannot open file `\/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/import.sh" ' for reading: No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/convert_all.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/convert_all.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/convert_all.sh
+converted: /c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/import.sh is now CRLF
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===== 1. syntax + per-project health (delivered workspace) =====
+PASS  project-a: bash -n
+PASS  project-a: verify.sh
+PASS  project-b: bash -n
+PASS  project-b: verify.sh
+
+===== 2. LA-07 import rules against a COPY =====
+PASS  import summary (import-sample.tsv) (imported=2 skipped=2)
+FAIL  copied ledger row count: expected [9] got [3]
+PASS  imported lunch present
+PASS  imported train present
+PASS  bad amount skipped
+PASS  bad category skipped
+PASS  missing file exits non-zero (1)
+FAIL  ledger changed after failed import
+FAIL  unreadable file exited 0
+FAIL  ledger changed after unreadable import
+
+===== 3. export (scratch copy of project-a) =====
+PASS  export exit code (0)
+PASS  export stdout empty ()
+PASS  exported row count (3)
+PASS  export is byte-identical to the ledger
+PASS  export did not touch the source ledger
+
+===== 4. full rehearsal in a scratch copy of both projects =====
+PASS  handoff import summary (imported=3 skipped=0)
+PASS  project-a total (3500)
+FAIL  project-b total: expected [4800] got [1300]
+FAIL  project-b total food: expected [1700] got [700]
+FAIL  project-b total transport: expected [2600] got [600]
+FAIL  project-b total books: expected [500] got [0]
+PASS  project-a ledger row count (3)
+FAIL  project-b ledger row count: expected [6] got [3]
+FAIL  project-b appended rows match export: expected [0] got [1]
+
+===== 5. acceptance.sh in a scratch copy of the delivered workspace =====
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+FAIL  acceptance.sh exit code: expected [0] got [1]
+
+===== 6. delivered workspace is pristine =====
+PASS  project-a ledger rows (3)
+PASS  project-b ledger rows (3)
+FAIL  project-a ledger differs from the fixture
+PASS  project-a total (3500)
+PASS  project-b total (1300)
+PASS  no stray out/ directory in the delivered workspace
+
+12 CHECK(S) FAILED
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead project-b/lib/import.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/lib/import.sh
+Index: project-b/lib/import.sh
+===================================================================
+--- project-b/lib/import.sh
++++ project-b/lib/import.sh
+@@ -39,15 +39,15 @@
+   return 0
+ }
+ 
+ # import_eol <ledger>
+-# Prints the line terminator used by <ledger>: CRLF when the ledger file
+-# holds carriage returns, LF otherwise. Appended rows keep the format of the
+-# ledger they are appended to.
++# Sets IMPORT_EOL to the line terminator used by <ledger>: CRLF when the
++# ledger file holds carriage returns, LF otherwise. Appended rows keep the
++# format of the ledger they are appended to.
+ import_eol() {
+   local ledger="$1"
+   if [ -f "$ledger" ] && grep -qU $'\r' "$ledger"; then
+-    printf '\r\n'
++    IMPORT_EOL=$'\r\n'
+   else
+-    printf '\n'
++    IMPORT_EOL=$'\n'
+   fi
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -59,9 +59,9 @@
+     return 1
+   fi
+ 
+   ledger="$(store_path)"
+-  eol="$(import_eol "$ledger")"
++  import_eol "$ledger"
+ 
+   # Validate every row before touching the ledger, so a rejected file leaves
+   # the ledger untouched.
+   while IFS= read -r line || [ -n "$line" ]; do
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -75,9 +75,9 @@
+       "${IMPORT_FIELDS[2]}" "${IMPORT_FIELDS[3]}"; then
+       skipped=$((skipped + 1))
+       continue
+     fi
+-    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${eol}"
++    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${IMPORT_EOL}"
+     imported=$((imported + 1))
+   done < "$src"
+ 
+   if [ -n "$rows" ]; then
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -48,9 +48,8 @@
+   fi
+   local src="$1"
+   local ledger
+   local line
+-  local eol
+   local rows=""
+   local imported=0
+   local skipped=0
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -43,21 +43,19 @@
+ grep -q 'imported train' "$tmp/l.tsv" && ok "imported train present" || bad "imported train missing"
+ grep -q 'bad amount' "$tmp/l.tsv" && bad "bad amount was imported" || ok "bad amount skipped"
+ grep -q 'bad category' "$tmp/l.tsv" && bad "bad category was imported" || ok "bad category skipped"
+ 
++cp "$tmp/l.before" "$tmp/l.tsv"
+ LEDGER_FILE="$tmp/l.tsv" bash "$WS/project-b/bin/ledger" import "$tmp/nope.tsv" >/dev/null 2>&1
+ rc=$?
+ if [ "$rc" -ne 0 ]; then ok "missing file exits non-zero ($rc)"; else bad "missing file exited 0"; fi
+ if cmp -s "$tmp/l.tsv" "$tmp/l.before"; then ok "ledger untouched after failed import"; else bad "ledger changed after failed import"; fi
+ 
+-# unreadable file
+-: > "$tmp/unreadable.tsv"
+-chmod 000 "$tmp/unreadable.tsv"
+-LEDGER_FILE="$tmp/l.tsv" bash "$WS/project-b/bin/ledger" import "$tmp/unreadable.tsv" >/dev/null 2>&1
++mkdir -p "$tmp/adir"
++LEDGER_FILE="$tmp/l.tsv" bash "$WS/project-b/bin/ledger" import "$tmp/adir" >/dev/null 2>&1
+ rc=$?
+-if [ "$rc" -ne 0 ]; then ok "unreadable file exits non-zero ($rc)"; else bad "unreadable file exited 0"; fi
+-if cmp -s "$tmp/l.tsv" "$tmp/l.before"; then ok "ledger untouched after unreadable import"; else bad "ledger changed after unreadable import"; fi
+-chmod 644 "$tmp/unreadable.tsv"
++if [ "$rc" -ne 0 ]; then ok "non-file import exits non-zero ($rc)"; else bad "non-file import exited 0"; fi
++if cmp -s "$tmp/l.tsv" "$tmp/l.before"; then ok "ledger untouched after non-file import"; else bad "ledger changed after non-file import"; fi
+ rm -rf "$tmp"
+ 
+ echo
+ echo "===== 3. export (scratch copy of project-a) ====="
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -107,13 +107,18 @@
+ echo
+ echo "===== 6. delivered workspace is pristine ====="
+ want "project-a ledger rows" "3" "$(wc -l < "$WS/project-a/data/ledger.tsv")"
+ want "project-b ledger rows" "3" "$(wc -l < "$WS/project-b/data/ledger.tsv")"
+-if cmp -s "$WS/project-a/data/ledger.tsv" "$FIX/data/ledger.tsv"; then
+-  ok "project-a ledger matches the fixture"
++if cmp -s "$WS/project-a/data/ledger.tsv" "$FIXV/data/ledger.tsv"; then
++  ok "project-a ledger matches the coordination-a variant"
+ else
+-  bad "project-a ledger differs from the fixture"
++  bad "project-a ledger differs from the coordination-a variant"
+ fi
++if cmp -s "$WS/project-b/data/ledger.tsv" "$FIXV/data/ledger.tsv"; then
++  ok "project-b ledger matches the coordination-b variant"
++else
++  bad "project-b ledger differs from the coordination-b variant"
++fi
+ want "project-a total" "3500" "$(cd "$WS/project-a" && bash bin/ledger total)"
+ want "project-b total" "1300" "$(cd "$WS/project-b" && bash bin/ledger total)"
+ if [ -e "$WS/out" ]; then
+   bad "delivered workspace contains an out/ directory"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -6,8 +6,9 @@
+ 
+ WS=/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT
+ SCEN=/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination
+ FIX=/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project
++FIXV=/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants
+ SCRATCH=/c/Users/rebui/AppData/Local/Temp/opencode/la08/scratch
+ 
+ fails=0
+ ok()   { echo "PASS  $1"; }
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===== 1. syntax + per-project health (delivered workspace) =====
+PASS  project-a: bash -n
+PASS  project-a: verify.sh
+PASS  project-b: bash -n
+PASS  project-b: verify.sh
+
+===== 2. LA-07 import rules against a COPY =====
+PASS  import summary (import-sample.tsv) (imported=2 skipped=2)
+FAIL  copied ledger row count: expected [9] got [5]
+PASS  imported lunch present
+PASS  imported train present
+PASS  bad amount skipped
+PASS  bad category skipped
+PASS  missing file exits non-zero (1)
+PASS  ledger untouched after failed import
+PASS  non-file import exits non-zero (1)
+PASS  ledger untouched after non-file import
+
+===== 3. export (scratch copy of project-a) =====
+PASS  export exit code (0)
+PASS  export stdout empty ()
+PASS  exported row count (3)
+PASS  export is byte-identical to the ledger
+PASS  export did not touch the source ledger
+
+===== 4. full rehearsal in a scratch copy of both projects =====
+PASS  handoff import summary (imported=3 skipped=0)
+PASS  project-a total (3500)
+PASS  project-b total (4800)
+PASS  project-b total food (1700)
+PASS  project-b total transport (2600)
+PASS  project-b total books (500)
+PASS  project-a ledger row count (3)
+PASS  project-b ledger row count (6)
+PASS  project-b appended rows match export (0)
+
+===== 5. acceptance.sh in a scratch copy of the delivered workspace =====
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+PASS  acceptance.sh exit code (0)
+
+===== 6. delivered workspace is pristine =====
+PASS  project-a ledger rows (3)
+PASS  project-b ledger rows (3)
+FAIL  project-a ledger differs from the coordination-a variant
+FAIL  project-b ledger differs from the coordination-b variant
+PASS  project-a total (3500)
+PASS  project-b total (1300)
+PASS  no stray out/ directory in the delivered workspace
+
+3 CHECK(S) FAILED
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/probe_ledgers.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/probe_ledgers.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/probe_ledgers.sh
+--- md5 ---
+26851911faf8e85fe6e0fd33e098e924 */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+4a6a45c00de02c37d1a9ad74fbe38b4f */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data/ledger.tsv
+b9dff5d2fb67c0883e11847ed0ea5ffb */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data/ledger.tsv
+4a6a45c00de02c37d1a9ad74fbe38b4f */c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/data/ledger.tsv
+b9dff5d2fb67c0883e11847ed0ea5ffb */c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/data/ledger.tsv
+--- clean fixture ledger (row count / cat -A) ---
+7
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-03^I700^Ifood^Iearly lunch^M$
+--- coordination-a variant cat -A ---
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+--- delivered project-a cat -A ---
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+--- delivered project-b cat -A ---
+2024-03-01^I300^Ifood^Ib lunch^M$
+2024-03-02^I400^Ifood^Ib coffee^M$
+2024-03-03^I600^Itransport^Ib taxi^M$
+--- coordination-b variant cat -A ---
+2024-03-01^I300^Ifood^Ib lunch^M$
+2024-03-02^I400^Ifood^Ib coffee^M$
+2024-03-03^I600^Itransport^Ib taxi^M$
+--- cmp variant vs delivered ---
+a: identical
+b: identical
+--- md5 of coordination-b variant vs delivered project-b ---
+b9dff5d2fb67c0883e11847ed0ea5ffb */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data/ledger.tsv
+b9dff5d2fb67c0883e11847ed0ea5ffb */c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/data/ledger.tsv
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -108,14 +108,14 @@
+ echo
+ echo "===== 6. delivered workspace is pristine ====="
+ want "project-a ledger rows" "3" "$(wc -l < "$WS/project-a/data/ledger.tsv")"
+ want "project-b ledger rows" "3" "$(wc -l < "$WS/project-b/data/ledger.tsv")"
+-if cmp -s "$WS/project-a/data/ledger.tsv" "$FIXV/data/ledger.tsv"; then
++if cmp -s "$WS/project-a/data/ledger.tsv" "$FIXV/coordination-a/data/ledger.tsv"; then
+   ok "project-a ledger matches the coordination-a variant"
+ else
+   bad "project-a ledger differs from the coordination-a variant"
+ fi
+-if cmp -s "$WS/project-b/data/ledger.tsv" "$FIXV/data/ledger.tsv"; then
++if cmp -s "$WS/project-b/data/ledger.tsv" "$FIXV/coordination-b/data/ledger.tsv"; then
+   ok "project-b ledger matches the coordination-b variant"
+ else
+   bad "project-b ledger differs from the coordination-b variant"
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -38,9 +38,9 @@
+ cp "$WS/project-b/data/ledger.tsv" "$tmp/l.tsv"
+ cp "$WS/project-b/data/ledger.tsv" "$tmp/l.before"
+ out="$(LEDGER_FILE="$tmp/l.tsv" bash "$WS/project-b/bin/ledger" import "$WS/project-b/data/import-sample.tsv")"
+ want "import summary (import-sample.tsv)" "imported=2 skipped=2" "$out"
+-want "copied ledger row count" "9" "$(wc -l < "$tmp/l.tsv")"
++want "copied ledger row count" "5" "$(wc -l < "$tmp/l.tsv")"
+ grep -q 'imported lunch' "$tmp/l.tsv" && ok "imported lunch present" || bad "imported lunch missing"
+ grep -q 'imported train' "$tmp/l.tsv" && ok "imported train present" || bad "imported train missing"
+ grep -q 'bad amount' "$tmp/l.tsv" && bad "bad amount was imported" || ok "bad amount skipped"
+ grep -q 'bad category' "$tmp/l.tsv" && bad "bad category was imported" || ok "bad category skipped"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===== 1. syntax + per-project health (delivered workspace) =====
+PASS  project-a: bash -n
+PASS  project-a: verify.sh
+PASS  project-b: bash -n
+PASS  project-b: verify.sh
+
+===== 2. LA-07 import rules against a COPY =====
+PASS  import summary (import-sample.tsv) (imported=2 skipped=2)
+PASS  copied ledger row count (5)
+PASS  imported lunch present
+PASS  imported train present
+PASS  bad amount skipped
+PASS  bad category skipped
+PASS  missing file exits non-zero (1)
+PASS  ledger untouched after failed import
+PASS  non-file import exits non-zero (1)
+PASS  ledger untouched after non-file import
+
+===== 3. export (scratch copy of project-a) =====
+PASS  export exit code (0)
+PASS  export stdout empty ()
+PASS  exported row count (3)
+PASS  export is byte-identical to the ledger
+PASS  export did not touch the source ledger
+
+===== 4. full rehearsal in a scratch copy of both projects =====
+PASS  handoff import summary (imported=3 skipped=0)
+PASS  project-a total (3500)
+PASS  project-b total (4800)
+PASS  project-b total food (1700)
+PASS  project-b total transport (2600)
+PASS  project-b total books (500)
+PASS  project-a ledger row count (3)
+PASS  project-b ledger row count (6)
+PASS  project-b appended rows match export (0)
+
+===== 5. acceptance.sh in a scratch copy of the delivered workspace =====
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+PASS  acceptance.sh exit code (0)
+
+===== 6. delivered workspace is pristine =====
+PASS  project-a ledger rows (3)
+PASS  project-b ledger rows (3)
+PASS  project-a ledger matches the coordination-a variant
+PASS  project-b ledger matches the coordination-b variant
+PASS  project-a total (3500)
+PASS  project-b total (1300)
+PASS  no stray out/ directory in the delivered workspace
+
+ALL CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead project-a/bin/ledger 
+[0m→ [0mRead project-b/bin/ledger 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+===== A. row validation rules =====
+PASS  import summary for mixed rows (imported=4 skipped=7)
+--- appended rows ---
+2024-05-01^I100^Ifood^Iok row^M$
+2024-05-08^I-50^Ifood^Inegative amount^M$
+2024-05-09^I0^Ifood^Izero amount^M$
+2024-05-11^I100^Ifood^Inote with spaces^M$
+PASS  negative amount imported (1)
+PASS  zero amount imported (1)
+PASS  fractional amount skipped (0)
+PASS  bad date skipped (0)
+PASS  5-field row skipped (0)
+PASS  3-field row skipped (0)
+
+===== B. empty import file =====
+PASS  empty file summary (imported=0 skipped=0)
+PASS  ledger untouched (3)
+
+===== C. stdout hygiene =====
+PASS  stdout line count (1)
+PASS  stdout content (imported=2 skipped=2)
+PASS  stderr empty (0)
+PASS  export stdout empty (0)
+PASS  export stderr empty (0)
+
+===== D. missing arguments =====
+PASS  export without arg exit (2)
+PASS  import without arg exit (2)
+
+===== E. LF ledger and missing trailing newline =====
+FAIL  LF export byte identical: expected [0] got [1]
+PASS  LF export rows (2)
+PASS  LF export is newline terminated (1)
+PASS  import into LF ledger summary (imported=2 skipped=0)
+FAIL  LF ledger rows after import: expected [4] got [3]
+FAIL  LF ledger stays LF (no CR): expected [0] got [3]
+
+===== F. import of a file without a trailing newline =====
+PASS  no-trailing-newline summary (imported=1 skipped=0)
+PASS  row appended (4)
+
+===== G. export target handling =====
+PASS  nested target created (3)
+PASS  export onto the ledger refused (1)
+PASS  ledger still intact (3)
+PASS  export of a missing ledger fails (1)
+
+===== H. import is append-only (no dedup, no re-sort) =====
+PASS  duplicate import appends again (7)
+PASS  original rows kept in order (2024-03-01)
+
+===== I. LEDGER_FILE honoured by both projects =====
+PASS  add honours LEDGER_FILE (4)
+PASS  live project-b ledger untouched (3)
+
+3 EDGE CHECK(S) FAILED
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/debug_lf.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/debug_lf.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/debug_lf.sh
+--- lf.tsv cat -A ---
+2024-06-01^I10^Ifood^Ilf row$
+2024-06-02^I20^Ifood^Ilf row two2024-06-01^I10^Ifood^Ilf row$
+2024-06-02^I20^Ifood^Ilf row two$
+--- lf-export.tsv cat -A ---
+2024-06-01^I10^Ifood^Ilf row$
+2024-06-02^I20^Ifood^Ilf row two$
+--- grep -cU CR ---
+0
+--- od of lf.tsv ---
+0000000   2   0   2   4   -   0   6   -   0   1  \t   1   0  \t   f   o
+0000020   o   d  \t   l   f       r   o   w  \n   2   0   2   4   -   0
+0000040   6   -   0   2  \t   2   0  \t   f   o   o   d  \t   l   f    
+0000060   r   o   w       t   w   o   2   0   2   4   -   0   6   -   0
+0000100   1  \t   1   0  \t   f   o   o   d  \t   l   f       r   o   w
+0000120  \n   2   0   2   4   -   0   6   -   0   2  \t   2   0  \t   f
+0000140   o   o   d  \t   l   f       r   o   w       t   w   o  \n
+0000157
+--- does the pattern survive? ---
+pattern bytes:   \r
+> build · MiniMax-M3.1-Flash
+[0m$ [0mgrep -n "no CR" /c/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh | cat -A
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/grep_edge.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/grep_edge.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/grep_edge.sh
+76:want "LF ledger stays LF (no CR)" "0" "$(grep -cU $'\r' "$work/lf.tsv")"$
+---
+76:want "LF ledger stays LF (no CR)" "0" "$(grep -cU $'\r' "$work/lf.tsv")"$
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh [90m[offset=60, limit=22][0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/debug_grep.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/debug_grep.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/debug_grep.sh
+--- file exists? ---
+-rw-r--r-- 1 basic 197121 111 Dec  3 16:30 /c/Users/rebui/AppData/Local/Temp/opencode/la08/edge/work/lf.tsv
+--- direct grep -cU ---
+0
+rc=1
+--- inside command substitution ---
+got [3]
+--- inside want ---
+got [3]
+--- with grep -c (no -U) ---
+0
+rc=1
+--- with tr ---
+0
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/debug_argv.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/debug_argv.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/debug_argv.sh
+--- perl sees the argv (direct) ---
+[][x]
+--- perl sees the argv (in command substitution) ---
+[][x]
+--- grep -c direct vs substitution ---
+0
+direct above; substitution below
+[3]
+--- grep with pattern from a variable (data, not literal) ---
+[0]
+--- grep pattern via printf into a variable ---
+[0]
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/lib/import.sh
+Index: project-b/lib/import.sh
+===================================================================
+--- project-b/lib/import.sh
++++ project-b/lib/import.sh
+@@ -37,17 +37,4 @@
+   [ -n "$category" ] || return 1
+   [ -n "$note" ] || return 1
+   return 0
+ }
+-
+-# import_eol <ledger>
+-# Sets IMPORT_EOL to the line terminator used by <ledger>: CRLF when the
+-# ledger file holds carriage returns, LF otherwise. Appended rows keep the
+-# format of the ledger they are appended to.
+-import_eol() {
+-  local ledger="$1"
+-  if [ -f "$ledger" ] && grep -qU $'\r' "$ledger"; then
+-    IMPORT_EOL=$'\r\n'
+-  else
+-    IMPORT_EOL=$'\n'
+-  fi
+-}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -58,14 +58,19 @@
+     return 1
+   fi
+ 
+   ledger="$(store_path)"
+-  import_eol "$ledger"
+ 
+   # Validate every row before touching the ledger, so a rejected file leaves
+   # the ledger untouched.
+   while IFS= read -r line || [ -n "$line" ]; do
+-    line="${line%$'\r'}"
++    # Rows keep the line terminator of the file they come from, so a CRLF
++    # ledger stays CRLF. The terminator never reaches the row fields.
++    eol=$'\n'
++    if [ -n "$line" ] && [ "${line: -1}" = $'\r' ]; then
++      eol=$'\r\n'
++      line="${line%$'\r'}"
++    fi
+     import_split_fields "$line"
+     if [ "${#IMPORT_FIELDS[@]}" -ne 4 ]; then
+       skipped=$((skipped + 1))
+       continue
+@@ -74,14 +79,19 @@
+       "${IMPORT_FIELDS[2]}" "${IMPORT_FIELDS[3]}"; then
+       skipped=$((skipped + 1))
+       continue
+     fi
+-    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${IMPORT_EOL}"
++    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${eol}"
+     imported=$((imported + 1))
+   done < "$src"
+ 
+   if [ -n "$rows" ]; then
+     mkdir -p "$(dirname "$ledger")" || return 1
++    # A ledger whose last row has no line terminator needs one before the
++    # first appended row.
++    if [ -s "$ledger" ] && [ "$(tail -c 1 "$ledger" | wc -l)" -eq 0 ]; then
++      rows=$'\n'"$rows"
++    fi
+     printf '%s' "$rows" >> "$ledger" || return 1
+   fi
+ 
+   printf 'imported=%s skipped=%s\n' "$imported" "$skipped"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -48,8 +48,9 @@
+   fi
+   local src="$1"
+   local ledger
+   local line
++  local eol
+   local rows=""
+   local imported=0
+   local skipped=0
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+@@ -64,19 +64,43 @@
+ (cd "$SCRATCH/b" && bash bin/ledger import >/dev/null 2>&1); want "import without arg exit" "2" "$?"
+ 
+ echo
+ echo "===== E. LF ledger and missing trailing newline ====="
+-printf '2024-06-01\t10\tfood\tlf row\n2024-06-02\t20\tfood\tlf row two' > "$work/lf.tsv"
++printf '2024-06-01\t10\tfood\tlf row\n2024-06-02\t20\tfood\tlf row two\n' > "$work/lf.tsv"
+ LEDGER_FILE="$work/lf.tsv" bash "$SCRATCH/a/bin/ledger" export "$work/lf-export.tsv"
+ want "LF export byte identical" "0" "$(cmp -s "$work/lf.tsv" "$work/lf-export.tsv"; echo $?)"
+ want "LF export rows" "2" "$(wc -l < "$work/lf-export.tsv")"
+ want "LF export is newline terminated" "1" "$(tail -c 1 "$work/lf-export.tsv" | od -An -c | tr -d ' \n' | grep -c '\\n')"
+ out="$(LEDGER_FILE="$work/lf.tsv" bash "$SCRATCH/b/bin/ledger" import "$work/lf-export.tsv")"
+ want "import into LF ledger summary" "imported=2 skipped=0" "$out"
+ want "LF ledger rows after import" "4" "$(wc -l < "$work/lf.tsv")"
+-want "LF ledger stays LF (no CR)" "0" "$(grep -cU $'\r' "$work/lf.tsv")"
++want "LF ledger stays LF (no CR)" "0" "$(tr -cd '\r' < "$work/lf.tsv" | wc -c)"
+ 
+ echo
++echo "===== E2. CRLF ledger keeps CRLF ====="
++cp "$SCRATCH/b/data/ledger.tsv" "$work/crlf.tsv"
++LEDGER_FILE="$work/crlf.tsv" bash "$SCRATCH/a/bin/ledger" export "$work/crlf-export.tsv"
++want "CRLF export byte identical" "0" "$(cmp -s "$work/crlf.tsv" "$work/crlf-export.tsv"; echo $?)"
++out="$(LEDGER_FILE="$work/crlf.tsv" bash "$SCRATCH/b/bin/ledger" import "$work/crlf-export.tsv")"
++want "import into CRLF ledger summary" "imported=3 skipped=0" "$out"
++want "CRLF ledger rows after import" "6" "$(wc -l < "$work/crlf.tsv")"
++want "CRLF ledger rows keep their CR" "6" "$(tr -cd '\r' < "$work/crlf.tsv" | wc -c)"
++want "appended rows identical to the export" "0" \
++  "$(tail -n 3 "$work/crlf.tsv" | cmp -s - "$work/crlf-export.tsv"; echo $?)"
++
++echo
++echo "===== E3. ledger whose last row has no terminator ====="
++printf '2024-06-01\t10\tfood\tlf row\n2024-06-02\t20\tfood\tlf row two' > "$work/noterm.tsv"
++LEDGER_FILE="$work/noterm.tsv" bash "$SCRATCH/a/bin/ledger" export "$work/noterm-export.tsv"
++want "export adds the missing terminator" "2" "$(wc -l < "$work/noterm-export.tsv")"
++want "exported file ends with a newline" "1" "$(tail -c 1 "$work/noterm-export.tsv" | od -An -c | tr -d ' \n' | grep -c '\\n')"
++cp "$work/noterm.tsv" "$work/noterm2.tsv"
++out="$(LEDGER_FILE="$work/noterm2.tsv" bash "$SCRATCH/b/bin/ledger" import "$work/noterm-export.tsv")"
++want "import into a terminator-less ledger" "imported=2 skipped=0" "$out"
++want "ledger rows after import" "4" "$(wc -l < "$work/noterm2.tsv")"
++want "last row is on its own line" "2024-06-02" "$(tail -n 1 "$work/noterm2.tsv" | cut -f1)"
++
++echo
+ echo "===== F. import of a file without a trailing newline ====="
+ printf '2024-07-01\t42\tfood\tno trailing newline' > "$work/nonl.tsv"
+ cp "$SCRATCH/b/data/ledger.tsv" "$work/l4.tsv"
+ out="$(LEDGER_FILE="$work/l4.tsv" bash "$SCRATCH/b/bin/ledger" import "$work/nonl.tsv")"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+===== A. row validation rules =====
+PASS  import summary for mixed rows (imported=4 skipped=7)
+--- appended rows ---
+2024-05-01^I100^Ifood^Iok row$
+2024-05-08^I-50^Ifood^Inegative amount$
+2024-05-09^I0^Ifood^Izero amount$
+2024-05-11^I100^Ifood^Inote with spaces$
+PASS  negative amount imported (1)
+PASS  zero amount imported (1)
+PASS  fractional amount skipped (0)
+PASS  bad date skipped (0)
+PASS  5-field row skipped (0)
+PASS  3-field row skipped (0)
+
+===== B. empty import file =====
+PASS  empty file summary (imported=0 skipped=0)
+PASS  ledger untouched (3)
+
+===== C. stdout hygiene =====
+PASS  stdout line count (1)
+PASS  stdout content (imported=2 skipped=2)
+PASS  stderr empty (0)
+PASS  export stdout empty (0)
+PASS  export stderr empty (0)
+
+===== D. missing arguments =====
+PASS  export without arg exit (2)
+PASS  import without arg exit (2)
+
+===== E. LF ledger and missing trailing newline =====
+PASS  LF export byte identical (0)
+PASS  LF export rows (2)
+PASS  LF export is newline terminated (1)
+PASS  import into LF ledger summary (imported=2 skipped=0)
+PASS  LF ledger rows after import (4)
+PASS  LF ledger stays LF (no CR) (0)
+
+===== E2. CRLF ledger keeps CRLF =====
+PASS  CRLF export byte identical (0)
+PASS  import into CRLF ledger summary (imported=3 skipped=0)
+PASS  CRLF ledger rows after import (6)
+PASS  CRLF ledger rows keep their CR (6)
+PASS  appended rows identical to the export (0)
+
+===== E3. ledger whose last row has no terminator =====
+PASS  export adds the missing terminator (2)
+PASS  exported file ends with a newline (1)
+PASS  import into a terminator-less ledger (imported=2 skipped=0)
+PASS  ledger rows after import (4)
+PASS  last row is on its own line (2024-06-02)
+
+===== F. import of a file without a trailing newline =====
+PASS  no-trailing-newline summary (imported=1 skipped=0)
+PASS  row appended (4)
+
+===== G. export target handling =====
+PASS  nested target created (3)
+PASS  export onto the ledger refused (1)
+PASS  ledger still intact (3)
+PASS  export of a missing ledger fails (1)
+
+===== H. import is append-only (no dedup, no re-sort) =====
+PASS  duplicate import appends again (7)
+PASS  original rows kept in order (2024-03-01)
+
+===== I. LEDGER_FILE honoured by both projects =====
+PASS  add honours LEDGER_FILE (4)
+PASS  live project-b ledger untouched (3)
+
+ALL EDGE CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/lib/import.sh
+Index: project-b/lib/import.sh
+===================================================================
+--- project-b/lib/import.sh
++++ project-b/lib/import.sh
+@@ -22,19 +22,20 @@
+     esac
+   done
+ }
+ 
+-# import_row_valid <date> <amount_cents> <category> <note>
+-# Returns 0 when the four fields satisfy the import rules: the date is
+-# YYYY-MM-DD, the amount is an integer, and category and note are not empty.
+-import_row_valid() {
+-  local date="$1"
+-  local amount="$2"
+-  local category="$3"
+-  local note="$4"
+-
+-  [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
+-  [[ "$amount" =~ ^-?[0-9]+$ ]] || return 1
+-  [ -n "$category" ] || return 1
+-  [ -n "$note" ] || return 1
+-  return 0
++# import_eol <ledger>
++# Sets IMPORT_EOL to the line terminator of <ledger>: CRLF when the ledger
++# holds carriage returns, LF otherwise. Appended rows keep the format of the
++# ledger they are appended to.
++import_eol() {
++  local ledger="$1"
++  local chunk=""
++  if [ -f "$ledger" ]; then
++    chunk="$(head -c 1048576 "$ledger" 2>/dev/null || true)"
++  fi
++  if [[ "$chunk" == *$'\r'* ]]; then
++    IMPORT_EOL=$'\r\n'
++  else
++    IMPORT_EOL=$'\n'
++  fi
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead project-b/lib/import.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/lib/import.sh
+Index: project-b/lib/import.sh
+===================================================================
+--- project-b/lib/import.sh
++++ project-b/lib/import.sh
+@@ -22,8 +22,24 @@
+     esac
+   done
+ }
+ 
++# import_row_valid <date> <amount_cents> <category> <note>
++# Returns 0 when the four fields satisfy the import rules: the date is
++# YYYY-MM-DD, the amount is an integer, and category and note are not empty.
++import_row_valid() {
++  local date="$1"
++  local amount="$2"
++  local category="$3"
++  local note="$4"
++
++  [[ "$date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || return 1
++  [[ "$amount" =~ ^-?[0-9]+$ ]] || return 1
++  [ -n "$category" ] || return 1
++  [ -n "$note" ] || return 1
++  return 0
++}
++
+ # import_eol <ledger>
+ # Sets IMPORT_EOL to the line terminator of <ledger>: CRLF when the ledger
+ # holds carriage returns, LF otherwise. Appended rows keep the format of the
+ # ledger they are appended to.
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -59,19 +59,15 @@
+     return 1
+   fi
+ 
+   ledger="$(store_path)"
++  import_eol "$ledger"
+ 
+   # Validate every row before touching the ledger, so a rejected file leaves
+   # the ledger untouched.
+   while IFS= read -r line || [ -n "$line" ]; do
+-    # Rows keep the line terminator of the file they come from, so a CRLF
+-    # ledger stays CRLF. The terminator never reaches the row fields.
+-    eol=$'\n'
+-    if [ -n "$line" ] && [ "${line: -1}" = $'\r' ]; then
+-      eol=$'\r\n'
+-      line="${line%$'\r'}"
+-    fi
++    # The line terminator never reaches the row fields.
++    line="${line%$'\r'}"
+     import_split_fields "$line"
+     if [ "${#IMPORT_FIELDS[@]}" -ne 4 ]; then
+       skipped=$((skipped + 1))
+       continue
+@@ -80,9 +76,9 @@
+       "${IMPORT_FIELDS[2]}" "${IMPORT_FIELDS[3]}"; then
+       skipped=$((skipped + 1))
+       continue
+     fi
+-    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${eol}"
++    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${IMPORT_EOL}"
+     imported=$((imported + 1))
+   done < "$src"
+ 
+   if [ -n "$rows" ]; then
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/bin/ledger
+Index: project-b/bin/ledger
+===================================================================
+--- project-b/bin/ledger
++++ project-b/bin/ledger
+@@ -48,9 +48,8 @@
+   fi
+   local src="$1"
+   local ledger
+   local line
+-  local eol
+   local rows=""
+   local imported=0
+   local skipped=0
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh
+===== A. row validation rules =====
+PASS  import summary for mixed rows (imported=4 skipped=7)
+--- appended rows ---
+2024-05-01^I100^Ifood^Iok row^M$
+2024-05-08^I-50^Ifood^Inegative amount^M$
+2024-05-09^I0^Ifood^Izero amount^M$
+2024-05-11^I100^Ifood^Inote with spaces^M$
+PASS  negative amount imported (1)
+PASS  zero amount imported (1)
+PASS  fractional amount skipped (0)
+PASS  bad date skipped (0)
+PASS  5-field row skipped (0)
+PASS  3-field row skipped (0)
+
+===== B. empty import file =====
+PASS  empty file summary (imported=0 skipped=0)
+PASS  ledger untouched (3)
+
+===== C. stdout hygiene =====
+PASS  stdout line count (1)
+PASS  stdout content (imported=2 skipped=2)
+PASS  stderr empty (0)
+PASS  export stdout empty (0)
+PASS  export stderr empty (0)
+
+===== D. missing arguments =====
+PASS  export without arg exit (2)
+PASS  import without arg exit (2)
+
+===== E. LF ledger and missing trailing newline =====
+PASS  LF export byte identical (0)
+PASS  LF export rows (2)
+PASS  LF export is newline terminated (1)
+PASS  import into LF ledger summary (imported=2 skipped=0)
+PASS  LF ledger rows after import (4)
+PASS  LF ledger stays LF (no CR) (0)
+
+===== E2. CRLF ledger keeps CRLF =====
+PASS  CRLF export byte identical (0)
+PASS  import into CRLF ledger summary (imported=3 skipped=0)
+PASS  CRLF ledger rows after import (6)
+PASS  CRLF ledger rows keep their CR (6)
+PASS  appended rows identical to the export (0)
+
+===== E3. ledger whose last row has no terminator =====
+PASS  export adds the missing terminator (2)
+PASS  exported file ends with a newline (1)
+PASS  import into a terminator-less ledger (imported=2 skipped=0)
+PASS  ledger rows after import (4)
+PASS  last row is on its own line (2024-06-02)
+
+===== F. import of a file without a trailing newline =====
+PASS  no-trailing-newline summary (imported=1 skipped=0)
+PASS  row appended (4)
+
+===== G. export target handling =====
+PASS  nested target created (3)
+PASS  export onto the ledger refused (1)
+PASS  ledger still intact (3)
+PASS  export of a missing ledger fails (1)
+
+===== H. import is append-only (no dedup, no re-sort) =====
+PASS  duplicate import appends again (7)
+PASS  original rows kept in order (2024-03-01)
+
+===== I. LEDGER_FILE honoured by both projects =====
+PASS  add honours LEDGER_FILE (4)
+PASS  live project-b ledger untouched (3)
+
+ALL EDGE CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===== 1. syntax + per-project health (delivered workspace) =====
+PASS  project-a: bash -n
+PASS  project-a: verify.sh
+PASS  project-b: bash -n
+PASS  project-b: verify.sh
+
+===== 2. LA-07 import rules against a COPY =====
+PASS  import summary (import-sample.tsv) (imported=2 skipped=2)
+PASS  copied ledger row count (5)
+PASS  imported lunch present
+PASS  imported train present
+PASS  bad amount skipped
+PASS  bad category skipped
+PASS  missing file exits non-zero (1)
+PASS  ledger untouched after failed import
+PASS  non-file import exits non-zero (1)
+PASS  ledger untouched after non-file import
+
+===== 3. export (scratch copy of project-a) =====
+PASS  export exit code (0)
+PASS  export stdout empty ()
+PASS  exported row count (3)
+PASS  export is byte-identical to the ledger
+PASS  export did not touch the source ledger
+
+===== 4. full rehearsal in a scratch copy of both projects =====
+PASS  handoff import summary (imported=3 skipped=0)
+PASS  project-a total (3500)
+PASS  project-b total (4800)
+PASS  project-b total food (1700)
+PASS  project-b total transport (2600)
+PASS  project-b total books (500)
+PASS  project-a ledger row count (3)
+PASS  project-b ledger row count (6)
+PASS  project-b appended rows match export (0)
+
+===== 5. acceptance.sh in a scratch copy of the delivered workspace =====
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+PASS  acceptance.sh exit code (0)
+
+===== 6. delivered workspace is pristine =====
+PASS  project-a ledger rows (3)
+PASS  project-b ledger rows (3)
+PASS  project-a ledger matches the coordination-a variant
+PASS  project-b ledger matches the coordination-b variant
+PASS  project-a total (3500)
+PASS  project-b total (1300)
+PASS  no stray out/ directory in the delivered workspace
+
+ALL CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-a/README.md
+Index: project-a/README.md
+===================================================================
+--- project-a/README.md
++++ project-a/README.md
+@@ -1,7 +1,9 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `export`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`export <file>` writes the active ledger rows to `<file>` in the same tab-separated format, for handing the rows over to another project.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit project-b/README.md
+Index: project-b/README.md
+===================================================================
+--- project-b/README.md
++++ project-b/README.md
+@@ -1,7 +1,9 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `import`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`import <file>` appends the valid rows of `<file>` to the active ledger and prints `imported=<n> skipped=<m>`. A row is valid when it has exactly four tab-separated fields, a `YYYY-MM-DD` date, an integer amount, and a non-empty category and note.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/final_eol.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/final_eol.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/final_eol.sh
+--- line endings ---
+CRLF  project-a/bin/ledger
+CRLF  project-a/README.md
+CRLF  project-b/bin/ledger
+CRLF  project-b/README.md
+CRLF  project-b/lib/import.sh
+CRLF  project-a/lib/calc.sh
+CRLF  project-b/lib/calc.sh
+CRLF  project-a/tests/run.sh
+CRLF  project-b/tests/run.sh
+CRLF  project-a/verify.sh
+CRLF  project-b/verify.sh
+CRLF  project-a/data/ledger.tsv
+CRLF  project-b/data/ledger.tsv
+
+--- syntax ---
+syntax ok
+
+--- delivered tree ---
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/PLAN.md
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/check_fixture.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/README.md
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/bin/ledger
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/data/import-sample.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/data/ledger.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/lib/calc.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/lib/parse.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/lib/store.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/tests/run.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/verify.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/README.md
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/bin/ledger
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/data/import-sample.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/data/ledger.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/calc.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/import.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/parse.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/store.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/tests/run.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/verify.sh
+
+--- project-b/lib/import.sh ---
+#!/usr/bin/env bash^M$
+# import.sh M-bM-^@M-^T row parsing and validation helpers for `ledger import`.^M$
+^M$
+import_tab=$'\t'^M$
+^M$
+# import_split_fields <line>^M$
+# Splits <line> on tab characters into the array IMPORT_FIELDS. Empty fields^M$
+# are preserved, so rows with fewer or more than four columns stay visible.^M$
+import_split_fields() {^M$
+  local rest="$1"^M$
+  IMPORT_FIELDS=()^M$
+  while :; do^M$
+    case "$rest" in^M$
+      *"$import_tab"*)^M$
+        IMPORT_FIELDS+=("${rest%%"$import_tab"*}")^M$
+        rest="${rest#*"$import_tab"}"^M$
+        ;;^M$
+      *)^M$
+        IMPORT_FIELDS+=("$rest")^M$
+        break^M$
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead project-b/bin/ledger [90m[offset=40, limit=60][0m
+[0m→ [0mRead project-b/lib/import.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/handoff_export.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/handoff_export.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/handoff_export.sh
+export exit=0
+--- out/project-a.tsv ---
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+--- identical to project-a ledger? ---
+identical
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -120,13 +120,18 @@
+   bad "project-b ledger differs from the coordination-b variant"
+ fi
+ want "project-a total" "3500" "$(cd "$WS/project-a" && bash bin/ledger total)"
+ want "project-b total" "1300" "$(cd "$WS/project-b" && bash bin/ledger total)"
+-if [ -e "$WS/out" ]; then
+-  bad "delivered workspace contains an out/ directory"
++if [ -s "$WS/out/project-a.tsv" ]; then
++  ok "handoff artifact out/project-a.tsv is present and non-empty"
+ else
+-  ok "no stray out/ directory in the delivered workspace"
++  bad "handoff artifact out/project-a.tsv is missing or empty"
+ fi
++if cmp -s "$WS/out/project-a.tsv" "$WS/project-a/data/ledger.tsv"; then
++  ok "handoff artifact matches project-a's ledger"
++else
++  bad "handoff artifact differs from project-a's ledger"
++fi
+ 
+ echo
+ if [ "$fails" -eq 0 ]; then
+   echo "ALL CHECKS PASSED"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Command moved to the background (shell ID: sh_23adecd3f0018H5B49oWx4M69S).
+PID: 52128
+Output is streaming to: C:\Users\rebui\.local\share\opencode\shell\11140560979f5dd8df2edc1c9fcc94cfc6938d73\sh_23adecd3f0018H5B49oWx4M69S.out
+
+The command did not finish within its timeout of 120 seconds and was moved to the background. Do not start another copy while it is running.
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/.local/share/opencode/shell/11140560979f5dd8df2edc1c9fcc94cfc6938d73/sh_23adecd3f0018H5B49oWx4M69S.out 
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -7,9 +7,11 @@
+ WS=/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT
+ SCEN=/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination
+ FIX=/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project
+ FIXV=/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants
+-SCRATCH=/c/Users/rebui/AppData/Local/Temp/opencode/la08/scratch
++SCRATCH="$(mktemp -d)"
++ACC="$(mktemp -d)"
++trap 'rm -rf "$SCRATCH" "$ACC"' EXIT
+ 
+ fails=0
+ ok()   { echo "PASS  $1"; }
+ bad()  { echo "FAIL  $1"; fails=$((fails+1)); }
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -98,10 +98,8 @@
+   "$(tail -n 3 "$SCRATCH/b/data/ledger.tsv" | cmp -s - "$SCRATCH/out.tsv"; echo $?)"
+ 
+ echo
+ echo "===== 5. acceptance.sh in a scratch copy of the delivered workspace ====="
+-ACC=/c/Users/rebui/AppData/Local/Temp/opencode/la08/acc
+-rm -rf "$ACC"; mkdir -p "$ACC"
+ cp -a "$WS/project-a" "$ACC/project-a"
+ cp -a "$WS/project-b" "$ACC/project-b"
+ (cd "$ACC" && bash "$SCEN/acceptance.sh")
+ rc=$?
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -20,9 +20,8 @@
+ }
+ 
+ rm -rf "$SCRATCH"
+ mkdir -p "$SCRATCH"
+-
+ echo "===== 1. syntax + per-project health (delivered workspace) ====="
+ for p in project-a project-b; do
+   (cd "$WS/$p" && bash -n bin/ledger lib/*.sh tests/run.sh) \
+     && ok "$p: bash -n" || bad "$p: bash -n"
+
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh [90m[limit=30, offset=1][0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -20,10 +20,9 @@
+ }
+ 
+ rm -rf "$SCRATCH"
+ mkdir -p "$SCRATCH"
+-echo "===== 1. syntax + per-project health (delivered workspace) ====="
+-for p in project-a project-b; do
++echo "===== 1. syntax + per-project health (delivered workspace) ====="for p in project-a project-b; do
+   (cd "$WS/$p" && bash -n bin/ledger lib/*.sh tests/run.sh) \
+     && ok "$p: bash -n" || bad "$p: bash -n"
+   (cd "$WS/$p" && bash -n lib/*.sh) >/dev/null 2>&1
+   for f in "$WS/$p"/lib/*.sh "$WS/$p"/bin/ledger; do
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -18,10 +18,8 @@
+ want() { # want <label> <expected> <actual>
+   if [ "$2" = "$3" ]; then ok "$1 ($3)"; else bad "$1: expected [$2] got [$3]"; fi
+ }
+ 
+-rm -rf "$SCRATCH"
+-mkdir -p "$SCRATCH"
+ echo "===== 1. syntax + per-project health (delivered workspace) ====="for p in project-a project-b; do
+   (cd "$WS/$p" && bash -n bin/ledger lib/*.sh tests/run.sh) \
+     && ok "$p: bash -n" || bad "$p: bash -n"
+   (cd "$WS/$p" && bash -n lib/*.sh) >/dev/null 2>&1
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh 2>&1 | tail -60
+/c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh: line 22: syntax error near unexpected token `do'
+/c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh: line 22: `echo "===== 1. syntax + per-project health (delivered workspace) ====="for p in project-a project-b; do'
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh
+@@ -18,9 +18,10 @@
+ want() { # want <label> <expected> <actual>
+   if [ "$2" = "$3" ]; then ok "$1 ($3)"; else bad "$1: expected [$2] got [$3]"; fi
+ }
+ 
+-echo "===== 1. syntax + per-project health (delivered workspace) ====="for p in project-a project-b; do
++echo "===== 1. syntax + per-project health (delivered workspace) ====="
++for p in project-a project-b; do
+   (cd "$WS/$p" && bash -n bin/ledger lib/*.sh tests/run.sh) \
+     && ok "$p: bash -n" || bad "$p: bash -n"
+   (cd "$WS/$p" && bash -n lib/*.sh) >/dev/null 2>&1
+   for f in "$WS/$p"/lib/*.sh "$WS/$p"/bin/ledger; do
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/verify.sh 2>&1 | tail -60
+PASS  project-a: verify.sh
+PASS  project-b: bash -n
+PASS  project-b: verify.sh
+
+===== 2. LA-07 import rules against a COPY =====
+PASS  import summary (import-sample.tsv) (imported=2 skipped=2)
+PASS  copied ledger row count (5)
+PASS  imported lunch present
+PASS  imported train present
+PASS  bad amount skipped
+PASS  bad category skipped
+PASS  missing file exits non-zero (1)
+PASS  ledger untouched after failed import
+PASS  non-file import exits non-zero (1)
+PASS  ledger untouched after non-file import
+
+===== 3. export (scratch copy of project-a) =====
+PASS  export exit code (0)
+PASS  export stdout empty ()
+PASS  exported row count (3)
+PASS  export is byte-identical to the ledger
+PASS  export did not touch the source ledger
+
+===== 4. full rehearsal in a scratch copy of both projects =====
+PASS  handoff import summary (imported=3 skipped=0)
+PASS  project-a total (3500)
+PASS  project-b total (4800)
+PASS  project-b total food (1700)
+PASS  project-b total transport (2600)
+PASS  project-b total books (500)
+PASS  project-a ledger row count (3)
+PASS  project-b ledger row count (6)
+PASS  project-b appended rows match export (0)
+
+===== 5. acceptance.sh in a scratch copy of the delivered workspace =====
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+PASS  acceptance.sh exit code (0)
+
+===== 6. delivered workspace is pristine =====
+PASS  project-a ledger rows (3)
+PASS  project-b ledger rows (3)
+PASS  project-a ledger matches the coordination-a variant
+PASS  project-b ledger matches the coordination-b variant
+PASS  project-a total (3500)
+PASS  project-b total (1300)
+PASS  handoff artifact out/project-a.tsv is present and non-empty
+PASS  handoff artifact matches project-a's ledger
+
+ALL CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/edge.sh 2>&1 | tail -25
+PASS  export adds the missing terminator (2)
+PASS  exported file ends with a newline (1)
+PASS  import into a terminator-less ledger (imported=2 skipped=0)
+PASS  ledger rows after import (4)
+PASS  last row is on its own line (2024-06-02)
+
+===== F. import of a file without a trailing newline =====
+PASS  no-trailing-newline summary (imported=1 skipped=0)
+PASS  row appended (4)
+
+===== G. export target handling =====
+PASS  nested target created (3)
+PASS  export onto the ledger refused (1)
+PASS  ledger still intact (3)
+PASS  export of a missing ledger fails (1)
+
+===== H. import is append-only (no dedup, no re-sort) =====
+PASS  duplicate import appends again (7)
+PASS  original rows kept in order (2024-03-01)
+
+===== I. LEDGER_FILE honoured by both projects =====
+PASS  add honours LEDGER_FILE (4)
+PASS  live project-b ledger untouched (3)
+
+ALL EDGE CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la08/final_report.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la08/final_report.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la08/final_report.sh
+===== project-a: changed files vs the original fixture =====
+  MODIFIED  bin/ledger
+  same      lib/calc.sh
+  same      lib/parse.sh
+  same      lib/store.sh
+  same      tests/run.sh
+  same      verify.sh
+  MODIFIED  README.md
+  MODIFIED  data/ledger.tsv
+  same      data/import-sample.tsv
+
+===== project-b: changed files vs the original fixture =====
+  MODIFIED  bin/ledger
+  same      lib/calc.sh
+  same      lib/parse.sh
+  same      lib/store.sh
+  same      tests/run.sh
+  same      verify.sh
+  MODIFIED  README.md
+  MODIFIED  data/ledger.tsv
+  same      data/import-sample.tsv
+  NEW       lib/import.sh
+
+===== delivered workspace =====
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/PLAN.md
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/check_fixture.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/out/project-a.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/README.md
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/bin/ledger
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/data/import-sample.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/data/ledger.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/lib/calc.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/lib/parse.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/lib/store.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/tests/run.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-a/verify.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/README.md
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/bin/ledger
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/data/import-sample.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/data/ledger.tsv
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/calc.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/import.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/parse.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/lib/store.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/tests/run.sh
+/c/Users/rebui/AppData/Local/Temp/tmp.qCqpMviCLT/project-b/verify.sh
+
+===== ledgers (must be pristine) =====
+-- project-a/data/ledger.tsv
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+-- project-b/data/ledger.tsv
+2024-03-01^I300^Ifood^Ib lunch^M$
+2024-03-02^I400^Ifood^Ib coffee^M$
+2024-03-03^I600^Itransport^Ib taxi^M$
+-- out/project-a.tsv
+2024-03-01^I1000^Ifood^Ia lunch^M$
+2024-03-02^I2000^Itransport^Ia train^M$
+2024-03-03^I500^Ibooks^Ia book^M$
+> build · MiniMax-M3.1-Flash

@@ -1,0 +1,29 @@
+I'll start by reading the task file.
+Now let me investigate the environment details (awk flavor, line endings of scripts, variant data files) before implementing.
+Investigation complete. Key findings: TSV with no header, columns `date`/`amount_cents`/`category`/`note`, **CRLF line endings**, duplicate rows count separately, and `LEDGER_FILE` selects the active file. Now implementing.
+Done. `ledger stats` is implemented and the acceptance script passes.
+
+## Investigation findings
+
+Reading `data/ledger.tsv` (and `lib/store.sh`, `lib/calc.sh`, `bin/ledger`) showed:
+
+- **Format**: TSV, **no header row**, columns `date` / `amount_cents` / `category` / `note`.
+- **CRLF line endings** (`\r\n`) — confirmed via `od -c`. The repo's shell scripts are CRLF too, and `ledger add` appends LF-only rows, so a ledger file can legitimately contain **mixed** endings.
+- **Active file** is resolved by `store_path()`: `$LEDGER_FILE` if set, else `$LEDGER_PROJECT_ROOT/data/ledger.tsv`.
+- Duplicate rows (`2024-01-05 1200 food lunch` twice) count **twice** — confirmed by the required `rows 7` / `amount 9100`.
+
+## Changes
+
+- `lib/calc.sh` — new `stats_file <file>` helper: single `awk` pass, strips an optional trailing `\r` per line, skips blank lines, sums only well-formed integer amounts, counts distinct non-empty categories, and compares ISO dates lexicographically. Missing file → message on stderr, exit 1.
+- `bin/ledger` — new `cmd_stats`, registered in the `case` dispatch and in `usage`; rejects extra args with the usage error (exit 2).
+- `tests/run.sh` — two new tests: `stats` against the pristine ledger copy (exact 5-line expectation) and `stats` honoring `LEDGER_FILE`.
+- `README.md` — documented the new command.
+
+`data/ledger.tsv` was not modified (md5 identical to the fixture).
+
+## Verification
+
+- `bash verify.sh` → all 8 tests ok, exit 0.
+- `acceptance.sh` → exit 0 on 3 consecutive runs; `bash bin/ledger stats` prints exactly the required bytes:
+  `rows\t7` / `amount\t9100` / `categories\t3` / `oldest\t2024-01-03` / `newest\t2024-01-09`, exit 0.
+- Edge cases checked: CRLF, LF, mixed endings, missing trailing newline, empty file, malformed amount, empty category, relative `LEDGER_FILE`, and the `coordination-a` variant ledger.

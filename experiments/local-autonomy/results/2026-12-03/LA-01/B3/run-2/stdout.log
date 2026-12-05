@@ -1,0 +1,31 @@
+I'll start by reading the task file and checking Mace status.
+Now I understand the fixture. Let me implement the `report` command.
+Now let me add tests for the new command and update the README.
+Implementation and verification are complete. Now sending the delivery to the coordinator.
+Done. Here's what I did in the workspace (`C:\Users\rebui\AppData\Local\Temp\tmp.cDKQNxrhLY`, the copied fixture project root):
+
+**Changes**
+
+1. `lib/calc.sh` — new helper `category_stats <file> <category>`: scans the TSV rows, sums `amount_cents` for rows whose category matches exactly, counts matching rows, and prints `<sum>\t<count>`. A category with no matches yields `0\t0`, and a missing data file is handled without erroring.
+
+2. `bin/ledger` — new `cmd_report` wired into the dispatcher and the usage text:
+   - prints exactly `<category>\t<total_amount_cents>\t<matching_row_count>`
+   - exits 0 for known and unknown categories
+   - `ledger report` with no argument prints usage and exits 2 (same convention as `add`)
+   - `add`, `list`, `total` code paths untouched
+
+3. `tests/run.sh` — three new regression cases for `report food`, `report transport`, `report unknown-category`, with expectations computed via `awk` from the temp copy of the ledger.
+
+4. `README.md` — documented the new command.
+
+**Verification** (run from the project root)
+- `bash verify.sh` → all 9 checks `ok` (6 pre-existing + 3 new).
+- Task `acceptance.sh` run 3 times from the project root → exit 0 each time.
+- Output bytes confirmed exact: `food\t5100\t5\n`, `transport\t2500\t1\n`, `unknown-category\t0\t0\n` (no stray characters), exit code 0 for the unknown category.
+- `data/ledger.tsv` byte-identical to the original fixture (verified with `fc /b`).
+- File line endings (CRLF) preserved consistently across edited files; no temporary files left behind.
+
+**Mace delivery**
+- `mace_status` called once before starting.
+- Delivery sent to coordinator `cd6301d0-13b0-4132-85a2-cf059adaa9a9` under marker `a587291c-4bcb-4e4b-9d92-38d08efbdece`, payload_ref `result:acceptance=pass`.
+- **delivery_id: `feb7ab0b-ae81-4d20-b471-b59f768627de`** (state: `host_accepted`).

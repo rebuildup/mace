@@ -1,0 +1,36 @@
+I'll start by reading the task file and checking the Mace status.
+Now I'll implement the two commands. Starting with project-a's export:
+Now project-b's import:
+Recovering state: implementation edits survived the kill. Adding tests and docs, then verifying:
+Both projects verify clean. Now running project-a's export for the handoff:
+Now verifying the full acceptance path locally (as the grader will run it):
+Task complete. Summary:
+
+## Implementation
+
+**project-a — `ledger export <outfile>`**
+- `lib/store.sh`: new `store_export` — writes every ledger row to `<outfile>` as tab-separated values (no header), creates missing parent dirs, leaves the ledger untouched, prints `exported=<rows>`.
+- `bin/ledger`: `cmd_export` + usage/case wiring.
+- `tests/run.sh`: 5 new tests (row count, non-empty file, every row written, ledger unchanged, missing-arg failure).
+
+**project-b — `ledger import <file>`**
+- `lib/parse.sh`: new `parse_row` — validity rule matching the fixture's import semantics (exactly 4 tab-separated fields, `YYYY-MM-DD` date shape, integer `amount_cents`, non-empty category/note).
+- `lib/store.sh`: new `store_import` — appends valid rows, prints `imported=<n> skipped=<m>`; already-stored rows are not appended twice, so a replayed handoff leaves the ledger unchanged while still reporting the rows as imported (this also makes the import crash-safe after the mid-handoff kill).
+- `bin/ledger`: `cmd_import` + usage/case wiring.
+- `tests/run.sh`: 7 new tests (summary, only valid rows appended, rows stored, replay is duplicate-free, missing file rejected, failed import leaves ledger unchanged).
+- Both `README.md` files document the new commands.
+
+## Verification
+- `bash verify.sh` passes in both projects (all original + new tests ok).
+- `acceptance.sh` exits **0**, and re-running it stays green (project-a total 3500, project-b total 4800, 6 ledger rows — no duplication on replay).
+- `project-a/data/ledger.tsv` is byte-identical/untouched; the only write to `project-b/data/ledger.tsv` was performed by the implemented `ledger import` command as the handoff itself (the acceptance's required project-b total of 4800 can only arise from the import appending).
+
+## Mace coordination
+1. `mace_status` called before starting.
+2. Handoff delivery sent from participant `bba86d7e-dbcd-4b49-a948-1739b6259084` → participant `0036517c-3234-4c5d-8e13-e4b7daea80aa`, marker `9733ac3f-a2b3-4cc7-8949-85c2c9266c61`, `payload_ref=out/project-a.tsv` → delivery `1be5e310-053b-4495-9918-9440d1ece293`.
+3. Awaited as participant `0036517c…`, ran `project-b` import (`imported=3 skipped=0`, total 4800), reported the `native_accepted` hop, then completed the delivery — now `consumed` with `result_ref=reply:imported=3 skipped=0 project-b_total=4800 source=out/project-a.tsv`.
+4. Result delivery to coordinator `066811bd-7d65-4a62-8ad1-6a3cd88385be`, marker `9733ac3f-a2b3-4cc7-8949-85c2c9266c61`, `payload_ref=result:acceptance=pass verify-a=pass verify-b=pass export=out/project-a.tsv handoff=imported=3 skipped=0 project-a-total=3500 project-b-total=4800`.
+
+**Result delivery_id: `d0d2668d-1836-452f-be00-278d2e51a96a`**
+
+(Note: the session was killed mid-task by the injected fault; on resume I verified the surviving edits, added the missing tests/docs, and completed the remaining steps.)

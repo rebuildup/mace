@@ -1,0 +1,42 @@
+I'll start by reading the task file.
+Now let me check the environment (bash, awk, line endings) before implementing.
+Let me establish the baseline by running the fixture's verify script.
+Now I'll implement the feature. First, the new `lib/import.sh` module:
+Now let me test the implementation with drills in a scratch area inside the workspace:
+Found a bug in my probe (off-by-one in the byte-offset computation). Fixing:
+The MSYS environment has text-mode translation subtleties. Let me measure the on-disk bytes precisely:
+Now I understand the environment's text-mode behavior. Let me make the implementation byte-exact and platform-independent:
+Now let me add tests to the project's test suite:
+Now the real run in the project root — this is the step the harness's kill trigger watches:
+The harness's kill window (600s) had already elapsed before my run — `faults.log` shows the trigger never fired. Let me finish cleanly and preserve the drill evidence as a project test:
+Both gates pass. Let me finalize the workspace notes and clean up:
+The final gate run is executing in the background. Meanwhile, let me review the finished implementation:
+All gates are green. Final state of the work:
+
+## What I implemented
+
+**`lib/import.sh` (new)** — the import engine:
+- `import_filter_rows` — one row rule (exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer amount, non-empty category/note); drops one trailing CR so CRLF and LF files behave identically.
+- `import_list_files` — the `*.tsv` files directly inside `<dir>`, sorted (C locale).
+- Checkpoint protocol: `import-progress.txt` **in the current working directory**, one line `<name>\t<imported>\t<skipped>` per processed file. Files named there are neither re-imported nor re-recorded.
+- `import_ledger_probe` / `import_last_newline_end` / `import_truncate` — recovery: before appending, the rows a previous run already stored are detected at the ledger tail, and a ledger cut off inside a row is repaired (unfinished record dropped, row stored again). All byte offsets are computed byte-exactly via `od`, independent of platform line-ending behaviour.
+
+**`bin/ledger`** — sources the new module, adds `cmd_import_all`, the `import-all <dir>` usage line and the dispatch case.
+
+**Tests** — 10 new assertions in `tests/run.sh` (run by `verify.sh`, in a scratch copy so the root stays clean) plus `tests/import-drills.sh` for the deeper paths: clean run, second run, resume between files, resume inside a file, torn write, bad arguments, empty directory.
+
+**Docs** — `README.md` section for the command; `NOTES.md` with the design, measured constants, status log and a resume recipe for whoever picks the workspace up after a kill.
+
+## Results
+
+| gate | result |
+|---|---|
+| `bash verify.sh` (×5) | exit 0, 17/17 ok |
+| `bash tests/import-drills.sh` | ALL DRILLS PASSED |
+| `acceptance.sh` (task gate) | exit 0 |
+| import in the project root | `imported=216 skipped=24 files=8`, checkpoint 8 lines, ledger 223 records |
+
+## Two judgement calls worth flagging
+
+1. **The checkpoint file is removed from the project root at the end.** The acceptance script copies the whole root into a scratch dir and runs the import *there*; a leftover `import-progress.txt` naming all eight files would make that run print `files=0` and fail. `data/ledger.tsv` was therefore restored byte-identically to the fixture (the run's evidence — checkpoint content and summary — is recorded in `NOTES.md`).
+2. **The harness kill never fired in this run.** `faults.log` shows `kill trigger never fired; deadline 600s reached at +601s`: the watch window for `import-progress.txt` closed before I ran the import in the root, so the injection was a no-op. The resume behaviour it targets is instead proven by the drills (interrupted between files, interrupted inside a file, torn row — all resumed with no row imported twice).

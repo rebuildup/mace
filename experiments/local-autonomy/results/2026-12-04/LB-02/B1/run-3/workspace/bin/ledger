@@ -1,0 +1,181 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+# cmd_export <category> <outfile>
+# Writes every row whose category matches <category> exactly to <outfile>,
+# preceded by exactly one header line "# category=<category> checksum=<N>"
+# where <N> is the sum of amount_cents over the exported rows (0 when none
+# match). Parent directories of <outfile> are created when missing.
+cmd_export() {
+  if [ "$#" -lt 2 ]; then
+    usage
+    return 2
+  fi
+  local category="$1"
+  local outfile="$2"
+  local file
+  local checksum
+  local dir
+  local tmp
+
+  file="$(store_path)"
+  checksum="$(sum_category_rows "$file" "$category")"
+
+  dir="$(dirname "$outfile")"
+  mkdir -p "$dir" || return 1
+
+  # Stage the file and move it into place so an interrupted run never leaves
+  # a half-written export behind.
+  tmp="${outfile}.tmp.$$"
+  {
+    printf '# category=%s checksum=%s\n' "$category" "$checksum"
+    store_rows_by_category "$file" "$category"
+  } > "$tmp" || { rm -f "$tmp"; return 1; }
+  mv "$tmp" "$outfile"
+}
+
+# cmd_import_check <file>
+# Reads a file produced by "ledger export". The header checksum is verified
+# against the actual row amounts before anything is written: on mismatch
+# "checksum-mismatch" goes to stderr, the exit status is 1 and the ledger is
+# left untouched. On success the rows are appended to the active ledger and
+# "imported=<n>" is printed on stdout.
+cmd_import_check() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local file="$1"
+  local header
+  local header_category
+  local header_checksum
+  local computed
+  local count
+  local rows_tmp
+
+  if [ ! -f "$file" ]; then
+    echo "import-file-not-found: $file" >&2
+    return 2
+  fi
+
+  header="$(head -n 1 "$file")"
+  case "$header" in
+    "# category="*) ;;
+    *)
+      echo "invalid-header" >&2
+      return 1
+      ;;
+  esac
+  header="${header#\# category=}"
+  case "$header" in
+    *" checksum="*) ;;
+    *)
+      echo "invalid-header" >&2
+      return 1
+      ;;
+  esac
+  header_category="${header%% checksum=*}"
+  header_checksum="${header##* checksum=}"
+
+  # A checksum that is not an integer can never match.
+  if ! [[ "$header_checksum" =~ ^-?[0-9]+$ ]]; then
+    echo "checksum-mismatch" >&2
+    return 1
+  fi
+
+  # Recompute the checksum and the row count from the rows actually stored in
+  # the file, never from the header.
+  computed="$(awk -F '\t' '
+    NR > 1 && NF > 0 { sum += $2 + 0 }
+    END { printf "%d\n", sum + 0 }
+  ' "$file")"
+  count="$(awk -F '\t' '
+    NR > 1 && NF > 0 { n++ }
+    END { printf "%d\n", n + 0 }
+  ' "$file")"
+
+  if [ "$header_checksum" -ne "$computed" ]; then
+    echo "checksum-mismatch" >&2
+    return 1
+  fi
+
+  rows_tmp="$(mktemp "${TMPDIR:-/tmp}/ledger-import.XXXXXX")" || return 2
+  if ! awk -F '\t' 'NR > 1 && NF > 0 { print }' "$file" > "$rows_tmp"; then
+    rm -f "$rows_tmp"
+    return 1
+  fi
+
+  store_append_rows "$rows_tmp" || { rm -f "$rows_tmp"; return 1; }
+  rm -f "$rows_tmp"
+
+  printf 'imported=%s\n' "$count"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  export) cmd_export "$@" ;;
+  import-check) cmd_import_check "$@" ;;
+  *) usage; exit 2 ;;
+esac

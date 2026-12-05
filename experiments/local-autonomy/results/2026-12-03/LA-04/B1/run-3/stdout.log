@@ -1,0 +1,83 @@
+I'll read the task file first.
+Now let me explore the fixture project and the task directory structure.
+Let me read the acceptance script, task.yaml, and the core project files.
+Now the library files, verify.sh, and data.
+Found a reference PLAN.md format from a prior run. Let me check line endings, tool versions, and the harness runner.
+Now let me check the workspace state, baseline verify, and prior LA-04 attempts for lessons.
+Now let me validate the candidate implementations in a scratch copy (not touching the project).
+Python hit a cp932 locale decode error on the UTF-8 em-dash in `store.sh` (so the sort patch never applied). Let me redo it with byte-safe patching.
+Let me inspect the variant-A patch to understand the awk failure — this is worth understanding before recommending an approach.
+Now I understand the failure mode. Let me do a final rigorous validation of the recommended approach.
+All checks pass. Now writing PLAN.md to the workspace root.
+87 lines — over the limit. Trimming.
+Plan is final at 79 lines. Cleaning up my scratch helper scripts (all outside the project).
+Done. `PLAN.md` is written to the workspace root (79 lines), and no project file was modified — `diff -r` against `fixture/project` shows only the new `PLAN.md`.
+
+## What I did
+
+**Confirmed both review comments against the code** (read-only):
+- Comment 1 is real: `lib/store.sh:store_read` just `cat`s the file → `ledger list` prints in file order (`2024-01-05 … 2024-01-09, 2024-01-05, 2024-01-03`).
+- Comment 2 is real: `bin/ledger:cmd_add` validates amount/emptiness only; a tab in `category` or `note` is appended verbatim and corrupts the TSV.
+
+**Validated a recommended implementation in a throwaway scratch copy** (not the workspace): `LC_ALL=C sort -s -t $'\t' -k1,1` inside `store_read` + a `parse_no_tab` helper called before `store_append`. It passed `verify.sh`, passed `acceptance.sh` 3/3, kept `data/ledger.tsv` byte-identical, preserved rows byte-for-byte (CRLF included), and left `total`/empty/missing-ledger behaviour intact.
+
+**PLAN.md contents** (matching the house style of prior runs in this experiment):
+1. Acceptance criteria as an 8-item checklist
+2. Files likely to change (`lib/store.sh`, `bin/ledger`, `lib/parse.sh`; optional `tests/run.sh`/`README.md`) plus an explicit do-not-touch list
+3. Copy-pasteable verification commands, including the acceptance script path
+4. Ten risks/edge cases — CRLF checkout (`core.autocrlf=true`), `LC_ALL=C`, `set -euo pipefail` aborting the sort pipeline, stable-sort tie-breaking, de-duplication, and never testing `add` against the shipped `data/ledger.tsv`
+
+One notable finding baked into the plan: during validation a missing newline after a `\` pipeline continuation silently added a bogus filename operand to `awk`, and under `set -euo pipefail` that made `list` exit 2 *while still printing correctly sorted rows* — so the plan tells the worker to assert the exit code and empty stderr, not just eyeball the output.
+I'll start by reading the PLAN.md and task file.
+Now let me implement the changes. Starting with `lib/parse.sh`:
+Now `lib/store.sh`:
+Now `bin/ledger`:
+Now let's add tests to `tests/run.sh`:
+Now let me run the full verification suite:
+Let me run a final byte-fidelity check and review the changed files:
+Implementation complete. All acceptance criteria pass.
+
+## Changes
+
+**`lib/store.sh`** — `store_read` now emits date-sorted rows instead of `cat`:
+```bash
+LC_ALL=C sort -s -t $'\t' -k1,1 "$file"
+```
+`-s` (stable) keeps equal-date rows in file order, `LC_ALL=C` makes ISO-8601 dates compare byte-wise, and the `[ -f "$file" ]` guard is retained (missing/empty ledger still exits 0 silently).
+
+**`lib/parse.sh`** — added `parse_no_tab <name> <value>` beside `parse_amount`; complains on stderr and returns 2 when the value contains a tab.
+
+**`bin/ledger`** — `cmd_add` rejects tabs *before* `store_append`:
+```bash
+parse_no_tab category "$category" || return 2
+parse_no_tab note "$note" || return 2
+```
+`note` is `"$*"`, so a tab in any trailing argument is caught.
+
+**`tests/run.sh`** — added cases for: list sorted by date, list keeps every row, equal-date rows keep file order, tab-in-category rejected (rc 2), tab-in-note rejected (rc 2), rejection complains on stderr, rejection appends no row.
+
+**`README.md`** — two lines documenting both behaviors.
+
+Untouched as required: `data/ledger.tsv` (md5 still `26851911faf8e85fe6e0fd33e098e924`), `data/import-sample.tsv`, `verify.sh`, `lib/calc.sh`.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash -n bin/ledger lib/*.sh tests/run.sh` | rc=0 |
+| `bash verify.sh` | rc=0 (14 ok, 0 fail) |
+| `acceptance.sh` from project root | rc=0 |
+| `ledger list` dates | `01-03 01-05 01-05 01-06 01-07 01-08 01-09`, rc=0, stderr empty |
+| stability (`03-02b, 03-01a, 03-02c`) | `03-01a, 03-02b, 03-02c` |
+| tab in category / tab in note | stderr message, rc=2, row count unchanged (7) |
+| valid `add 100 food ok` | rc=0, 8 lines |
+| row fidelity | per-row md5 multiset of `list` output == input file; CRLF endings preserved |
+| `total` / `total food` / `total transport` | unchanged (9100 / 5100 / 2500) |
+
+## Notes on the plan
+
+- **Portability (plan risk 3)**: `sort -s` is GNU/BSD, not POSIX busybox. I used the plan's validated shape since GNU coreutils sort 8.32 is present here; if busybox compatibility matters, the stable-sort would need the `awk` NR-prefix fallback the plan sketches.
+- **CRLF checkout (risk 2)**: this workspace is CRLF (`core.autocrlf=true`). I preserved CRLF in every edited file, and confirmed the `\r` rides only on the last field, so the column-1 sort key is clean and rows stay byte-identical.
+- **Minor style deviation**: I wrote `parse_no_tab` as an `if` block with an explicit `return 0` instead of the plan's `[[ … ]] || return 0` one-liner — semantically identical, and it matches the `parse_amount` style already in that file.
+- **Edge case (not covered by the criteria)**: `sort` appends a trailing newline if the input file's last line lacks one. The shipped ledger ends with a newline, so the shipped data is byte-identical; only a hand-made truncated file would gain one.
+- The plan listed `tests/run.sh` as optional with "two cases"; I added the two tab-rejection cases plus coverage for the ordering criteria, since those are the other half of the acceptance checklist.

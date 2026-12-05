@@ -1,0 +1,475 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature/task.md 
+[0m$ [0mmace_status 2>&1 | more
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const r = await tools.mace_status({});\nreturn r;"} 
+[0m$ [0mdir /a /s /b
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\bin
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\data
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\lib
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\tests
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\authority.db
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\authority.db-shm
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\authority.db-wal
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\authority.json
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\marker-workspace.json
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\participant-e92abe10-cbbd-4de7-b0d1-4b7d32eef6cd.json
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\participant-f3ff66c4-5df3-4a67-a9db-cd334c563eba.json
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\register-e92abe10-cbbd-4de7-b0d1-4b7d32eef6cd.json
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\register-f3ff66c4-5df3-4a67-a9db-cd334c563eba.json
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\.mace\serve.log
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\bin\ledger
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\data\import-sample.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\data\ledger.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.mWIlN9o1gb\tests\run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead lib/calc.sh 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/store.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead verify.sh 
+[0m→ [0mRead tests/run.sh 
+[0m→ [0mRead data/ledger.tsv 
+[0m→ [0mRead README.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature" 2>&1
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m→ [0mRead .mace/marker-workspace.json 
+[0m$ [0mmace --help 2>&1 | more
+Mace coordination tool
+
+Usage: mace [OPTIONS] <COMMAND>
+
+Commands:
+  authority    Authority / host lifecycle
+  marker       Marker management
+  participant  Participant management
+  target       Target management
+  delivery     Delivery inspection
+  events       Event streams
+  streams      Streams listing
+  evidence     Verification evidence
+  execution    Execution state inspection (Unknown means unverified, never guessed)
+  session      Native session bindings (resume linkage)
+  doctor       Environment diagnostics
+  hook         Harness lifecycle hook handlers (invoked by plugin hooks)
+  plugin       Harness-native plugin packaging and lifecycle (ADR-0008)
+  mcp          MCP stdio server exposing Mace coordination tools to MCP-capable harnesses (claude-code `.mcp.json`, codex MCP config) (#158)
+  watch        Binding-side watcher: long-poll deliveries per participant→session binding and dispatch a wake command on arrival (#216)
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+  -V, --version              Print version
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace marker --help 2>&1 | more
+Marker management
+
+Usage: mace marker [OPTIONS] <COMMAND>
+
+Commands:
+  create    Create a marker
+  inspect   Inspect a marker
+  list      List markers, optionally filtered by status
+  stop      Stop (authorized closure of) a marker
+  event     Apply one MarkerEvent through the domain transition (Stage-1 feasibility, #98). Event JSON uses the domain tag, e.g. {"event":"ordinary_boundary","renew_allowed":true}
+  commit    Commit an ownership transfer while Transferring (TD 15 step 3)
+  evaluate  Run the deterministic mandatory-policy evaluation (read-only; reports the decision and reason, e.g. Blocked cause)
+  advise    Run one advisory cycle (TD 10). Without --apply this is read-only and reports the proposal or deterministic fallback
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+[0m$ [0mpowershell -NoProfile -Command "Get-ChildItem -Force 'C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature' | Select-Object Mode,Length,Name | Format-Table -AutoSize"
+Get-ChildItem -Force 'C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature' | Select-Object Mode,Length,Name | Format-Table -AutoSize
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature 
+[0m$ [0mmace marker inspect d638e31f-08d0-4b45-bd07-fda4e22ca88f --json 2>&1 | more
+{
+  "marker": {
+    "active_transfer_id": null,
+    "bearer_execution_id": null,
+    "committed_transfer_id": null,
+    "consecutive_terms": 0,
+    "current_generation": 0,
+    "current_term_id": null,
+    "lease_state": {
+      "state": "none"
+    },
+    "marker_id": "d638e31f-08d0-4b45-bd07-fda4e22ca88f",
+    "objective_anchor": {
+      "acceptance_refs": [
+        "acceptance.sh"
+      ],
+      "content_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "revision": "0",
+      "source_kind": "task",
+      "source_ref": "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature/task.md"
+    },
+    "policy_ref": "local-autonomy-b3-workspace",
+    "revision": 0,
+    "status": "unowned",
+    "term_budget": {
+      "hard_deadline_secs": 7200,
+      "max_consecutive_terms": 8,
+      "soft_deadline_secs": 3600,
+      "total_budget_secs": 86400,
+      "total_term_budget": 64
+    },
+    "term_seq": 0
+  }
+}
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const r = await search({ query: \"mace_send mace_await delivery payload_ref participant\", limit: 10 });\nreturn r;"} 
+[0m$ [0mmace participant --help 2>&1 | more
+Participant management
+
+Usage: mace participant [OPTIONS] <COMMAND>
+
+Commands:
+  register  Register a participant from a JSON file
+  inspect   Inspect a participant
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+[0m$ [0mbash verify.sh 2>&1 | more
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "file bin/ledger lib/calc.sh tests/run.sh verify.sh 2>/dev/null; echo '---'; head -c 40 bin/ledger | od -c | head -5"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "od -c bin/ledger | head -3"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+[0m$ [0mbash -c "od -c lib/calc.sh | head -3"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -27,4 +27,30 @@
+     return 1
+   fi
+   echo "$sum"
+ }
++
++# report_file <file> [category]
++# Prints "<sum_cents>\t<row_count>" for the rows matching category. When
++# category is empty every row is included. Unlike sum_file this never fails
++# for an empty result: a category with no matching rows reports "0\t0".
++report_file() {
++  local file="$1"
++  local category="${2:-}"
++  local line
++  local amount
++  local row_category
++  local note
++  local sum=0
++  local count=0
++
++  while IFS=$'\t' read -r line amount row_category note; do
++    [ -n "${amount:-}" ] || continue
++    if [ -n "$category" ] && [ "$row_category" != "$category" ]; then
++      continue
++    fi
++    sum=$((sum + amount))
++    count=$((count + 1))
++  done < "$file"
++
++  printf '%s\t%s\n' "$sum" "$count"
++}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -17,8 +17,9 @@
+ commands:
+   add <amount_cents> <category> <note...>
+   list
+   total [category]
++  report <category>
+ EOF
+ }
+ 
+ cmd_add() {
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -54,8 +54,22 @@
+     printf '0\n'
+   fi
+ }
+ 
++cmd_report() {
++  if [ "$#" -lt 1 ] || [ -z "$1" ]; then
++    usage
++    return 2
++  fi
++  local category="$1"
++  local file
++  local sum
++  local count
++  file="$(store_path)"
++  IFS=$'\t' read -r sum count < <(report_file "$file" "$category")
++  printf '%s\t%s\t%s\n' "$category" "$sum" "$count"
++}
++
+ cmd="${1:-}"
+ if [ "$#" -gt 0 ]; then
+   shift
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -77,6 +77,7 @@
+ case "$cmd" in
+   add) cmd_add "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
++  report) cmd_report "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -11,8 +11,10 @@
+ 
+ expected_food="$(awk -F '\t' '$3 == "food" { sum += $2 } END { print sum + 0 }' "$tmp/ledger.tsv")"
+ expected_transport="$(awk -F '\t' '$3 == "transport" { sum += $2 } END { print sum + 0 }' "$tmp/ledger.tsv")"
+ expected_total="$(awk -F '\t' '{ sum += $2 } END { print sum + 0 }' "$tmp/ledger.tsv")"
++expected_food_count="$(awk -F '\t' '$3 == "food" { n++ } END { print n + 0 }' "$tmp/ledger.tsv")"
++expected_transport_count="$(awk -F '\t' '$3 == "transport" { n++ } END { print n + 0 }' "$tmp/ledger.tsv")"
+ 
+ out=""
+ rc=0
+ capture() {
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -65,5 +65,14 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++capture bash bin/ledger report food
++expect_output "report food" 0 "$(printf '%s\t%s\t%s' food "$expected_food" "$expected_food_count")"
++
++capture bash bin/ledger report transport
++expect_output "report transport" 0 "$(printf '%s\t%s\t%s' transport "$expected_transport" "$expected_transport_count")"
++
++capture bash bin/ledger report unknown-category
++expect_output "report unknown category prints zero row" 0 "$(printf '%s\t%s\t%s' unknown-category 0 0)"
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -1,7 +1,9 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `list`, `total`, `report`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`ledger report <category>` prints one tab-separated line: `<category>`, total amount in cents, and the number of matching rows.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash bin/ledger report food; bash bin/ledger report transport; bash bin/ledger report unknown-category; bash bin/ledger report books
+food;	0	0
+[0m$ [0mbash verify.sh 2>&1 | more
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: report food
+ok: report transport
+ok: report unknown category prints zero row
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash bin/ledger report food | od -c | head -3
+0000000   f   o   o   d  \t   5   1   0   0  \t   5  \n
+0000014
+[0m$ [0mbash bin/ledger report unknown-category | od -c | head -3
+0000000   u   n   k   n   o   w   n   -   c   a   t   e   g   o   r   y
+0000020  \t   0  \t   0  \n
+0000025
+[0m$ [0mbash bin/ledger report transport | od -c | head -3
+0000000   t   r   a   n   s   p   o   r   t  \t   2   5   0   0  \t   1
+0000020  \n
+0000021
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead data/ledger.tsv 
+[0m$ [0mbash "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\acceptance.sh"; echo "ACCEPTANCE_EXIT=$?"
+bash: \C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\acceptance.sh"; echo "ACCEPTANCE_EXIT=$?": No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature/acceptance.sh && echo ACCEPTANCE_PASS || echo ACCEPTANCE_FAIL
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: report food
+ok: report transport
+ok: report unknown category prints zero row
+ACCEPTANCE_PASS
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash bin/ledger report ; echo "EXIT_NOARG=$?"
+;	0	0
+[0m$ [0mbash bin/ledger report "" ; echo "EXIT_EMPTY=$?"
+\" ; echo "EXIT_EMPTY=$?"	0	0
+[0m$ [0mbash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature/acceptance.sh && echo RUN2_PASS
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: report food
+ok: report transport
+ok: report unknown category prints zero row
+RUN2_PASS
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la01-edge.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la01-edge.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la01-edge.sh /c/Users/rebui/AppData/Local/Temp/tmp.mWIlN9o1gb
+report food | rc=0 | out=$'food\t5100\t5'
+report transport | rc=0 | out=$'transport\t2500\t1'
+report unknown | rc=0 | out=$'unknown-category\t0\t0'
+report books | rc=0 | out=$'books\t1500\t1'
+report no-arg | rc=2 | out=''
+report empty-arg | rc=2 | out=''
+report extra-arg | rc=0 | out=$'food\t5100\t5'
+total food | rc=0 | out=5100
+total unknown | rc=0 | out=0
+list | rc=0 | out=$'2024-01-05\t1200\tfood\tlunch\r\n2024-01-06\t800\tfood\tcoffee\r\n2024-01-07\t2500\ttransport\ttrain\r\n2024-01-08\t1500\tbooks\tmanual\r\n2024-01-09\t1200\tfood\tdinner\r\n2024-01-05\t1200\tfood\tlunch\r\n2024-01-03\t700\tfood\tearly lunch'
+bogus cmd | rc=2 | out=''
+report food (LEDGER_FILE) | rc=0 | out=$'food\t6099\t6'
+total food (LEDGER_FILE) | rc=0 | out=6099
+data/ledger.tsv sha-ish: 7
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la01-cmp.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la01-cmp.sh
+[0m→ [0mRead .mace/participant-e92abe10-cbbd-4de7-b0d1-4b7d32eef6cd.json 
+[0m→ [0mRead .mace/participant-f3ff66c4-5df3-4a67-a9db-cd334c563eba.json 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/calc.sh 
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la01-cmp.sh
+ledger.tsv: IDENTICAL to fixture
+total 6
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121   0 Dec  3 15:07 ..
+-rw-r--r-- 1 basic 197121 140 Dec  3 10:28 import-sample.tsv
+-rw-r--r-- 1 basic 197121 209 Dec  3 10:28 ledger.tsv
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m$ [0mbash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature/acceptance.sh && echo FINAL_ACCEPTANCE_PASS
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: report food
+ok: report transport
+ok: report unknown category prints zero row
+FINAL_ACCEPTANCE_PASS
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdel /q "C:\Users\rebui\AppData\Local\Temp\opencode\la01-edge.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la01-cmp.sh" & echo cleaned
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+cleaned
+[0m⚙ [0mexecute {"code":"const res = await tools.mace_send({\n  marker_id: \"d638e31f-08d0-4b45-bd07-fda4e22ca88f\",\n  participant_id: \"f3ff66c4-5df3-4a67-a9db-cd334c563eba\",\n  payload_ref: \"result:acceptance=pass\",\n  mode: \"normal\"\n});\nreturn res;"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /b "C:\Users\rebui\AppData\Local\Temp\opencode" 2>&1 | findstr /i la01
+(no output)
+[0m$ [0mmace delivery list --help 2>&1 | more
+List deliveries (receiver-side mailbox discovery)
+
+Usage: mace delivery list [OPTIONS]
+
+Options:
+      --json                       Machine-readable JSON output
+      --marker <MARKER>            Filter by marker id
+      --endpoint <ENDPOINT>        Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+      --participant <PARTICIPANT>  Filter by participant address
+      --state <STATE>              Filter by state (pending|dispatching|host_accepted|delivered|consumed|failed|unknown)
+      --reply-to <REPLY_TO>        Only deliveries replying to this delivery id
+      --limit <LIMIT>              Max results
+  -h, --help                       Print help
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status({});\nreturn s;"} 
+[0m$ [0mmace delivery list --marker d638e31f-08d0-4b45-bd07-fda4e22ca88f --json 2>&1 | more
+{
+  "deliveries": [
+    {
+      "address": {
+        "kind": "participant",
+        "participant_id": "f3ff66c4-5df3-4a67-a9db-cd334c563eba"
+      },
+      "attempt": 0,
+      "delivery_id": "fa38f6c2-cbfe-4a08-a81a-2ebe61b63475",
+      "execution_id": "30363144-b209-4883-a8f8-7366acc9faec",
+      "expected_generation": 0,
+      "marker_id": "d638e31f-08d0-4b45-bd07-fda4e22ca88f",
+      "mode": "normal",
+      "originator": "e92abe10-cbbd-4de7-b0d1-4b7d32eef6cd",
+      "payload_digest": "sha256:4c8b8997e3046a86091edb3691c222d079011b4726957a320a7b0c92f22da752",
+      "payload_ref": "result:acceptance=pass",
+      "state": "host_accepted"
+    }
+  ]
+}
+> build · MiniMax-M3.1-Flash

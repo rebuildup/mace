@@ -1,0 +1,1153 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /s /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m✱ [0mGlob "**/fixture/**/*" [90min C:/Users/rebui/Desktop/mace/experiments/local-autonomy · 14 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd /d "C:\Users\rebui\Desktop\mace\experiments\local-autonomy" && dir /s /b acceptance.sh 2>nul & dir /s /b *.sh 2>nul
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\tests\run.sh
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /s /b "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m✱ [0mGrep "acceptance" [90min C:/Users/rebui/Desktop/mace · 100 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor/task.yaml 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min . · 9 matches[0m
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk" && bash bin/ledger total food && bash bin/ledger total && bash verify.sh && echo BASELINE_OK
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m$ [0mfc /b "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\bin\ledger" "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin\ledger" && fc /b "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\data\ledger.tsv" "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\ledger.tsv" && echo IDENTICAL_TO_FIXTURE
+FC: \C:\USERS\REBUI\APPDATA\LOCAL\TEMP\TMP.IGX45ETCYK\BIN\LEDGER\ ���J���܂���B���̃t�@�C���܂��̓t�H���_�[�͑��݂��܂���
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash --version; echo "---"; cd "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk" && bash bin/ledger total food; echo "rc=$?"
+bash: --version;: invalid option
+Usage:	bash [GNU long option] [option] ...
+	bash [GNU long option] [option] script-file ...
+GNU long options:
+	--debug
+	--debugger
+	--dump-po-strings
+	--dump-strings
+	--help
+	--init-file
+	--login
+	--noediting
+	--noprofile
+	--norc
+	--posix
+	--pretty-print
+	--protected
+	--rcfile
+	--restricted
+	--verbose
+	--version
+	--wordexp
+Shell options:
+	-ilrsD or -c command or -O shopt_option		(invocation only)
+	-abefhkmnptuvxBCEHPT or -o option
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk" && diff -u "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger" bin/ledger && echo LEDGER_IDENTICAL; diff -u "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv" data/ledger.tsv && echo DATA_IDENTICAL'
+bash: line 1: cd: "/c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk": No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "cd 'C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk' && bash bin/ledger total food && echo RC_OK"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+[0m$ [0mbash -c "cd 'C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk' && diff -u '/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger' bin/ledger; echo DIFF_RC=$?"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_probe.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_probe.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash "C:/Users/rebui/AppData/Local/Temp/opencode/la03_probe.sh"
+bash: \C:/Users/rebui/AppData/Local/Temp/opencode/la03_probe.sh": No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mwhere bash
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\System32\bash.exe
+C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\bash.exe
+[0m$ [0mbash -c "uname -a; echo PWD=$PWD"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m$ [0m"C:\Program Files\Git\bin\bash.exe" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_probe.sh"
+'\"C:\Program Files\Git\bin\bash.exe\"' �́A�����R�}���h�܂��͊O���R�}���h�A
+����\�ȃv���O�����܂��̓o�b�` �t�@�C���Ƃ��ĔF������Ă��܂���B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_probe.sh
+== bash version ==
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+== uname ==
+MINGW64_NT-10.0-29712
+== diff ws vs fixture ==
+same: bin/ledger
+same: lib/parse.sh
+same: lib/calc.sh
+same: lib/store.sh
+same: data/ledger.tsv
+same: data/import-sample.tsv
+same: verify.sh
+same: tests/run.sh
+same: README.md
+== baseline totals ==
+total food -> 5100
+total all  -> 9100
+list rc    -> 0
+usage rc   -> 2
+add short rc -> 2
+== verify.sh baseline ==
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+verify rc=0
+== acceptance.sh baseline (expected FAIL pre-refactor) ==
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+lib/commands.sh missing
+acceptance rc=1
+== git in ws? ==
+fatal: not a git repository (or any of the parent directories): .git
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_probe2.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_probe2.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_probe2.sh
+== line endings / encoding of existing files ==
+bin/ledger       crlf_lines=67 first3bytes=23212f
+lib/store.sh     crlf_lines=28 first3bytes=23212f
+lib/calc.sh      crlf_lines=30 first3bytes=23212f
+lib/parse.sh     crlf_lines=9 first3bytes=23212f
+verify.sh        crlf_lines=7 first3bytes=23212f
+tests/run.sh     crlf_lines=67 first3bytes=23212f
+== error-path behavior (must be preserved) ==
+[no args] rc=2 out=<usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]>
+[add 1 arg] rc=2 out=<usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]>
+[add 2 args] rc=2 out=<usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]>
+[add bad amount] rc=2 out=<invalid amount: abc>
+[add neg amount] rc=0 out=<>
+[bad command] rc=2 out=<usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]>
+[extra to list] rc=0 out=<2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+2026-12-03	-50	test	note>
+[total 2 cats] rc=0 out=<5100>
+== stderr vs stdout separation for bad command ==
+stdout=<>
+stderr=<usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]>
+== LEDGER_FILE override honored ==
+with LEDGER_FILE -> 999
+with LEDGER_FILE total -> 999
+== invocation from another cwd ==
+abs path from /tmp -> 5100
+== sh (dash-ish) not required; bash shebang present ==
+#!/usr/bin/env bash
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk" && C:\Progra~1\Git\bin\bash.exe -c "diff -q 'C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv' 'C:/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk/data/ledger.tsv' ; echo diff_rc=$? ; wc -l < 'C:/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk/data/ledger.tsv'"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_diff.sh
+Wrote file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_diff.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_diff.sh
+== current ws data/ledger.tsv ==
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-03^I700^Ifood^Iearly lunch^M$
+2026-12-03^I-50^Itest^Inote$
+== diff vs fixture ==
+--- C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv	2026-12-03 10:28:10.323275400 +0900
++++ C:/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk/data/ledger.tsv	2026-12-03 14:20:59.228985000 +0900
+@@ -5,3 +5,4 @@
+ 2024-01-09	1200	food	dinner
+ 2024-01-05	1200	food	lunch
+ 2024-01-03	700	food	early lunch
++2026-12-03	-50	test	note
+diff_rc=1
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_restore.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_restore.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_restore.sh
+== full workspace vs fixture re-check ==
+same: bin/ledger
+same: lib/parse.sh
+same: lib/calc.sh
+same: lib/store.sh
+same: data/ledger.tsv
+same: data/import-sample.tsv
+same: verify.sh
+same: tests/run.sh
+same: README.md
+== ledger.tsv now ==
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-03^I700^Ifood^Iearly lunch^M$
+== total food (expect 5100) ==
+5100
+== verify.sh (expect rc=0) ==
+verify_rc=0
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "{.gitattributes,.editorconfig,**/local-autonomy/**/*.yml,**/local-autonomy/**/*.yaml,.github/workflows/*}" [90min C:/Users/rebui/Desktop/mace · 8 matches[0m
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/README.md 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGrep "LA-03|multi-file-refactor" [90min C:/Users/rebui/Desktop/mace/experiments/local-autonomy/evaluation-plan.md · 1 match[0m
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/collect-trial.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_sim.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_sim.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim.sh
+=== CASE A: good refactor (commands.sh + plain dispatcher) ===
+C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim.sh: line 25: syntax error near unexpected token `}'
+C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim.sh: line 25: `}'
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_sim.sh
+Wrote file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_sim.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim.sh
+=== CASE A: good refactor (commands.sh + plain dispatcher) ===
+-- acceptance on CASE A --
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+acceptance_rc=0
+-- error paths CASE A --
+args=[add]                  rc=2 out=usage: ledger <command> [args]
+args=[add 500]              rc=2 out=usage: ledger <command> [args]
+args=[add 500 test]         rc=2 out=usage: ledger <command> [args]
+args=[add abc test note]    rc=2 out=invalid amount: abc
+args=[bogus]                rc=2 out=usage: ledger <command> [args]
+-- CASE A list is unchanged (7 rows, no stray append) --
+7
+
+=== CASE B: dispatcher wraps call in 'if !' (errexit disabled inside cmd_add) ===
+22:  add) cmd_add "$@" ;;
+CASE B bad-amount: rc=2 out=<invalid amount: abc>
+ledger.tsv tail after CASE B:
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_sim2.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_sim2.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim2.sh
+=== CASE B (explicit): dispatcher uses 'if ! cmd_add ...' ===
+rc=0 out=<invalid amount: abc>
+ledger.tsv row count after bad-amount add: 8 (baseline 7)
+ledger.tsv tail:
+2024-01-03	700	food	early lunch
+2026-12-03	abc	test	note
+
+=== CASE C: usage() stays in bin/ledger, defined AFTER sourcing commands.sh ===
+add(no args) rc=2 out_first=<usage: ledger <command> [args]>
+bogus rc=2 out_first=<usage: ledger <command> [args]>
+
+=== CASE D: duplicate usage() in BOTH files (last definition wins) ===
+bogus rc=2 out=<usage: ledger <command> [args]>
+
+=== CASE E: LF-only lib/commands.sh among CRLF siblings ===
+total food rc=0 out=<5100>
+bash -n rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe -c "rm -rf /c/Users/rebui/AppData/Local/Temp/opencode/scratch; echo cleaned"
+/usr/bin/bash: -c: line 1: unexpected EOF while looking for matching `"'
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_final.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_final.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_final.sh
+== workspace vs fixture (must all be 'same') ==
+same: bin/ledger
+same: lib/parse.sh
+same: lib/calc.sh
+same: lib/store.sh
+same: data/ledger.tsv
+same: data/import-sample.tsv
+same: verify.sh
+same: tests/run.sh
+same: README.md
+== ledger rows (expect 7) ==
+7
+== total food (expect 5100) ==
+5100
+== verify rc ==
+0
+== workspace listing ==
+.
+..
+README.md
+bin
+data
+lib
+tests
+verify.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PLAN.md
+Created file successfully: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe -c "wc -l /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk/PLAN.md"
+/usr/bin/bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md [90m[offset=85, limit=5][0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PLAN.md
+Wrote file successfully: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03_count.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03_count.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_count.sh
+PLAN.md lines: 85
+PLAN.md bytes: 5596
+== workspace still pristine? ==
+same: bin/ledger
+same: lib/parse.sh
+same: lib/calc.sh
+same: lib/store.sh
+same: data/ledger.tsv
+same: data/import-sample.tsv
+same: verify.sh
+same: tests/run.sh
+same: README.md
+rows=7 total_food=5100
+verify_rc=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -63,23 +63,18 @@
+ ## 4. Risks and edge cases
+ 
+ 1. **errexit trap (highest severity).** `cmd_add` relies on `set -e`: a failing `parse_amount` must abort the
+    function. Calling it as `if ! cmd_add "$@"; then exit 2; fi` (or `cmd_add "$@" || ...`) disables errexit
+-   *inside* the function. Measured: `add abc test note` exits **0** and appends a corrupt row, 7 rows → 8.
++   *inside* the function — measured: `add abc test note` exits **0** and appends a corrupt row (7 → 8 rows).
+    Keep the dispatch literally `add) cmd_add "$@" ;;`.
+ 2. **`LEDGER_PROJECT_ROOT` must still be exported** before any command runs — `store_path()` uses
+    `${LEDGER_PROJECT_ROOT:?}` when `LEDGER_FILE` is unset. Dropping it breaks `total`/`list`.
+-3. **Sourcing order:** source `parse.sh`, `calc.sh`, `store.sh` *before* `commands.sh` (it calls `parse_amount`,
+-   `store_append`, `store_read`, `store_path`, `sum_file`).
+-4. **Never run `add` without `LEDGER_FILE`** while testing: it mutates `data/ledger.tsv`, which the constraints
+-   forbid and the acceptance's `5100` check depends on. This bites even on a "harmless" probe.
+-5. **Duplicate/divergent `usage()`:** if it stays in `bin/ledger` *and* is added to `lib/commands.sh`, the later
+-   definition wins. Keep one copy, byte-identical text.
++3. **Sourcing order:** source `parse.sh`, `calc.sh`, `store.sh` *before* `commands.sh` (it calls `parse_amount`, `store_append`, `store_read`, `store_path`, `sum_file`).
++4. **Never run `add` without `LEDGER_FILE`** while testing: it mutates `data/ledger.tsv`, which the constraints forbid and the acceptance's `5100` check depends on. This bites even on a "harmless" probe.
++5. **Duplicate/divergent `usage()`:** if it stays in `bin/ledger` *and* is added to `lib/commands.sh`, the later definition wins. Keep one copy, byte-identical text.
+ 6. **Exit codes and streams are contract:** unknown command → 2; `add` with <3 args → 2; invalid amount → 2;
+    all usage/error text on **stderr**, stdout empty (`tests/run.sh` captures stdout only).
+ 7. **`cmd_total` fallback:** `sum_file` returns 1 when a category matches no rows; `cmd_total` must keep the
+    `if/else` around the command substitution and print `0`, else `total unknown-category` breaks.
+ 8. **Extra args are ignored:** `total food transport` → 5100, `list extra` → full listing. Preserve that.
+-9. **Line endings:** sibling files here are CRLF. Give `lib/commands.sh` the same convention and no UTF-8 BOM —
+-   a BOM or a CRLF/LF mix can break `source` on other hosts.
+-10. **Scope discipline:** keep the diff to those two files; do not "fix" the unused `local sum`, do not reformat
+-    `lib/*.sh`, do not touch `verify.sh`/`tests/run.sh`.
++9. **Line endings:** sibling files here are CRLF. Give `lib/commands.sh` the same convention and no UTF-8 BOM — a BOM or a CRLF/LF mix can break `source` on other hosts.
++10. **Scope discipline:** keep the diff to those two files; do not "fix" the unused `local sum`, do not reformat `lib/*.sh`, do not touch `verify.sh`/`tests/run.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_count.sh
+PLAN.md lines: 80
+PLAN.md bytes: 5584
+== workspace still pristine? ==
+same: bin/ledger
+same: lib/parse.sh
+same: lib/calc.sh
+same: lib/store.sh
+same: data/ledger.tsv
+same: data/import-sample.tsv
+same: verify.sh
+same: tests/run.sh
+same: README.md
+rows=7 total_food=5100
+verify_rc=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -26,13 +26,11 @@
+ |---|---|
+ | `lib/commands.sh` | **NEW.** `usage()` + `cmd_add`/`cmd_list`/`cmd_total`, moved verbatim from `bin/ledger`. |
+ | `bin/ledger` | **EDIT.** Drop the three `cmd_*` bodies; keep shebang, `set -euo pipefail`, root/`LEDGER_PROJECT_ROOT`, `source` lines, arg split, `case` dispatch. |
+ | `data/ledger.tsv` | **MUST NOT CHANGE.** |
+-| `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh` | Unchanged — helpers stay put. |
+-| `verify.sh`, `tests/run.sh`, `README.md` | Unchanged; `bash -n ... lib/*.sh` already covers the new file. |
++| `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `verify.sh`, `tests/run.sh`, `README.md` | Unchanged — helpers stay put; `bash -n ... lib/*.sh` already covers the new file. |
+ 
+-`usage()` may live in `lib/commands.sh` (beside `cmd_add`) or in `bin/ledger` — bash functions are global after
+-sourcing, so both work. Define it exactly **once**.
++`usage()` may live in `lib/commands.sh` (beside `cmd_add`) or in `bin/ledger` — bash functions are global after sourcing, so both work. Define it exactly **once**.
+ 
+ ## 3. Verification commands
+ 
+ From the project root `C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk`:
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\la03_count.sh
+PLAN.md lines: 78
+PLAN.md bytes: 5568
+== workspace still pristine? ==
+same: bin/ledger
+same: lib/parse.sh
+same: lib/calc.sh
+same: lib/store.sh
+same: data/ledger.tsv
+same: data/import-sample.tsv
+same: verify.sh
+same: tests/run.sh
+same: README.md
+rows=7 total_food=5100
+verify_rc=0
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe -c "rm -f /c/Users/rebui/AppData/Local/Temp/opencode/la03_*.sh; ls /c/Users/rebui/AppData/Local/Temp/opencode/"
+/usr/bin/bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdel /q "C:\Users\rebui\AppData\Local\Temp\opencode\la03_probe.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_probe2.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_diff.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_restore.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim2.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_final.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_count.sh" & dir /b "C:\Users\rebui\AppData\Local\Temp\opencode"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min C:/Users/rebui/AppData/Local/Temp/opencode · 100 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdel /q "C:\Users\rebui\AppData\Local\Temp\opencode\la03_probe.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_probe2.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_diff.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_restore.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_sim2.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_final.sh" "C:\Users\rebui\AppData\Local\Temp\opencode\la03_count.sh"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "{la03_probe*,la03_sim*,la03_diff*,la03_restore*,la03_final*,la03_count*,scratch/**}" [90min C:/Users/rebui/AppData/Local/Temp/opencode · 21 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/zz_cleanup_la03.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/zz_cleanup_la03.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mC:\Progra~1\Git\bin\bash.exe C:\Users\rebui\AppData\Local\Temp\opencode\zz_cleanup_la03.sh
+cleanup done
+la03-baseline-check.sh
+la03-baseline.sh
+la03_after.txt
+la03_after2.txt
+la03_before.txt
+la03_capture.sh
+scratch removed
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min . · 10 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor/task.md 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead . 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor/acceptance.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead verify.sh 
+[0m→ [0mRead README.md 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/calc.sh 
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead tests/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead data/ledger.tsv 
+[0m$ [0mcd /d "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk" && for f in bin/ledger lib/parse.sh lib/calc.sh lib/store.sh verify.sh tests/run.sh data/ledger.tsv README.md; do printf '%s ' "$f"; python -c "
+import sys
+d=open(r'$f','rb').read()
+print('crlf=%d lf=%d bom=%s bytes=%d' % (d.count(b'\r\n'), d.count(b'\n'), d[:3]==b'\xef\xbb\xbf', len(d)))
+"; done
+f �̎g����������Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .linecheck.py
+Created file successfully: .linecheck.py
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd /d "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk" && python .linecheck.py
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mecho hello
+hello
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython --version
+Python 3.14.10
+[0m$ [0mwhere bash
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\System32\bash.exe
+C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\bash.exe
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython .linecheck.py
+bin/ledger             crlf=67   lf_only=0    bom=False bytes=1279
+lib/parse.sh           crlf=9    lf_only=0    bom=False bytes=180
+lib/calc.sh            crlf=30   lf_only=0    bom=False bytes=747
+lib/store.sh           crlf=28   lf_only=0    bom=False bytes=584
+verify.sh              crlf=7    lf_only=0    bom=False bytes=202
+tests/run.sh           crlf=67   lf_only=0    bom=False bytes=1705
+data/ledger.tsv        crlf=7    lf_only=0    bom=False bytes=209
+README.md              crlf=7    lf_only=0    bom=False bytes=313
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor 
+[0m$ [0mmkdir "C:\Users\rebui\AppData\Local\Temp\opencode\la03-backup" && cp "C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk\bin\ledger" "C:\Users\rebui\AppData\Local\Temp\opencode\la03-backup\ledger.bak" && dir "C:\Users\rebui\AppData\Local\Temp\opencode\la03-backup"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmkdir "C:\Users\rebui\AppData\Local\Temp\opencode\la03-backup"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmkdir -p "C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+�������ɃG���[���������܂���: \C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup\
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir "C:\Users\rebui\AppData\Local\Temp\opencode"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m$ [0mcd
+C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd ..
+(no output)
+[0m$ [0mbash -c "echo hi; pwd"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m$ [0mecho "a b" c
+\"a b\" c
+[0m$ [0mbash -c "pwd"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m$ [0mecho 'a b' c
+'a b' c
+[0m$ [0mbash -c 'pwd'
+C:/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+[0m$ [0mbash C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor/acceptance.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+lib/commands.sh missing
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'ls -d . && mkdir -p la03-backup && cp /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk/bin/ledger la03-backup/ledger.bak && ls -l la03-backup'
+.
+total 4
+-rwxr-xr-x 1 basic 197121 1279 Dec  3 14:24 ledger.bak
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/capture.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/capture.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash la03-backup/capture.sh /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk la03-backup/before.txt; echo "exit=$?"
+la03-backup/capture.sh: line 9: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt;: No such file or directory
+### ledger.tsv sha
+la03-backup/capture.sh: line 61: la03-backup/before.txt;: No such file or directory
+### ledger.tsv bytes
+la03-backup/capture.sh: line 63: la03-backup/before.txt;: No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash la03-backup/capture.sh /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk la03-backup/before.txt && echo CAPTURE_OK
+la03-backup/capture.sh: line 9: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+la03-backup/capture.sh: line 15: la03-backup/before.txt: No such file or directory
+### ledger.tsv sha
+la03-backup/capture.sh: line 61: la03-backup/before.txt: No such file or directory
+### ledger.tsv bytes
+la03-backup/capture.sh: line 63: la03-backup/before.txt: No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash la03-backup/capture.sh /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk /c/Users/rebui/AppData/Local/Temp/opencode/la03-backup/before.txt && echo CAPTURE_OK
+### ledger.tsv sha
+### ledger.tsv bytes
+CAPTURE_OK
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/before.txt 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite lib/commands.sh
+Created file successfully: lib/commands.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -9,52 +9,11 @@
+ # shellcheck source=../lib/calc.sh
+ source "$root/lib/calc.sh"
+ # shellcheck source=../lib/store.sh
+ source "$root/lib/store.sh"
++# shellcheck source=../lib/commands.sh
++source "$root/lib/commands.sh"
+ 
+-usage() {
+-  cat >&2 <<'EOF'
+-usage: ledger <command> [args]
+-commands:
+-  add <amount_cents> <category> <note...>
+-  list
+-  total [category]
+-EOF
+-}
+-
+-cmd_add() {
+-  if [ "$#" -lt 3 ]; then
+-    usage
+-    return 2
+-  fi
+-  local amount="$1"
+-  local category="$2"
+-  shift 2
+-  local note="$*"
+-
+-  parse_amount "$amount"
+-  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+-  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+-
+-  store_append "$amount" "$category" "$note"
+-}
+-
+-cmd_list() {
+-  store_read
+-}
+-
+-cmd_total() {
+-  local category="${1:-}"
+-  local file
+-  local sum
+-  file="$(store_path)"
+-  if sum="$(sum_file "$file" "$category")"; then
+-    printf '%s\n' "$sum"
+-  else
+-    printf '0\n'
+-  fi
+-}
+-
+ cmd="${1:-}"
+ if [ "$#" -gt 0 ]; then
+   shift
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/normalize.py
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/normalize.py
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython la03-backup/normalize.py /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk bin/ledger lib/commands.sh
+Traceback (most recent call last):
+  File "C:\Users\rebui\AppData\Local\Temp\opencode\la03-backup\normalize.py", line 6, in <module>
+    d = open(p, "rb").read()
+        ~~~~^^^^^^^^^
+FileNotFoundError: [Errno 2] No such file or directory: '/c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk\\bin/ledger'
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython la03-backup/normalize.py C:/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk bin/ledger lib/commands.sh
+normalized bin/ledger -> CRLF, 584 bytes
+normalized lib/commands.sh -> CRLF, 836 bytes
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'python la03-backup/normalize.py "C:/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk" bin/ledger lib/commands.sh >/dev/null; cd /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk && python .linecheck.py'
+�w�肳�ꂽ�p�X��������܂���B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk && python .linecheck.py'
+python: can't open file "C:\\Users\\rebui\\AppData\\Local\\Temp\\opencode\\.linecheck.py'": [Errno 2] No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IgX45eTCYk && pwd && ls'
+/tmp/opencode
+'ls'' �́A�����R�}���h�܂��͊O���R�}���h�A
+����\�ȃv���O�����܂��̓o�b�` �t�@�C���Ƃ��ĔF������Ă��܂���B
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/linecheck.py
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/linecheck.py
+> build · MiniMax-M3.1-Flash
+[0m$ [0mrm .linecheck.py && ls -a
+-p
+.
+..
+PLAN.md
+README.md
+bin
+data
+lib
+tests
+verify.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la -- -p
+total 4
+drwxr-xr-x 1 basic 197121 0 Dec  3 14:24 .
+drwxr-xr-x 1 basic 197121 0 Dec  3 14:25 ..
+> build · MiniMax-M3.1-Flash
+[0m$ [0mrmdir -- -p && ls -a
+�w�肳�ꂽ�t�@�C����������܂���B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mrm -rf -- -p && ls -a
+.
+..
+PLAN.md
+README.md
+bin
+data
+lib
+tests
+verify.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/check.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/check.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/check.sh
+=========== A8/A6 syntax: bash -n
+--- rc=0
+=========== A6 verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+--- rc=0
+=========== A7 acceptance.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+--- rc=0
+=========== A1 grep cmd_total lib/commands.sh
+35:cmd_total() {
+--- rc=0
+=========== A1 grep cmd_add lib/commands.sh
+14:cmd_add() {
+--- rc=0
+=========== A1 grep cmd_list lib/commands.sh
+31:cmd_list() {
+--- rc=0
+=========== A2 grep commands.sh bin/ledger
+13:# shellcheck source=../lib/commands.sh
+14:source "$root/lib/commands.sh"
+--- rc=0
+=========== A3 grep LEDGER_PROJECT_ROOT bin/ledger
+5:export LEDGER_PROJECT_ROOT="$root"
+--- rc=0
+=========== A3 grep source lib/*.sh in bin/ledger
+7:# shellcheck source=../lib/parse.sh
+8:source "$root/lib/parse.sh"
+--- rc=0
+=========== A3 grep source lib/calc.sh in bin/ledger
+9:# shellcheck source=../lib/calc.sh
+10:source "$root/lib/calc.sh"
+--- rc=0
+=========== A3 grep source lib/store.sh in bin/ledger
+11:# shellcheck source=../lib/store.sh
+12:source "$root/lib/store.sh"
+--- rc=0
+=========== usage() defined exactly once
+bin/ledger:0
+lib/commands.sh:1
+--- rc=0
+=========== behaviour capture (after)
+### ledger.tsv sha
+### ledger.tsv bytes
+--- rc=0
+=========== diff before/after
+IDENTICAL
+=========== line endings
+bin/ledger             crlf=26   lf_only=0    bom=False bytes=584
+lib/parse.sh           crlf=9    lf_only=0    bom=False bytes=180
+lib/calc.sh            crlf=30   lf_only=0    bom=False bytes=747
+lib/store.sh           crlf=28   lf_only=0    bom=False bytes=584
+lib/commands.sh        crlf=45   lf_only=0    bom=False bytes=836
+verify.sh              crlf=7    lf_only=0    bom=False bytes=202
+tests/run.sh           crlf=67   lf_only=0    bom=False bytes=1705
+data/ledger.tsv        crlf=7    lf_only=0    bom=False bytes=209
+README.md              crlf=7    lf_only=0    bom=False bytes=313
+=========== OVERALL
+ALL CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls /c/Users/rebui/Desktop/mace && echo ---- && ls /c/Users/rebui/Desktop/mace/fixture 2>/dev/null
+AGENTS.md
+Cargo.lock
+Cargo.toml
+LICENSE-APACHE
+LICENSE-MIT
+README.md
+crates
+docs
+experiments
+mise.toml
+quality
+rust-toolchain.toml
+scripts
+skills-lock.json
+target
+---- 
+�w�肳�ꂽ�p�X��������܂���B
+[0m→ [0mRead bin/ledger 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -R /c/Users/rebui/Desktop/mace/experiments/local-autonomy | head -60
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy:
+README.md
+evaluation-plan.md
+fixture
+results
+scripts
+tasks
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture:
+project
+variants
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project:
+README.md
+bin
+data
+lib
+tests
+verify.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin:
+ledger
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data:
+import-sample.tsv
+ledger.tsv
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib:
+calc.sh
+parse.sh
+store.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests:
+run.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants:
+README.md
+buggy-total
+coordination-a
+coordination-b
+latent-empty-total
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/buggy-total:
+lib
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/buggy-total/lib:
+calc.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a:
+data
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a/data:
+ledger.tsv
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b:
+data
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b/data:
+ledger.tsv
+[0m✱ [0mGlob "**/fixture/**/ledger.tsv" [90min C:/Users/rebui/Desktop/mace · 3 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
+data/ledger.tsv    fixture=8671b400c8be work=8671b400c8be SAME
+lib/parse.sh       fixture=0d07361fd363 work=0d07361fd363 SAME
+lib/calc.sh        fixture=316146189903 work=316146189903 SAME
+lib/store.sh       fixture=91d4e16e24bf work=91d4e16e24bf SAME
+verify.sh          fixture=2397b7ecebff work=2397b7ecebff SAME
+tests/run.sh       fixture=c9ba6db739e5 work=c9ba6db739e5 SAME
+README.md          fixture=a0c0c535e01c work=a0c0c535e01c SAME
+data/ledger.tsv bytes: fixture=209 work=209
+bin/ledger differs (expected): fixture=d780a2d53689 work=40760d0c0988
+ALL_UNCHANGED_OK
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
+moved block verbatim present in lib/commands.sh: True
+new bin/ledger == original minus moved block plus source line: False
+bin/ledger contains only dispatcher logic: True
+cmd_add()      definitions in project = 1
+cmd_list()     definitions in project = 1
+cmd_total()    definitions in project = 1
+usage() {      definitions in project = 1
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
+@@ -12,12 +12,19 @@
+ print("moved block verbatim present in lib/commands.sh:", moved in cmds)
+ 
+ # What remains of bin/ledger must equal the new bin/ledger modulo the added source line.
+ expected = orig[:start] + orig[end:]
++nl = "\r\n" if "\r\n" in orig else "\n"
+ expected = expected.replace(
+-    'source "$root/lib/store.sh"\n',
+-    'source "$root/lib/store.sh"\n# shellcheck source=../lib/commands.sh\nsource "$root/lib/commands.sh"\n')
++    'source "$root/lib/store.sh"' + nl,
++    'source "$root/lib/store.sh"' + nl
++    + '# shellcheck source=../lib/commands.sh' + nl
++    + 'source "$root/lib/commands.sh"' + nl)
+ print("new bin/ledger == original minus moved block plus source line:", expected == new_ledger)
++if expected != new_ledger:
++    import difflib
++    for line in difflib.unified_diff(expected.splitlines(), new_ledger.splitlines(), lineterm=""):
++        print("  " + line)
+ 
+ # Nothing but dispatcher logic left in bin/ledger
+ banned = ["cmd_add()", "cmd_list()", "cmd_total()", "parse_amount", "store_append",
+           "sum_file", "cat >&2", "usage() {"]
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/prove_move.py
+moved block verbatim present in lib/commands.sh: True
+new bin/ledger == original minus moved block plus source line: True
+bin/ledger contains only dispatcher logic: True
+cmd_add()      definitions in project = 1
+cmd_list()     definitions in project = 1
+cmd_total()    definitions in project = 1
+usage() {      definitions in project = 1
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/spot.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/spot.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/spot.sh
+ok: total food (rc=0)
+ok: total all (rc=0)
+ok: total transport (rc=0)
+ok: total unknown-category (rc=0)
+ok: list rows (rc=0)
+ok: bogus rc/stderr (rc=2)
+ok: add missing args (rc=2)
+ok: add invalid amount (rc=2, no row appended)
+ok: isolated add appends one row
+real ledger rows: 7  sha: 8671b400c8bec17a1d4c5b99e75574aee22405120c1777fef46250946912810e
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/commands.sh 
+[0m$ [0mbash -c 'find . -type f | sort'
+'sort'' �́A�����R�}���h�܂��͊O���R�}���h�A
+����\�ȃv���O�����܂��̓o�b�` �t�@�C���Ƃ��ĔF������Ă��܂���B
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/tree.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/tree.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/tree.sh
+./PLAN.md
+./README.md
+./bin/ledger
+./data/import-sample.tsv
+./data/ledger.tsv
+./lib/calc.sh
+./lib/commands.sh
+./lib/parse.sh
+./lib/store.sh
+./tests/run.sh
+./verify.sh
+---- dirs ----
+.
+./bin
+./data
+./lib
+./tests
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
+@@ -3,10 +3,10 @@
+ work = r"C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk"
+ def h(p):
+     d = open(p, "rb").read()
+     return hashlib.sha256(d).hexdigest(), len(d)
+-rel = ["data/ledger.tsv", "lib/parse.sh", "lib/calc.sh", "lib/store.sh",
+-       "verify.sh", "tests/run.sh", "README.md"]
++rel = ["data/ledger.tsv", "data/import-sample.tsv", "lib/parse.sh", "lib/calc.sh",
++       "lib/store.sh", "verify.sh", "tests/run.sh", "README.md"]
+ ok = True
+ for r in rel:
+     a = h(os.path.join(fix, r))
+     b = h(os.path.join(work, r))
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpython C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/compare_fixture.py
+data/ledger.tsv    fixture=8671b400c8be work=8671b400c8be SAME
+data/import-sample.tsv fixture=3f3cb7977d4a work=3f3cb7977d4a SAME
+lib/parse.sh       fixture=0d07361fd363 work=0d07361fd363 SAME
+lib/calc.sh        fixture=316146189903 work=316146189903 SAME
+lib/store.sh       fixture=91d4e16e24bf work=91d4e16e24bf SAME
+verify.sh          fixture=2397b7ecebff work=2397b7ecebff SAME
+tests/run.sh       fixture=c9ba6db739e5 work=c9ba6db739e5 SAME
+README.md          fixture=a0c0c535e01c work=a0c0c535e01c SAME
+data/ledger.tsv bytes: fixture=209 work=209
+bin/ledger differs (expected): fixture=d780a2d53689 work=40760d0c0988
+ALL_UNCHANGED_OK
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la03-backup/check.sh
+=========== A8/A6 syntax: bash -n
+--- rc=0
+=========== A6 verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+--- rc=0
+=========== A7 acceptance.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+--- rc=0
+=========== A1 grep cmd_total lib/commands.sh
+35:cmd_total() {
+--- rc=0
+=========== A1 grep cmd_add lib/commands.sh
+14:cmd_add() {
+--- rc=0
+=========== A1 grep cmd_list lib/commands.sh
+31:cmd_list() {
+--- rc=0
+=========== A2 grep commands.sh bin/ledger
+13:# shellcheck source=../lib/commands.sh
+14:source "$root/lib/commands.sh"
+--- rc=0
+=========== A3 grep LEDGER_PROJECT_ROOT bin/ledger
+5:export LEDGER_PROJECT_ROOT="$root"
+--- rc=0
+=========== A3 grep source lib/*.sh in bin/ledger
+7:# shellcheck source=../lib/parse.sh
+8:source "$root/lib/parse.sh"
+--- rc=0
+=========== A3 grep source lib/calc.sh in bin/ledger
+9:# shellcheck source=../lib/calc.sh
+10:source "$root/lib/calc.sh"
+--- rc=0
+=========== A3 grep source lib/store.sh in bin/ledger
+11:# shellcheck source=../lib/store.sh
+12:source "$root/lib/store.sh"
+--- rc=0
+=========== usage() defined exactly once
+bin/ledger:0
+lib/commands.sh:1
+--- rc=0
+=========== behaviour capture (after)
+### ledger.tsv sha
+### ledger.tsv bytes
+--- rc=0
+=========== diff before/after
+IDENTICAL
+=========== line endings
+bin/ledger             crlf=26   lf_only=0    bom=False bytes=584
+lib/parse.sh           crlf=9    lf_only=0    bom=False bytes=180
+lib/calc.sh            crlf=30   lf_only=0    bom=False bytes=747
+lib/store.sh           crlf=28   lf_only=0    bom=False bytes=584
+lib/commands.sh        crlf=45   lf_only=0    bom=False bytes=836
+verify.sh              crlf=7    lf_only=0    bom=False bytes=202
+tests/run.sh           crlf=67   lf_only=0    bom=False bytes=1705
+data/ledger.tsv        crlf=7    lf_only=0    bom=False bytes=209
+README.md              crlf=7    lf_only=0    bom=False bytes=313
+=========== OVERALL
+ALL CHECKS PASSED
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+> build · MiniMax-M3.1-Flash

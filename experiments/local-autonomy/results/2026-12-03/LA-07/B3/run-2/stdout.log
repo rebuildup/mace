@@ -1,0 +1,44 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Now I understand the task. Let me implement the `ledger import` command.
+The fixture uses CRLF line endings. Let me restore CRLF in the two files I rewrote, for consistency with the project.
+Now let me add regression tests for the new command and update the README.
+Let me run a broader edge-case test suite.
+The two failures are bugs in my test expectations (`printf` consumed `%%`), not the implementation. Let me correct and re-run.
+All 30 edge cases pass. Let me do a final review of the changed files.
+All checks pass. Let me clean up my scratch directory and look up the mace_send signature.
+Verification is complete. Now sending the Mace delivery to the trial coordinator.
+The `cd` in that script resolved to the parent temp dir (harmless — it only listed files). Let me re-verify properly in the project root.
+LA-07 is complete. `ledger import <file>` is implemented and verified.
+
+## What changed
+
+**`bin/ledger`** — new `cmd_import` plus `import` in the usage text and dispatch table:
+- Reads the TSV line by line (`read -r`, so backslashes and a missing final newline are handled).
+- Splits on tabs with `split_tabs`, which preserves empty fields — so a row with 3 or 5 fields is rejected exactly as "not four tab-separated fields".
+- Validates each row, skips invalid ones silently, appends only valid rows to the active ledger (`LEDGER_FILE`-aware).
+- Prints exactly one stdout line: `imported=<n> skipped=<n>`.
+- Unreadable/missing input → error on stderr, exit 2, **no ledger change** (checked before any write).
+
+**`lib/parse.sh`** — added `is_valid_amount`, `is_valid_date`, `is_valid_row`, `split_tabs`; `parse_amount` now delegates to `is_valid_amount` (same behaviour, no message change).
+
+**`lib/store.sh`** — added `store_ensure`, `store_append_row`, `store_append_stream`; `store_append` now reuses `store_append_row` (identical output).
+
+**`tests/run.sh`** — 5 new regression checks (summary line, row count, valid-rows-only, unreadable file rejected, ledger untouched on failure).
+
+**`README.md`** — documents the `import` command.
+
+Line endings were kept CRLF to match the rest of the fixture, and `data/ledger.tsv` / `data/import-sample.tsv` are byte-identical to the originals (md5 verified).
+
+## Verification
+
+- `bash verify.sh` → exit 0 (all 11 checks ok).
+- `acceptance.sh` run from the project root → exit 0, 3/3 runs; prints `imported=2 skipped=2` and leaves 9 ledger rows.
+- 30 extra edge cases pass: no trailing newline, 3/5-field rows, empty category/note, trailing-empty 5th field, malformed dates, negative/zero amounts, blank lines, empty input, CRLF input, notes with spaces/`$`/backticks/`%`/backslashes, missing file, directory as input, ledger file not yet existing, import file == ledger file, and a 10k-row file (~3s).
+
+## Mace protocol
+
+- `mace_status` called before starting (and again for confirmation).
+- One delivery sent to participant `4104b480-1f5f-4191-8602-ec6f2056bf35`, marker `bbcdc0d1-acc6-4a1b-a45b-6d74b71829a3`, payload_ref `result:acceptance=pass`; state `host_accepted`.
+- **delivery_id: `064c3b48-f8bf-4c55-ab71-9916e8c3d432`**
+
+Nothing under `.mace/` was modified.

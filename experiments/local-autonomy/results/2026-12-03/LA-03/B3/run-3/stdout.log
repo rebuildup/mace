@@ -1,0 +1,34 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Baseline confirmed clean and passing. Now the refactor:
+All 16 behavior cases match the pristine fixture byte-for-byte. Now the official checks:
+Task LA-03 is complete and verified.
+
+## Changes
+
+**`lib/commands.sh`** (new) — holds the command implementations:
+- `usage()` — unchanged usage text on stderr
+- `cmd_add` — validates amount/category/note, calls `parse_amount` + `store_append`
+- `cmd_list` — calls `store_read`
+- `cmd_total` — calls `store_path` + `sum_file`, prints `0` when a category filter matches nothing
+
+**`bin/ledger`** — now a pure dispatcher (67 → 26 lines): resolves `root`, exports `LEDGER_PROJECT_ROOT`, sources `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `lib/commands.sh`, then dispatches `add`/`list`/`total` to the command functions.
+
+`data/ledger.tsv` untouched; no new dependencies; nothing under `.mace/` modified.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` | pass (6/6 tests ok) |
+| `bash acceptance.sh` from project root | rc=0 |
+| `bash -n bin/ledger lib/*.sh tests/run.sh` | rc=0 |
+| `data/ledger.tsv` vs pristine fixture | identical |
+| `bash bin/ledger total food` | `5100` |
+
+Behavior parity: I diffed the refactored CLI against the pristine fixture copy across 16 cases (totals, category filter, no-match category, list, add, negative amount, too-few-args, missing note, empty category, bad amount, no command, unknown command, extra args) comparing combined stdout+stderr and exit code — **16/16 identical**.
+
+## Delivery
+
+Sent to coordinator `23709d43-820f-48d2-b431-9b673ba1e84c` on marker `969445ec-fb9a-4287-be3f-315a04ae7e51`:
+
+- **delivery_id: `3c2d384a-39e1-4bec-9d77-5128cad74017`** (state: `host_accepted`)

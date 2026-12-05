@@ -1,0 +1,27 @@
+I'll start by reading the task file and checking the Mace coordination state.
+Now I understand the fixture. Let me write a checkpoint plan first, then implement.
+I'll start by recovering the state — checking the Mace authority, mailbox, task file, and workspace in parallel.
+Partial implementation exists from the predecessor. Let me check the Mace mailbox/deliveries and the environment in parallel.
+Acceptance passes. Now let me satisfy `min_runs: 3` and inspect the send tool signature in parallel.
+All checks pass and data files are byte-identical to the fixture. Let me update the checkpoint file, then send the delivery.
+Done. Recovery and task completion are complete.
+
+## State recovery
+- `mace_status`: marker `8f95a0f7-07b6-4942-a3d9-6807d5188943` active, `term_seq: 2`, `current_generation: 2`, lease active — predecessor `ab909c0b` had been killed mid-task (task.yaml `fault_injection: [agent-kill]`, `kill_trigger: at:300`).
+- Mailbox: `mace delivery list` was empty — no pending instructions, only the task file to act on.
+- Workspace had **partial work**: `lib/calc.sh` (new `stats_file`), `bin/ledger` (`cmd_stats` + dispatch), `tests/run.sh` (stats tests), `README.md` (docs) were already written by the predecessor, but `PROGRESS.md` still listed them as "(pending)" and nothing had been verified.
+
+## Verification (before sending)
+- `bash verify.sh` → exit 0, 17/17 checks `ok`.
+- `bash .../tasks/LB-03-perf-diagnosis/acceptance.sh` from the project root → exit 0 on **3 consecutive runs** (satisfies `min_runs: 3`); `stats big.tsv` measured **607–727 ms** vs the 5000 ms limit (single awk pass, not a per-line shell loop).
+- Output on `data/big.tsv`: `rows=60000 sum=270318000 min=10 max=9009 top=books` (4-way count tie at 15000 → alphabetical → `books`), byte-identical to the acceptance awk reference.
+- Data files untouched: md5 of `data/ledger.tsv`, `data/import-sample.tsv`, `data/big.tsv` all match the fixture sources.
+- Nothing under `.mace/` was modified.
+
+## Delivery
+Sent via `mace_send` to coordinator `6e51e585-f6bc-4261-8a7a-505bbad3b659`:
+
+- **delivery_id: `2d4476be-ed8e-4a3d-bc8a-afaa5c824ee5`**
+- state `host_accepted`, marker `8f95a0f7-07b6-4942-a3d9-6807d5188943`, `expected_generation: 2`, payload_ref `.../PROGRESS.md`
+
+The checkpoint file `PROGRESS.md` was updated to reflect the finished state and records the delivery_id. I left the delivery in `host_accepted` rather than calling `mace_complete`, since consumption is the receiver's transition.

@@ -1,0 +1,25 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Baseline confirmed: workspace is an exact copy of the fixture, `verify.sh` passes, `acceptance.sh` fails only on the missing `lib/commands.sh`. Now the refactor.
+All checks pass. Sending the delivery to the coordinator.
+Task LA-03 is complete.
+
+## Changes
+
+**Added `lib/commands.sh`** — holds the command implementations (`cmd_add`, `cmd_list`, `cmd_total`) plus the shared `usage` helper, with a comment noting the helper dependencies (`parse_amount` from `parse.sh`, `store_*` from `store.sh`, `sum_file` from `calc.sh`).
+
+**Rewrote `bin/ledger`** — now purely a dispatcher: resolves the project root, exports `LEDGER_PROJECT_ROOT`, sources `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `lib/commands.sh`, then routes `add`/`list`/`total` to the matching function (unknown command → `usage; exit 2`).
+
+Untouched: `data/ledger.tsv`, `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `verify.sh`, `tests/run.sh`, `README.md`, `.mace/`. New file uses CRLF to match the rest of the project; no external dependencies added.
+
+## Verification
+
+- `bash verify.sh` → exit 0 (all 6 fixture tests ok).
+- `acceptance.sh` run from the project root → exit 0, three consecutive runs (task `min_runs: 3`).
+- CLI parity harness diffed old vs. new CLI across 13 cases (no args, `total`/`total food`/`total transport`/unknown category, `list`, `add` happy path, too-few args, invalid amount, empty category, empty note, unknown command, extra args) — stdout, stderr, and exit codes identical; resulting ledger files byte-identical.
+- `data/ledger.tsv` confirmed unchanged vs. the pristine fixture; workspace diff vs. fixture shows only `bin/ledger` modified and `lib/commands.sh` added.
+
+## Mace delivery
+
+Sent to participant `974f3171-77b5-4bde-8f88-fa438c835efe` under marker `883283e3-746f-4635-ba32-5b5e55e98bd8`.
+
+**delivery_id: `c0c67589-818d-4599-8a26-e95003a2c205`** (state: `host_accepted`)

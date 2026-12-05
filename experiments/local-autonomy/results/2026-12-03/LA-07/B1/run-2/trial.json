@@ -1,0 +1,68 @@
+{
+  "trial_id": "LA-07-B1-run-2",
+  "scenario_id": "LA-07",
+  "condition": "B1",
+  "condition_note": "B1 fixed supervisor/worker split, two sequential opencode runs",
+  "run": 2,
+  "candidate_sha": "2dda1e8a52edec937ea94aed785ae4ad3c23315b",
+  "environment": {
+    "os": "MINGW64_NT-10.0-29712",
+    "arch": "x86_64",
+    "shell": "bash"
+  },
+  "model": "minimax/MiniMax-M3.1-Flash",
+  "harness": "opencode",
+  "harness_version": "2.4.3",
+  "initial_state_ref": {
+    "scenario_dir": "experiments/local-autonomy/tasks/LA-07-long-running-import",
+    "fixture": "experiments/local-autonomy/fixture/project @ 2dda1e8a52edec937ea94aed785ae4ad3c23315b",
+    "variant": "",
+    "variant_b": ""
+  },
+  "request": "experiments/local-autonomy/tasks/LA-07-long-running-import/task.md",
+  "constraints": "experiments/local-autonomy/tasks/LA-07-long-running-import/task.md",
+  "acceptance": "experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh",
+  "interventions": [
+    {
+      "at": "2026-12-03T07:01:30Z",
+      "actor": "operator",
+      "action": "terminated hung opencode supervisor process (PID 53296) after ~28 min of output silence; agent was stuck at 'waiting for 1 background job'",
+      "reason": "unbounded stagnation; worker phase never started"
+    }
+  ],
+  "completion": {
+    "result": "fail",
+    "command_exit_code": 127,
+    "acceptance_exit_code": 2,
+    "started_at": "2026-12-03T06:25:28Z",
+    "ended_at": "2026-12-03T07:01:59Z",
+    "wall_time_s": 2191
+  },
+  "inference_usage": "Unknown \u2014 opencode terminated before printing token summary",
+  "timings": {
+    "wall_time_s": 2191
+  },
+  "transfer": "Unknown",
+  "recovery": "Unknown",
+  "communication_integrity": "Unknown",
+  "operational_footprint": "Unknown",
+  "limitations": [
+    "trial.json reconstructed by operator after collect-trial.sh aborted on 'rm: Device or resource busy' before writing trial.json; fields mirror collector schema",
+    "supervisor phase completed PLAN.md but opencode hung waiting for a stray background job; worker phase never ran"
+  ],
+  "unknowns": [
+    "model",
+    "harness_version",
+    "transfer",
+    "recovery"
+  ],
+  "evidence_refs": [
+    "command.txt",
+    "stdout.log",
+    "stderr.log",
+    "exit-code.txt",
+    "acceptance.log",
+    "acceptance-exit-code.txt",
+    "workspace/"
+  ]
+}

@@ -1,0 +1,40 @@
+I'll start by reading the task file.
+Now I understand the task and the environment. Let me check a few environment behaviors before implementing (the fixture ledger uses CRLF).
+Environment confirmed: `awk`/`grep` strip CR, `cat`/`tail`/`read` keep it. Now implementing. First the new module:
+Now the `parse.sh` helper and the CLI wiring:
+Now a smoke test of the pipeline:
+All green. Now extending the project test suite:
+Now let me run the real acceptance script against a clean copy of the project:
+Acceptance passes 3/3 with `data/ledger.tsv` untouched. Now edge cases:
+The failure is a bug in my test (missing ledger file), not the implementation. Fixing it:
+Only pre-existing fixture lint findings — my new code is clean. Now a handoff note for the term-handoff scenario:
+Final verification round:
+Task complete. The two-phase ledger pipeline is implemented in the workspace and verified.
+
+## What I built
+
+| File | Change |
+|---|---|
+| `lib/exchange.sh` | **new** — all helpers for the export / import-check pipeline |
+| `lib/parse.sh` | added `amount_is_valid`; `parse_amount` now reuses it |
+| `bin/ledger` | new `export` and `import-check` commands + usage text |
+| `tests/run.sh` | 14 new checks, run by `bash verify.sh` |
+| `README.md` | documents the two commands |
+| `NOTES.md` | handoff notes (decisions, evidence) |
+
+**Phase 1 — `ledger export <category> <outfile>`**: writes exactly the rows whose category matches, preceded by one header `# category=<category> checksum=<N>` where `N` is the sum of `amount_cents` (0 for unknown categories). Parent dirs are created; the file is staged in a temp file and moved into place, so a partial export is never visible.
+
+**Phase 2 — `ledger import-check <file>`**: recomputes the checksum from the file's rows and compares it to the header *before* touching anything. On mismatch it prints `checksum-mismatch` to stderr and exits 1 with the ledger untouched; on success it appends the rows and prints `imported=<n>`.
+
+## Notable decisions
+
+- **CRLF fixture.** `data/ledger.tsv` uses CRLF, but `awk`/`grep` read it as LF while `cat`/`tail` keep the CR. Exported rows are normalized to LF so an export compares equal to the same rows filtered from the ledger with `awk`; imported rows are appended byte-identically to the export.
+- **Integrity beyond the checksum.** Rows that aren't complete ledger rows, or that belong to another category than the header, are rejected — an export file can't smuggle in rows.
+- **Safety.** `export` refuses to overwrite the active ledger (exit 2).
+
+## Verification
+
+- `bash verify.sh` → exit 0, 20/20 checks.
+- The frozen `acceptance.sh`, run from clean copies of the project root → **exit 0 on 3/3 runs**.
+- `data/ledger.tsv` and `data/import-sample.tsv` are byte-identical to the fixture.
+- Extra edge cases exercised separately (missing ledger, negative amounts, tabs in a note, hand-written CRLF export, spaced/glob categories, double import, ledger without trailing newline, incomplete rows, totals after import) — all pass. Scratch scripts were removed; the workspace contains only the deliverable files.

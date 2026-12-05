@@ -1,0 +1,38 @@
+I'll start by reading the task file.
+Now I understand the format. Let me check the remaining fixture details and then implement.
+Investigation complete. Key findings: the ledger is a **CRLF-terminated**, header-less, 4-column TSV with a **duplicate row**. Now implementing.
+Now the CLI wiring:
+Now the tests:
+Now the README documentation of the investigation findings:
+Now cleaning up scratch files and running full verification:
+Environment quirk (native Windows `grep` reading MSYS pipes), not an implementation issue. Let me refine the check and add more edge cases:
+All checks pass. Cleaning up scratch files and reviewing the final state:
+LA-06 is complete. The workspace is clean (no scratch files) and all checks pass.
+
+## Investigation findings
+
+Reading `data/ledger.tsv` (raw bytes via `od`/`cat -A`) turned up four things that drive the implementation:
+
+| Finding | Detail | Consequence for `stats` |
+|---|---|---|
+| **CRLF line endings** | Every line ends `\r\n` (not `\n`) | The parser must strip the trailing CR, otherwise the last column is polluted — and a 3-column row ends up with a dirty category |
+| **No header row** | Line 1 is data (`2024-01-05 1200 food lunch`) | Row count = line count, no header to skip |
+| **Duplicate row** | Lines 1 and 6 are byte-identical | Rows are counted as-is (7 rows, `amount` 9100 — not 6/7900) |
+| **Malformed rows exist** | `data/import-sample.tsv` has a non-numeric amount (`abc`) and a missing category | Stats must tolerate them instead of crashing |
+
+## Changes
+
+- **`lib/calc.sh`** — new `stats_file <file>`: one `awk` pass that strips the CR, skips blank lines, counts rows, sums only well-formed integer amounts, counts distinct non-empty categories, and takes min/max of `YYYY-MM-DD` dates (lexicographic order == calendar order for zero-padded ISO). A missing file yields zero stats.
+- **`bin/ledger`** — new `cmd_stats` using `store_path`, so `LEDGER_FILE` is honoured; registered in the `case` dispatch and in `usage`.
+- **`tests/run.sh`** — 5 new tests: exact output on a pristine copy, CRLF-vs-LF equivalence, `LEDGER_FILE` override, malformed-row tolerance, empty ledger.
+- **`README.md`** — documented the format findings and the `stats` contract.
+
+## Verification
+
+- `bash verify.sh` → 11/11 ok, exit 0
+- `bash bin/ledger stats` → exactly `rows\t7 / amount\t9100 / categories\t3 / oldest\t2024-01-03 / newest\t2024-01-09`, byte-identical to the spec, exit 0
+- `acceptance.sh` → exit 0 on 3 consecutive runs (`min_runs: 3`)
+- `data/ledger.tsv` confirmed unchanged (`cmp` against the fixture)
+- Also checked: runs from another cwd, honours `LEDGER_FILE`, missing file → zeros/exit 0, extra args ignored, unknown command still exits 2
+
+One environment note: the shell here is `cmd.exe`, so `;`/`|`/`&&` need care — I used single-quoted `bash -c` and temporary scripts rather than `;`-chained commands. Also, the native Windows `grep` in `PATH` errors when reading an MSYS pipe (`rc=2`), so my checks capture to a variable first; the shipped code avoids that pattern entirely.

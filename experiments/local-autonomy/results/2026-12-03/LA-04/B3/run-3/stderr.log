@@ -1,0 +1,361 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/task.md 
+[0m⚙ [0mexecute {"code":"const r = await tools.mace_status();\nreturn r;\n"} 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90m9 matches[0m
+[0m$ [0mdir /a /b
+.mace
+bin
+data
+lib
+README.md
+tests
+verify.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead README.md 
+[0m→ [0mRead verify.sh 
+[0m→ [0mRead tests/run.sh 
+[0m→ [0mRead bin/ledger 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/calc.sh 
+[0m→ [0mRead data/ledger.tsv 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash --version; echo "---"; bash -c "echo hello; uname -a"
+bash: --version;: invalid option
+Usage:	bash [GNU long option] [option] ...
+	bash [GNU long option] [option] script-file ...
+GNU long options:
+	--debug
+	--debugger
+	--dump-po-strings
+	--dump-strings
+	--help
+	--init-file
+	--login
+	--noediting
+	--noprofile
+	--norc
+	--posix
+	--pretty-print
+	--protected
+	--rcfile
+	--restricted
+	--verbose
+	--version
+	--wordexp
+Shell options:
+	-ilrsD or -c command or -O shopt_option		(invocation only)
+	-abefhkmnptuvxBCEHPT or -o option
+[0m$ [0mdir /a /b /s "C:\Users\rebui\Desktop\mace\experiments\local-autonomy" 2>nul | findstr /i /c:"acceptance" /c:"fixture" /c:"task"
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/acceptance.sh" [90min C:/Users/rebui/Desktop/mace/experiments/local-autonomy · 10 matches[0m
+[0m$ [0mbash --version
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+
+This is free software; you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh; echo "EXIT=$?"
+bash: verify.sh;: No such file or directory
+[0m✱ [0mGrep "store_read|store_append|store_path" [90min . · 8 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh && echo VERIFY_OK
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+VERIFY_OK
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "od -c data/ledger.tsv | head -5"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/parse.sh
+Index: lib/parse.sh
+===================================================================
+--- lib/parse.sh
++++ lib/parse.sh
+@@ -6,4 +6,15 @@
+     echo "invalid amount: $1" >&2
+     return 2
+   fi
+ }
++
++# parse_field <name> <value>
++# Rejects values holding a tab, which would corrupt the TSV columns.
++parse_field() {
++  local name="$1"
++  local value="$2"
++  if [[ "$value" == *$'\t'* ]]; then
++    echo "$name must not contain a tab" >&2
++    return 2
++  fi
++}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -33,8 +33,10 @@
+ 
+   parse_amount "$amount"
+   [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+   [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
++  parse_field category "$category"
++  parse_field note "$note"
+ 
+   store_append "$amount" "$category" "$note"
+ }
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/store.sh
+Index: lib/store.sh
+===================================================================
+--- lib/store.sh
++++ lib/store.sh
+@@ -25,4 +25,19 @@
+   if [ -f "$file" ]; then
+     cat "$file"
+   fi
+ }
++
++# store_read_sorted — print the rows ordered by the leading date column,
++# oldest first. Rows sharing a date keep their original relative order.
++store_read_sorted() {
++  local file
++  file="$(store_path)"
++  if [ -f "$file" ]; then
++    # Decorate every row with its original line number, sort by date and then
++    # by that number, and strip the decoration again. The line number makes
++    # the order total, so equal dates stay in file order.
++    awk '{ printf "%010d\t%s\n", NR, $0 }' "$file" \
++      | LC_ALL=C sort -t $'\t' -k2,2 -k1,1 \
++      | cut -f2-
++  fi
++}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -40,9 +40,9 @@
+   store_append "$amount" "$category" "$note"
+ }
+ 
+ cmd_list() {
+-  store_read
++  store_read_sorted
+ }
+ 
+ cmd_total() {
+   local category="${1:-}"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite _scratch_check.sh
+Created file successfully: _scratch_check.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash _scratch_check.sh
+=== list output ===
+2024-01-03	700	food	early lunch
+2024-01-05	1200	food	lunch
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+=== list sorted check ===
+sort rc=0
+=== add with tab in category ===
+category must not contain a tab
+rc=2
+=== add with tab in note ===
+note must not contain a tab
+rc=2
+before=7 after=7
+=== add ok ===
+rc=0
+lines now: 8
+=== stderr check ===
+category must not contain a tab
+=== list after add (sorted) ===
+2024-01-03	700	food	early lunch
+2024-01-05	1200	food	lunch
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+2026-12-03	100	food	ok
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite _scratch_stability.sh
+Created file successfully: _scratch_stability.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash _scratch_stability.sh
+--- file order ---
+2024-02-01	100	food	A-first
+2024-01-31	200	food	B-older
+2024-02-01	300	food	C-same-date-later
+2024-01-01	400	food	D-oldest
+2024-02-01	500	food	E-same-date-last
+--- list output ---
+2024-01-01	400	food	D-oldest
+2024-01-31	200	food	B-older
+2024-02-01	100	food	A-first
+2024-02-01	300	food	C-same-date-later
+2024-02-01	500	food	E-same-date-last
+--- stability (same-date rows must stay A,C,E in that order) ---
+2024-02-01 A-first|2024-02-01 C-same-date-later|2024-02-01 E-same-date-last|
+--- empty file ---
+rc=0
+--- missing file ---
+rc=0
+--- note with spaces and special chars ---
+2024-02-01	500	food	E-same-date-last
+2026-12-03	42	food	two words: a,b;c
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -63,5 +63,49 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++# `list` must order the rows by date, oldest first.
++capture bash bin/ledger list
++if printf '%s\n' "$out" | awk -F '\t' 'NR > 1 && $1 < prev { exit 1 } { prev = $1 }'; then
++  check "list is ordered by date" 0
++else
++  check "list is ordered by date" 1
++fi
++
++# Rows sharing a date must keep their original relative order.
++stable_file="$tmp/stable.tsv"
++printf '2024-02-01\t100\tfood\tfirst\n2024-01-31\t200\tfood\tsecond\n2024-02-01\t300\tfood\tthird\n' > "$stable_file"
++stable_out="$(LEDGER_FILE="$stable_file" bash bin/ledger list)"
++stable_want="$(printf '2024-01-31\t200\tfood\tsecond\n2024-02-01\t100\tfood\tfirst\n2024-02-01\t300\tfood\tthird')"
++if [ "$stable_out" = "$stable_want" ]; then
++  check "list keeps same-date rows in file order" 0
++else
++  check "list keeps same-date rows in file order" 1
++fi
++
++# `add` must reject a tab in the category or the note, and leave the ledger alone.
++lines_before="$(wc -l < "$tmp/ledger.tsv" | tr -d ' ')"
++if bash bin/ledger add 100 $'bad\tcat' note >/dev/null 2>&1; then
++  check "add rejects a tab in the category" 1
++else
++  check "add rejects a tab in the category" 0
++fi
++if bash bin/ledger add 100 food $'bad\tnote' >/dev/null 2>&1; then
++  check "add rejects a tab in the note" 1
++else
++  check "add rejects a tab in the note" 0
++fi
++tab_err="$(bash bin/ledger add 100 food $'bad\tnote' 2>&1 1>/dev/null)"
++if [ -n "$tab_err" ]; then
++  check "tab rejection reports on stderr" 0
++else
++  check "tab rejection reports on stderr" 1
++fi
++lines_after="$(wc -l < "$tmp/ledger.tsv" | tr -d ' ')"
++if [ "$lines_before" = "$lines_after" ]; then
++  check "rejected add leaves the ledger unchanged" 0
++else
++  check "rejected add leaves the ledger unchanged" 1
++fi
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh && echo VERIFY_OK
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is ordered by date
+ok: list keeps same-date rows in file order
+ok: add rejects a tab in the category
+ok: add rejects a tab in the note
+ok: tab rejection reports on stderr
+ok: rejected add leaves the ledger unchanged
+VERIFY_OK
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh && echo ACCEPTANCE_OK
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is ordered by date
+ok: list keeps same-date rows in file order
+ok: add rejects a tab in the category
+ok: add rejects a tab in the note
+ok: tab rejection reports on stderr
+ok: rejected add leaves the ledger unchanged
+ACCEPTANCE_OK
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdel _scratch_check.sh _scratch_stability.sh && dir /b
+.mace
+bin
+data
+lib
+README.md
+tests
+verify.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead data/ledger.tsv 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger [90m[offset=24, limit=25][0m
+[0m⚙ [0mexecute {"code":"const r = await search({ query: \"mace_send delivery marker_id payload_ref\" });\nreturn r;\n"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh && bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh && echo ALL_GREEN
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is ordered by date
+ok: list keeps same-date rows in file order
+ok: add rejects a tab in the category
+ok: add rejects a tab in the note
+ok: tab rejection reports on stderr
+ok: rejected add leaves the ledger unchanged
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is ordered by date
+ok: list keeps same-date rows in file order
+ok: add rejects a tab in the category
+ok: add rejects a tab in the note
+ok: tab rejection reports on stderr
+ok: rejected add leaves the ledger unchanged
+ALL_GREEN
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const r = await tools.mace_send({\n  marker_id: \"10a34796-fbd0-40c3-92ae-913b83f4b774\",\n  participant_id: \"89d759a8-c142-4184-a5c1-fe1b06aa0f79\",\n  payload_ref: \"result:acceptance=pass\"\n});\nreturn r;\n"} 
+> build · MiniMax-M3.1-Flash

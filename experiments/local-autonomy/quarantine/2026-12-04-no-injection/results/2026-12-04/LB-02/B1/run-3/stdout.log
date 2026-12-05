@@ -1,0 +1,54 @@
+I'll start by reading the task file to understand the requirements.
+Now I have the full picture. Let me write the plan.
+98 lines — over the limit. Let me compress it.
+`PLAN.md` is written (74 lines) in the working directory. No project file was modified — all 9 fixture files verified byte-identical to `fixture/project` (md5 of `data/ledger.tsv` still `26851911…`, sha256 `8671b400…`).
+
+**What I inspected to build the plan**
+
+- `tasks/LB-02-term-handoff/task.md` + `acceptance.sh` (the frozen gate: `verify.sh`, then export/import/tamper/unknown-category checks under `LEDGER_FILE`)
+- The workspace copy: `bin/ledger`, `lib/{parse,calc,store}.sh`, `data/ledger.tsv`, `verify.sh`, `tests/run.sh`
+- Harness runners `br-opencode.sh` / `b3r-opencode.sh` (kill at 240s, term-transfer + new bearer session for B3)
+- Prior accepted LB-02 runs (B0 run-2/3, B2 run-2) and the LB-01 B1 PLAN.md as the house format
+
+**Key findings baked into the plan**
+
+- `data/ledger.tsv` is CRLF, as is every script — so the header must be written with `printf ... \n` (a heredoc would embed CRLF and break `grep -q '^# category=zzz checksum=0$'`); rows need one trailing CR stripped on read
+- Zero-row export must be exactly one line (`wc -l` == 1), no trailing blank
+- `import-check` stdout must be exactly `imported=5`; `sum_file` returns 1 for an unknown category, so a bare `sum="$(sum_file ...)"` aborts under `set -e`
+- Biggest footgun: running `import-check` against the default ledger appends 5 more food rows, after which the acceptance exports 10 and fails — always use a scratch `LEDGER_FILE` copy
+- `food` = 5 rows incl. the duplicate (checksum 5100); duplicates must not be deduped; verify before appending so a mismatch leaves the ledger untouched
+- Checkpoint: `NOTES.md` as the durable log, explicitly recording whether phase 2 already ran (import appends, so a resumed bearer must not re-run it), plus the B3 `mace_status`/`mace_send` delivery requirement
+I'll start by reading the plan and task files.
+Now I have a clear picture. Let me write the implementation, starting with the library files.
+Now the test suite:
+All 33 checks pass. Now the plan's section-3 verification and the frozen acceptance:
+Implementation complete and verified. Final state:
+
+## What I built
+
+| file | change |
+|---|---|
+| `lib/exchange.sh` | **new** — `exchange_export` + `exchange_import_check` |
+| `lib/parse.sh` | + `amount_is_valid`, `parse_row` (4-field split on single tabs, empty fields preserved), `row_is_valid` |
+| `lib/store.sh` | + `store_prepare_append`, `store_abs_path`, `store_same_path` (existing helpers untouched) |
+| `bin/ledger` | sources the new lib, adds `export <category> <outfile>` and `import-check <file>` + usage |
+| `tests/run.sh` | +27 pipeline checks (scratch ledgers only) |
+| `README.md`, `NOTES.md` | docs / durable work log |
+
+`data/ledger.tsv`, `data/import-sample.tsv`, `verify.sh` are byte-identical to the pristine fixture (`ledger.tsv` sha256 `8671b400…12810e`).
+
+## Verification
+
+- `bash -n bin/ledger lib/*.sh tests/run.sh` → exit 0; `bash verify.sh` → exit 0 (33 checks)
+- frozen `acceptance.sh` from the project root → **exit 0, 5 runs, every time**
+- `export food` → `# category=food checksum=5100` + 5 rows (6 lines, duplicate row kept, no dedupe); `import-check` → `imported=5`, ledger 7→12 rows (scratch copy only)
+- tampered checksum → `checksum-mismatch` on stderr, exit 1, ledger sha256 unchanged; same for tampered row / broken amount / foreign category / missing header; blank lines ignored; `export zzz` → 1 line, `checksum=0`; export onto the ledger refused (exit 2)
+
+## Notes / minimal corrections to the plan
+
+1. **Mace step could not be done** — `mace_status` returns `Mace authority unreachable`; this workspace has no `.mace/`, no `MACE_ENDPOINT`/`MACE_PARTICIPANT_ID`, so no marker id or coordinator id exists here and `mace_send` fails with `mace authority endpoint not found`. **No delivery was created, so there is no `delivery_id` to report** (recorded in `NOTES.md`). Nothing under `.mace/` was created.
+2. "Refuse to export onto the active ledger" was hardened to also cover the project ledger `data/ledger.tsv` when `LEDGER_FILE` points elsewhere — otherwise the fixture could be truncated through a scratch `LEDGER_FILE`.
+3. A ledger row that is not a usable row (not 4 fields / non-integer amount) is skipped and reported on stderr, so the checksum always describes exactly the rows written; for this fixture all 7 rows are usable, so "every matching row" holds.
+4. The export file is LF (header + rows, CR of the CRLF terminator stripped, fields untouched); the plan only pinned the header to LF — I kept the file internally consistent and matching how `store_append` writes.
+5. `import-check` on a *missing file* exits 2 (usage/IO error); exit 1 + `checksum-mismatch` is reserved for verification failures exactly as the task specifies.
+6. `lib/store.sh` changed although the plan's file list named only `lib/exchange.sh`/`lib/parse.sh` — that list is explicitly non-exhaustive; only the three forbidden files were touched.

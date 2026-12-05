@@ -1,0 +1,52 @@
+I'll start by reading the task file.
+Now let me check the environment (bash availability, version, line endings).
+Now I understand the fixture. Let me implement the pipeline. First, the new lib module:
+Now the CLI commands:
+The pipeline works. Now let me refine the failure semantics so every rejection uses the one documented message (`checksum-mismatch`), and add category integrity checking:
+Now let me add tests for the new commands:
+Interesting — MSYS2 tools differ on `\r` handling. Let me check which tools preserve it:
+Now I understand the platform's `\r` handling. Let me make the pipeline line-ending consistent (the fixture's own writer uses LF):
+All tests pass. Now let me run the real acceptance script against a copy of the project, exactly as the grader would:
+Let me refine the implementation — single-scan export (header and rows always consistent) and a stricter row check:
+Now the README:
+Let me test edge cases thoroughly:
+Both failures are bugs in my scratch test (wrong ledger files), not the implementation. Let me fix and re-run:
+All edge cases pass. Let me verify file consistency and review the final diff:
+Let me make blank lines non-fatal in the import (matching the fixture's `sum_file` which skips incomplete lines):
+Now let me clean up the scratch scripts and do a final review:
+There's a stray `ledger.tsv` in the project root — let me check its origin and remove it:
+Final verification — the fixture's own suite plus the task's acceptance script, run 3 times against a fresh copy:
+The implementation is complete. Here's a summary of the work:
+
+## What I built
+
+**`lib/exchange.sh`** (new) — the pipeline helpers, following the fixture's existing `lib/` module style:
+- `exchange_fields` — exact tab-splitting (no whitespace collapsing), so a note containing tabs survives a round trip
+- `exchange_row_ok` — validates a row is a complete ledger row (date, integer amount, non-empty category, non-empty note)
+- `exchange_select` / `exchange_sum` — select rows by exact category match and sum their `amount_cents`
+- `exchange_export` — writes the header `# category=<c> checksum=<N>` plus the matching rows; creates parent dirs; single scan so the checksum always describes the rows in the file
+- `exchange_import_check` — parses the header, re-computes the checksum from the rows, and only appends after verification
+
+**`bin/ledger`** — added `export <category> <outfile>` and `import-check <file>` (plus usage text).
+
+**`lib/parse.sh`** — added `amount_is_valid` (quiet integer check), reused by `parse_amount` and the new code.
+
+**`tests/run.sh`** — 15 new assertions (header/checksum, row count, row fidelity, nested output paths, empty export, import success, and four rejection cases).
+
+**`README.md`** — documented the pipeline.
+
+## Design decisions worth flagging
+
+- **Rejections all use the one documented message.** A tampered checksum, a garbled/missing header, a non-numeric amount, or a row from another category all print `checksum-mismatch` to stderr and exit 1, leaving the ledger untouched. Rows are buffered and validated *before* anything is appended, so a failed import never mutates the ledger.
+- **Line endings.** The fixture's `data/ledger.tsv` is CRLF while the tool's own writer (`store_append`) emits LF, and MSYS2's `awk`/`grep`/`sed` strip `\r` while `cat`/`tail`/bash `read` keep it. Exports therefore normalize to plain LF (matching what the platform's text tools see and how the tool writes rows); imports accept either style and append rows verbatim.
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` | exit 0 — 22/22 assertions ok |
+| task `acceptance.sh` from a fresh project copy | exit 0, **3/3 runs** (matches `min_runs: 3`) |
+| `data/ledger.tsv` | byte-identical to the original fixture (sha256 `8671B400…`) |
+| `shellcheck -x` on the new code | no findings (only pre-existing `lib/calc.sh` warnings) |
+
+I also ran 13 edge-case groups separately (missing ledger file, negative amounts, tabs in notes, CRLF files, relative output paths, categories with spaces/globs, usage errors, ledger-untouched-on-failure); all passed, and those scratch scripts were removed afterwards, so the workspace contains only the fixture plus `lib/exchange.sh`.

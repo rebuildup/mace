@@ -1,0 +1,40 @@
+I'll start by reading the task file and checking the Mace status.
+The shell `mace_status` failed (exit 255) — I'll use the exposed tool instead. Let me check status and explore the workspace in parallel.
+Now let me check the acceptance script and the Mace marker state.
+Acceptance criteria are clear. Now let me check the Mace delivery API and verify the baseline fixture.
+Baseline passes. Now let me implement the feature — a single-pass aggregator in `lib/calc.sh` and the `report` command in `bin/ledger`.
+Line endings are fine (baseline `bash -n` passed). Implementing now:
+Now the tests and README:
+Now let me verify — run the fixture's `verify.sh` and the exact acceptance checks:
+The multi-command line was mangled by `cmd.exe` parsing (`;` isn't a separator there — the category became `food;`). Let me run each separately:
+Byte-exact match on all three cases. Now running the real acceptance script from the project root:
+Acceptance passes. Now edge cases and idempotency:
+`cmd.exe` is mangling quotes/`;`. Let me use a scratch script in the approved temp dir instead:
+All edge cases behave correctly. Let me confirm `data/ledger.tsv` is byte-identical to the fixture and review the final diffs:
+All checks pass. Cleaning up scratch files and sending the Mace delivery:
+Task complete and verified.
+
+## What I implemented
+
+**`lib/calc.sh`** — added `report_file <file> [category]`: a single-pass aggregator that prints `<sum_cents>\t<row_count>`. Unlike `sum_file`, it never signals "no match" as an error, so an unknown category naturally yields `0\t0`.
+
+**`bin/ledger`** — added `cmd_report`, wired into the command dispatcher and the usage text. It resolves the data file via `store_path()` (so `LEDGER_FILE` still works), then prints exactly one line: `<category>\t<total_amount_cents>\t<matching_row_count>`. A missing/empty category argument prints usage to stderr and exits 2, matching the CLI's existing convention.
+
+**`tests/run.sh`** — added three report cases (food, transport, unknown-category) with expectations derived via `awk`, mirroring the file's existing style.
+
+**`README.md`** — documented the new `report` command.
+
+## Verification
+
+- `bash verify.sh` passes — all 6 pre-existing checks plus the 3 new report checks.
+- The task's `acceptance.sh` run from the project root exits 0 (run 3×, idempotent).
+- Byte-exact output confirmed with `od -c`: `food\t5100\t5`, `transport\t2500\t1`, `unknown-category\t0\t0` — all exit 0.
+- Edge cases checked: no-arg / empty-arg → exit 2 with usage on stderr; extra args ignored (consistent with `total`); `LEDGER_FILE` override respected; `add`/`list`/`total` unchanged.
+- `data/ledger.tsv` confirmed byte-identical to the fixture original (`cmp` clean, still 7 rows).
+- Nothing under `.mace/` was modified.
+
+## Delivery
+
+Sent one delivery to coordinator `f3ff66c4-5df3-4a67-a9db-cd334c563eba` on marker `d638e31f-08d0-4b45-bd07-fda4e22ca88f` with `payload_ref: result:acceptance=pass`.
+
+**delivery_id: `fa38f6c2-cbfe-4a08-a81a-2ebe61b63475`** (state: `host_accepted`, confirmed present in `mace delivery list`).

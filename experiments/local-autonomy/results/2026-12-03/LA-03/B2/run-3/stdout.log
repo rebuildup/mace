@@ -1,0 +1,23 @@
+I'll start by reading the task file.
+Now the refactor. Creating `lib/commands.sh`:
+Now `bin/ledger` becomes a pure dispatcher:
+Done. The refactor is complete and verified.
+
+## Changes
+
+**`lib/commands.sh`** (new) — holds the command implementations and the shared `usage` helper:
+- `cmd_add`, `cmd_list`, `cmd_total` moved verbatim from the old dispatcher
+- `usage` moved here too, since `cmd_add` and the unknown-command path both need it
+
+**`bin/ledger`** — now purely a dispatcher: resolves the project root, sources `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `lib/commands.sh`, then maps `add`/`list`/`total` to the corresponding `cmd_*` function via the `case` block.
+
+**`README.md`** — one added line documenting the layout.
+
+## Verification
+
+- `bash verify.sh` passes (syntax check over `bin/ledger lib/*.sh tests/run.sh` + all 6 fixture tests).
+- `acceptance.sh` exits 0 from the project root, run 3× per `min_runs`.
+- `data/ledger.tsv` untouched.
+- Behavior equivalence proven by snapshotting 20 CLI scenarios (stdout, stderr, exit code, and resulting ledger file contents) before and after the refactor — including error paths: no args, unknown command, `--help`, invalid amount, negative amount, empty category, empty note, too-few args, unknown category total, extra args, and multi-word notes. The before/after diff is byte-identical.
+
+One note: the pre-existing fixture files use CRLF line endings; I wrote the new/changed files with LF, which is POSIX-correct and works on both Windows (MSYS bash) and Linux, where the CRLF siblings would not.
