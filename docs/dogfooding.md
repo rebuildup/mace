@@ -274,8 +274,8 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | --- | --- | --- | --- |
 | Windows | plugin install→doctor→hook→delivery→session bind→watch auto-bind→wake | §5, §7, §9 | PASS |
 | WSL/Linux | build→on-demand authority→hook→plugin install→systemd service→復旧二経路 | §10 | PASS |
-| macOS | — | launchd backend は compile CI のみ | NOT RUN（実機なし） |
-| SSH 先 | SSH 越しに remote host で CLI→authority→hook→plugin install→doctor | §15 | PASS（WSL host 実測） |
+| macOS | CI artifact で install→plugin doctor→authority→hook | §16, §17 | PASS（CI）/ NOT RUN（実機・login 自動起動） |
+| SSH 先 | SSH 越しに remote host で CLI→authority→hook→plugin install→doctor | §15, §17 | PASS（WSL host 実測） |
 
 ### 正式対応ハーネスと接続手順（#316）
 
@@ -473,8 +473,9 @@ state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
    dev.mace.authority-<hash>.plist`（launchd、`gui/<uid>` domain）。
 - **NOT RUN（実機）/ CI PASS**: launchd backend は macOS runner の
   os-smoke（§16）で install→bootstrap→service-provided serve→
-  uninstall まで実測済み。実機での login 時自動起動は引き続き
-  NOT RUN。
+  uninstall まで実測済み。配布 artifact からの install→doctor→
+  authority→hook も §17 で実測済み。実機での login 時自動起動と
+  harness 実 session は引き続き NOT RUN。
 
 ### SSH 先
 
@@ -552,3 +553,52 @@ harness 実 session（claude/codex/opencode の SSH 先側 CLI）は未実施
 backend の回帰を恒常的に検出する。残る NOT RUN は「実機での OS
 login/再起動時の自動起動」のみ（CI runner は login セッションを
 模擬しない）。
+
+## 17. v0.0.3 配布 artifact smoke（2026-12-05, PR #336 / merge `208c792`）
+
+release 用 build job と同一の prebuilt binary を、Rust toolchain のない
+環境へ展開して通常の初回導入経路を検証する。`scripts/smoke-artifact.sh`
+が一時 HOME/state/project を作り、次を通す:
+
+1. `mace --version`
+2. `mace plugin install --harness opencode` → `plugin doctor`
+   （`version_skew:false` を確認）
+3. `mace marker list` による authority の on-demand spawn →
+   `authority status`（pid/port/version）
+4. `mace hook session-start` が `hookSpecificOutput` を返す
+
+CI run [47480012796](https://github.com/rebuildup/mace/actions/runs/47480012796)
+（head `2196b5b`, PR #336）で 4 target build + 3 OS artifact smoke が
+success。`github release` job は PR では意図どおり skip。
+
+| 環境 | artifact | 実測 |
+| --- | --- | --- |
+| ubuntu-26.04 | `mace-linux-x86_64` | `mace 0.0.3`、doctor skew=false、pid=2214/port=33299、hook context PASS |
+| Windows Server 2025 | `mace-windows-x86_64.exe` | `mace 0.0.3`、doctor skew=false、pid=1832/port=50011、hook context PASS |
+| macOS 26.7.2 arm64 | `mace-macos-aarch64` | `mace 0.0.3`、doctor skew=false、pid=2371/port=49173、hook context PASS |
+
+artifact の SHA256（GitHub Actions の download digest）:
+
+- linux-x86_64: `5244185069e68f56e1dc87cf0a11e10165ce7f0fd1b2f6a274cd09348a334fd2`
+- windows-x86_64: `81b75f39833471d58075ea981e20913a77d03e16b738075918c52d1c4852669f`
+- macos-aarch64: `126130bc1ec06112c78ad9555e88f865480d810c4659c47a1fe9ca728fc373b2`
+
+実機・実接続の追加証跡:
+
+- **Windows 実機**: `target/release/mace.exe`（0.0.3）で
+  `bash scripts/smoke-artifact.sh target/release/mace.exe 0.0.3` が PASS。
+- **WSL2 Ubuntu**: 上記 CI artifact を download し、WSL 内で同じ
+  smoke を実行して PASS。
+- **SSH 先**: Windows から WSL2 Ubuntu の sshd（port 2222）へ入り、
+  artifact と script を scp して remote host 上で smoke を実行し PASS
+  （remote pid=44565/port=43667）。§15 の source build 経路を、
+  配布 artifact 経路で再確認した。
+
+残る NOT RUN:
+
+- macOS 実機（Apple hardware）での login 時自動起動と harness 実
+  session。CI の macOS は artifact install→doctor→authority→hook まで。
+- crates.io publish 後の `cargo install mace-cli` smoke。release tag の
+  発行承認後に実施する（§14 の配布契約）。
+- Windows / macOS の literal reboot 後の自動起動（CI runner は login
+  セッションを模擬しない、§16）。
