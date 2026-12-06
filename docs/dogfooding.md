@@ -615,6 +615,23 @@ artifact の SHA256（GitHub Actions の download digest）:
   （remote pid=44565/port=43667）。§15 の source build 経路を、
   配布 artifact 経路で再確認した。
 
+### 現行 release head の CI artifact 再確認（2026-12-06, `c695936`）
+
+[binaries run #47653447434](https://github.com/rebuildup/mace/actions/runs/47653447434)
+で release-mode build された Windows / Linux artifact を download し、Windows
+実機、WSL2 Ubuntu、SSH alias `wsl-ubuntu` へ導入して `scripts/smoke-artifact.sh`
+を実行した。全環境で `mace 0.0.3`、OpenCode plugin install、doctor の
+`cli:true` / `version_skew:false`、authority の on-demand 起動、hook context を確認した。
+
+- Windows native `mace-windows-x86_64.exe`: SHA-256
+  `be0b1b075889d564a4e1cd18e4efb57a0d9f3f0ba3d97a437d50bb7106988a03` — PASS。
+- WSL2 Ubuntu と SSH 先 `wsl-ubuntu` は同じ `mace-linux-x86_64` artifact を使用。
+  SHA-256 `742ece1eb037f6bdf9a38f7e5c4890648542a6ff8fbdfe1623318e45ff92f786` — 両方 PASS。
+- `HOME` / `MACE_STATE_DIR` は smoke 用の一時領域へ分離した。これは配布 artifact
+  の導入・初回 hook smoke であり、実 harness native session の自動帰属や model response
+  の証跡ではない。WSL / SSH では実行時にスクリプトの CRLF を除き、scp 後に binary へ
+  実行権限を付与してから起動した。Actions artifact は公開済み GitHub Release asset ではない。
+
 残る NOT RUN:
 
 - local macOS workstation での配布版 install、login 時自動起動、harness
