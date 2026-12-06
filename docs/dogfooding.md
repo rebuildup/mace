@@ -274,7 +274,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | --- | --- | --- | --- |
 | Windows | §5, §7, §9, §12 と §19 — PASS。3 plugin が version 0.0.3 / skew=false | Codex 実 session は PASS。Claude Code は binding 後に認証切れ、OpenCode は binding 後に provider quota で wake 失敗（§19） | INCOMPLETE |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | 実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
-| macOS | §16, §17 — PASS（CI artifact） | NOT RUN。Apple hardware と実 harness session は未実施 | INCOMPLETE。login 自動起動も NOT RUN |
+| macOS | §16, §17 の artifact install と、#347 hosted runner の source-build/plugin doctor — PASS | hosted macOS runner で OpenCode の自動帰属→`session.find`→同一 session への wake exit 0 — PASS。local login 自動起動は NOT RUN | INCOMPLETE |
 | SSH 先 | remote `mace` / OpenCode v2.4.5 と plugin doctor — PASS。CLI present / skew=false | SSH 越しの実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
 
 ### 正式対応ハーネスと接続手順（#316）
@@ -350,11 +350,12 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   binding を確認した。Codex は auto-bind resume まで成功、Claude Code は
   OAuth 認証切れ、OpenCode は free provider の quota 到達で response まで
   完了していない。
-- WSL/Linux と SSH 先では配布 CLI、OpenCode v2.4.5 CLI、plugin を導入し、実
+- WSL/Linux と SSH 先では branch source の CLI、OpenCode v2.4.5 CLI、plugin を導入し、実
   OpenCode session の native ID 自動登録と `session.find` を確認した。
   `watch --auto-bind` は同一 session の resume command を dispatch したが、
-  free provider HTTP 429 で response 未完了。macOS 実機の native event / wake は
-  NOT RUN。
+  free provider HTTP 429 で response 未完了。hosted macOS runner では OpenCode
+  session の自動帰属と同一 session への wake（exit 0）を確認した（上記）。
+  local workstation の配布版導入と login 自動起動は NOT RUN。
 - `session.created` / SessionStart がIDを出さない場合や
   `MACE_PARTICIPANT_ID` が無い場合、binding は変化しない。
 - harness が別 ID を発行する fork/clear は新しい binding になる。session ID
@@ -616,8 +617,9 @@ artifact の SHA256（GitHub Actions の download digest）:
 
 残る NOT RUN:
 
-- macOS 実機（Apple hardware）での login 時自動起動と harness 実
-  session。CI の macOS は artifact install→doctor→authority→hook まで。
+- local macOS workstation での配布版 install、login 時自動起動、harness
+  session。hosted runner の source-built CLI による OpenCode session は §19。
+  CI の配布 artifact smoke は install→doctor→authority→hook まで。
 - crates.io publish 後の `cargo install mace-cli` smoke。release tag の
   発行承認後に実施する（§14 の配布契約）。
 - Windows / macOS の literal reboot 後の自動起動（CI runner は login
@@ -661,7 +663,7 @@ NOT RUN:
   失効（`provider.auth` 401）しているため、無料 provider での実 session
   （上表 2026-12-06）を live 証跡とする。plugin の runtime harness でも
   autostart 無効・endpoint 再利用を確認した。
-- macOS 実機・literal reboot 後の自動起動は §17 と同じ。
+- local macOS workstation の login 自動起動と literal reboot 後の復帰は §17 と同じ。
 
 ## 19. v0.0.3 native session ID 自動帰属 smoke（2026-12-06, #346 / PR #347）
 
@@ -719,6 +721,20 @@ PR #347 の作業 branch で確認した実環境結果。release-0-0-3 には�
 - 以前の hook protocol smoke は正式 hook JSON の重複冪等性・並行 session 解決を
   確認した補助証跡。今回の live OpenCode session 証跡とは区別する。
 
+### macOS hosted runner
+
+[PR #347 の GitHub Actions run](https://github.com/rebuildup/mace/actions/runs/47647447642)
+は `macos-26-arm64`（macOS 26.7.2）で Mace CLI を branch source から build し、
+公式 installer の OpenCode v2.4.5 と plugin を導入した。plugin doctor は
+`cli:true` / `version_skew:false`。実 `opencode run --standalone` の session
+`ses_db4bf10aaffeMtKAizckNEl1GM` が自動登録され、`session.find` で解決できた。
+test delivery に対する `watch --auto-bind` は同じ session ID へ resume を起動し、
+wake command は exit 0。test state は専用 `MACE_STATE_DIR` に隔離した。
+
+この証跡は hosted macOS 上の OpenCode session 帰属と wake を示す。配布 artifact
+から導入した Mace CLI での harness 実行と、local workstation の login 自動起動は
+確認していない。script は model response の本文を assertion に含めない。
+
 ### ローカル検証
 
 - `cargo fmt --all` — PASS
@@ -727,7 +743,7 @@ PR #347 の作業 branch で確認した実環境結果。release-0-0-3 には�
 - `cargo test --locked --target x86_64-pc-windows-msvc --target-dir target-346-test -p mace-cli plugin_bundle_uses_stable_home_cache_path` — PASS
 - WSL `cargo test --locked -p mace-cli plugin_bundle_uses_stable_home_cache_path` — PASS
 
-未完了: macOS Apple hardware の native hook / wake、Claude Code の認証復旧、
-OpenCode provider の利用可能化。crates.io publish と GitHub Release は #342 の
-承認後に実施する。
+未完了: local macOS workstation の配布版導入と login 自動起動、Claude Code の
+認証復旧、Windows / WSL / SSH 先での OpenCode provider 利用可能化。crates.io
+publish と GitHub Release は #342 の承認後に実施する。
 
