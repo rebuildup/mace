@@ -773,8 +773,8 @@ publish と GitHub Release は #342 の承認後に実施する。
 repo root で `mace authority status --json` を実行し、
 `host_version:0.0.3`、`running:true`、`service.installed:true`、
 `service.kind:startup-folder` を確認した。Windows Startup folder に launcher が
-存在し、launcher の実行先がインストール済み `mace 0.0.3` binary と一致して
-`authority serve` を起動することも内容から確認した。これは登録と現在の稼働状態の
-確認であり、Windows のログオン後・literal reboot 後の自動復帰は実証しない。
+存在する。launcher の内容から、インストール済み `mace 0.0.3` binary を実行し、
+`authority serve` を引数に渡すことも確認した。これは登録と現在の稼働状態の確認で
+あり、Windows のログオン後・literal reboot 後の自動復帰は実証しない。
 literal reboot は NOT RUN。
 

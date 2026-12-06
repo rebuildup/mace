@@ -24,7 +24,7 @@
   PR #349 では release mode で作成し Actions artifact として受け渡した macOS ARM64 CLI を一時 PATH に導入し、artifact smoke と OpenCode の native ID 帰属→`session.find`→同一 session への wake（exit 0）を確認した。この CI artifact は公開済み GitHub Release asset ではない。
   同じ merge head `c695936` の release-mode Windows / Linux artifact も Windows 実機、WSL2 Ubuntu、SSH 先へ導入した。run #47653447434 から取得した binary で `mace 0.0.3`、plugin doctor、authority、hook context smoke が PASS。これは初回 artifact install の証跡で、公開後の package / Release asset と native session wake の代替にはしない。
   artifact install の詳細は `docs/dogfooding.md` §17、native session の詳細は §19 に記録した。#317 の手動 bind 証跡は自動帰属の Proof に読み替えない。release PR #320 は草案で、v0.0.2（#141）の main merge と本 release の明示承認を待つ。
-  Windows native workstation の状態記録では `mace authority status --json` が `running:true`、`service.installed:true`、`kind:startup-folder` を報告した。Startup folder の launcher はインストール済み `mace 0.0.3` binary を使い、`authority serve` を起動する。これは現在の登録・稼働状態の確認で、literal reboot 後の復帰は NOT RUN（詳細: `docs/dogfooding.md` §20）。
+  Windows native workstation の状態記録では `mace authority status --json` が `running:true`、`service.installed:true`、`kind:startup-folder` を報告した。Startup folder の launcher はインストール済み `mace 0.0.3` binary を実行し、`authority serve` を引数に渡す。これは現在の登録・稼働状態の確認で、literal reboot 後の復帰は NOT RUN（詳細: `docs/dogfooding.md` §20）。
 
 ### G2 — v0.1.0: 本来の製品成立
 
