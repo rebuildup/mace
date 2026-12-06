@@ -2,6 +2,7 @@
 // tool that queries the local Mace authority endpoint and a session hook that
 // injects marker context. Requires `mace authority serve`.
 import { Plugin } from "@opencode/plugin"
+import { spawnSync } from "node:child_process"
 import * as net from "node:net"
 import * as fs from "node:fs"
 import * as path from "node:path"
@@ -9,10 +10,15 @@ import * as os from "node:os"
 
 const PROTOCOL_VERSION = 1
 
+// `process.cwd()` is the OpenCode server's working directory, which is not
+// necessarily the project directory when a background server is reused.
+// `ctx.location.directory` is the project location; setup stores it here.
+let projectDirectory = process.cwd()
+
 function endpointPath(): string {
   if (process.env.MACE_ENDPOINT) return process.env.MACE_ENDPOINT
   if (process.env.MACE_STATE_DIR) return path.join(process.env.MACE_STATE_DIR, "authority.json")
-  return path.join(process.cwd(), ".mace", "authority.json")
+  return path.join(projectDirectory, ".mace", "authority.json")
 }
 
 function readEndpoint(): { port: number } | null {
@@ -24,7 +30,63 @@ function readEndpoint(): { port: number } | null {
   }
 }
 
-function rpc(method: string, params: unknown, timeoutMs = 5000): Promise<unknown> {
+// On-demand authority bootstrap. The Rust hook path calls `daemon::ensure`;
+// the opencode plugin has no such helper, so a fresh project would otherwise
+// stay "unreachable" until the operator ran a CLI command manually. `marker
+// list` is an idempotent RPC command whose CLI path ensures the authority and
+// waits for it, so one bounded child invocation gives the plugin the same
+// first-use behaviour as hooks.
+const ENSURE_BUDGET_MS = 4000
+const ENSURE_THROTTLE_MS = 5000
+// `mace plugin install` replaces the empty literal with the absolute path of
+// the installing binary, so the plugin still finds Mace when the harness
+// server has a different PATH (or a broken shim) than the installing shell.
+const MACE_BIN_DEFAULT = "" // MACE_BIN_DEFAULT
+let lastEnsureMs = 0
+
+function autostartDisabled(): boolean {
+  const v = process.env.MACE_AUTHORITY_AUTOSTART
+  return v === "0" || v?.toLowerCase() === "false"
+}
+
+function ensureAuthority(force = false): void {
+  const now = Date.now()
+  if (!force && readEndpoint() !== null) return
+  if (now - lastEnsureMs < ENSURE_THROTTLE_MS) return
+  lastEnsureMs = now
+  if (autostartDisabled()) return
+  const run = (bin: string, timeout: number) =>
+    spawnSync(bin, ["marker", "list"], {
+      cwd: projectDirectory,
+      env: process.env,
+      timeout,
+      stdio: "ignore",
+      windowsHide: true,
+    })
+  const candidates = [
+    process.env.MACE_BIN,
+    MACE_BIN_DEFAULT,
+    "mace",
+    process.platform === "win32" ? "mace.exe" : undefined,
+  ].filter((v): v is string => !!v)
+  const deadline = Date.now() + ENSURE_BUDGET_MS
+  for (const bin of new Set(candidates)) {
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) break
+    const result = run(bin, Math.min(ENSURE_BUDGET_MS, remaining))
+    // A runnable binary that answered successfully is the one to use. A
+    // broken shim exits non-zero; keep trying the remaining candidates.
+    if (!result.error && result.status === 0) return
+  }
+}
+
+function isConnectFailure(err: unknown): boolean {
+  const code = (err as NodeJS.ErrnoException | undefined)?.code
+  return code === "ECONNREFUSED" || code === "ENOENT" || code === "EHOSTUNREACH"
+}
+
+function rpc(method: string, params: unknown, timeoutMs = 5000, allowEnsure = true): Promise<unknown> {
+  ensureAuthority()
   return new Promise((resolve, reject) => {
     const ep = readEndpoint()
     if (!ep) return reject(new Error("mace authority endpoint not found"))
@@ -54,6 +116,13 @@ function rpc(method: string, params: unknown, timeoutMs = 5000): Promise<unknown
     })
     sock.on("error", (e) => {
       clearTimeout(timer)
+      if (allowEnsure && isConnectFailure(e)) {
+        // Stale endpoint or no listener: run the CLI ensure once, then retry
+        // this RPC with a fresh endpoint read.
+        ensureAuthority(true)
+        rpc(method, params, timeoutMs, false).then(resolve, reject)
+        return
+      }
       reject(e)
     })
   })
@@ -154,6 +223,14 @@ async function sessionContext(deadline: number): Promise<{ text: string; shown: 
 export default Plugin.define({
   id: "mace",
   async setup(ctx) {
+    // V2 plugins run inside the server; resolve the project from the plugin
+    // location rather than the server process cwd.
+    const location = (ctx as any).location
+    const directory = location?.directory ?? location?.project?.directory
+    if (typeof directory === "string" && directory.length > 0) {
+      projectDirectory = directory
+    }
+
     // Custom tool: agents can query Mace state explicitly.
     await ctx.tool.transform((editor) => {
       editor.add({

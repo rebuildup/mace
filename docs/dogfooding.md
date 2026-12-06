@@ -307,7 +307,9 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   （§12）。
 - **opencode**: plugin file 配置型。`tools.mace_status()` tool と session
   hook を提供。session id は `ses_*` 形式で `session bind --namespace
-  opencode --session-ref ses_*` に使えることを §5 で実測済み。
+  opencode --session-ref ses_*` に使えることを §5 で実測済み。2026-12-06
+  以降は plugin が初回 tool 呼び出しで authority を on-demand spawn する
+  ため（§18）、事前の `authority ensure` は不要。
 - **MCP**: v0.0.x の plugin bundle は hook/tool 経路のみ。MCP server としての
   公開は v0.0.x 範囲外（M1 系が所有）。
 
@@ -602,3 +604,42 @@ artifact の SHA256（GitHub Actions の download digest）:
   発行承認後に実施する（§14 の配布契約）。
 - Windows / macOS の literal reboot 後の自動起動（CI runner は login
   セッションを模擬しない、§16）。
+
+## 18. opencode plugin の on-demand bootstrap（2026-12-06, Windows, PR #344）
+
+opencode plugin は endpoint file を読むだけで authority を起動せず、新規
+project では `mace_status` が `Mace authority unreachable (is mace authority
+serve running?).` を返していた。加えて OpenCode の background server は
+project 外の cwd で動くことがあり、`process.cwd()` 基準の `.mace` 解決が
+対象 project とずれる。
+
+PR #344（issue #343）の修正:
+
+- endpoint 不在または接続失敗時に `mace marker list` を bounded に 1 回
+  実行して authority を spawn し、RPC を再試行する（4s budget / throttle）。
+- project directory を `ctx.location.directory`（fallback:
+  `location.project.directory`）から解決する。
+- binary 候補を `MACE_BIN` → `mace plugin install` 時に埋め込む絶対 path →
+  `mace` → `mace.exe`（Windows）の順に試し、起動に成功した候補を採用する。
+- `MACE_AUTHORITY_AUTOSTART=0` で spawn を無効化する。
+- `mace plugin doctor` は埋め込み path だけが異なる plugin を stale と
+  誤判定しない。
+
+検証:
+
+| 経路 | 実測 |
+| --- | --- |
+| 実 opencode v2.4.4・非 standalone・新規 temp project | `mace_status` → `Mace: no markers registered. Streams: none.`、project 配下に `.mace/authority.json`（`host_version: 0.0.3`）を生成。session `ses_dba9821c0ffelYkOnWMOJheRD9` |
+| plugin を bun で直接ロード（新規 project） | authority を spawn し同じ応答 |
+| 同じ project で再実行 | `pid=40264` / `port=57143` を再利用（新規 spawn なし） |
+| `MACE_AUTHORITY_AUTOSTART=0` | `Mace authority unreachable (...)` を返し、`.mace` を生成しない |
+| install → doctor | `mace plugin install --harness opencode` 後、`plugin doctor --harness opencode --json` が `installed` / `version_skew:false` |
+| source install（Windows） | `cargo install --path crates/mace-cli --locked --root <temp>` が `mace 0.0.3` を導入し、`scripts/smoke-artifact.sh` が PASS（cli=true, skew=false） |
+
+NOT RUN:
+
+- 追加の opencode LLM session 再実行。保存済み OpenCode API key が失効
+  （`provider.auth` 401）したため、上記の成功 session を live 証跡とし、
+  autostart 無効・endpoint 再利用は plugin の runtime harness で確認した。
+- macOS 実機・literal reboot 後の自動起動は §17 と同じ。
+

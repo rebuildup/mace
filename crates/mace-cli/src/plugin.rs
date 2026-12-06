@@ -73,6 +73,40 @@ const BUNDLE: &[(&str, &str)] = &[
 ];
 
 const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode/mace.ts");
+const OPENCODE_BIN_LINE: &str = "const MACE_BIN_DEFAULT = \"\" // MACE_BIN_DEFAULT";
+
+/// Render the opencode plugin with the installing binary pinned as its default
+/// Mace path. Only the first occurrence (the real declaration) is replaced;
+/// the template also references the identifier elsewhere.
+fn render_opencode_plugin(exe: &str) -> String {
+    if exe.is_empty() {
+        return OPENCODE_PLUGIN.to_string();
+    }
+    let pinned = format!(
+        "const MACE_BIN_DEFAULT = {} // MACE_BIN_DEFAULT",
+        serde_json::to_string(exe).expect("path is valid UTF-8")
+    );
+    OPENCODE_PLUGIN.replacen(OPENCODE_BIN_LINE, &pinned, 1)
+}
+
+/// Reduce an installed plugin to the template form so `doctor` can tell a
+/// stale plugin from one that differs only by the pinned binary path.
+fn normalize_opencode_plugin(contents: &str) -> String {
+    contents
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("const MACE_BIN_DEFAULT =")
+                && line.contains("// MACE_BIN_DEFAULT")
+            {
+                OPENCODE_BIN_LINE
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
 
 fn cli_version() -> &'static str {
     env!("CARGO_PKG_VERSION")
@@ -322,7 +356,15 @@ fn install(harness: &str, source: Option<PathBuf>, json_out: bool) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             }
-            if let Err(e) = std::fs::write(&target, OPENCODE_PLUGIN) {
+            // Pin the installing binary as the plugin's default Mace path.
+            // The harness server may have a different PATH than the shell
+            // that ran `plugin install`, and a stale path is still overridden
+            // by MACE_BIN at runtime.
+            let exe = std::env::current_exe()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let plugin = render_opencode_plugin(&exe);
+            if let Err(e) = std::fs::write(&target, plugin) {
                 eprintln!("error: write {}: {e}", target.display());
                 return ExitCode::FAILURE;
             }
@@ -489,7 +531,10 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
             "opencode" => {
                 let p = opencode_plugin_path();
                 let (state, stale) = match std::fs::read_to_string(&p) {
-                    Ok(installed) if installed == OPENCODE_PLUGIN => {
+                    Ok(installed)
+                        if normalize_opencode_plugin(&installed)
+                            == normalize_opencode_plugin(OPENCODE_PLUGIN) =>
+                    {
                         (format!("installed: {}", p.display()), false)
                     }
                     Ok(_) => (
@@ -527,4 +572,46 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
         }
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opencode_plugin_pins_only_the_default_line() {
+        let rendered = render_opencode_plugin(r"C:\tools\mace.exe");
+        assert!(
+            rendered.contains(
+                "const MACE_BIN_DEFAULT = \"C:\\\\tools\\\\mace.exe\" // MACE_BIN_DEFAULT"
+            )
+        );
+        // The identifier is still referenced in the candidate list.
+        assert!(rendered.contains("MACE_BIN_DEFAULT,"));
+        assert!(!rendered.contains(OPENCODE_BIN_LINE));
+    }
+
+    #[test]
+    fn opencode_plugin_without_exe_is_the_template() {
+        assert_eq!(render_opencode_plugin(""), OPENCODE_PLUGIN);
+    }
+
+    #[test]
+    fn normalize_ignores_the_pinned_path() {
+        let rendered = render_opencode_plugin("/usr/local/bin/mace");
+        assert_eq!(
+            normalize_opencode_plugin(&rendered),
+            normalize_opencode_plugin(OPENCODE_PLUGIN)
+        );
+    }
+
+    #[test]
+    fn normalize_detects_a_real_edit() {
+        let mut edited = OPENCODE_PLUGIN.to_string();
+        edited.push_str("\n// local edit\n");
+        assert_ne!(
+            normalize_opencode_plugin(&edited),
+            normalize_opencode_plugin(OPENCODE_PLUGIN)
+        );
+    }
 }
