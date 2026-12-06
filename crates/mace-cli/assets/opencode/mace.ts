@@ -220,15 +220,44 @@ async function sessionContext(deadline: number): Promise<{ text: string; shown: 
   return { text: parts.join(" "), shown: dn.shown }
 }
 
+async function autoBindNativeSession(sessionRef: unknown): Promise<void> {
+  const participantID = process.env.MACE_PARTICIPANT_ID
+  if (typeof sessionRef !== "string" || sessionRef.trim().length === 0) return
+  if (!participantID || participantID.trim().length === 0) return
+  await rpc("admin.session.auto_bind", {
+    session_namespace: "opencode",
+    session_ref: sessionRef,
+    participant_id: participantID,
+  }, 3000)
+}
+
 export default Plugin.define({
   id: "mace",
   async setup(ctx) {
+    const eventController = new AbortController()
     // V2 plugins run inside the server; resolve the project from the plugin
     // location rather than the server process cwd.
     const location = (ctx as any).location
     const directory = location?.directory ?? location?.project?.directory
     if (typeof directory === "string" && directory.length > 0) {
       projectDirectory = directory
+    }
+
+    // OpenCode publishes session.created when a session starts. Context hooks
+    // below also bind on the first model request in case setup subscribed
+    // after an existing session was created.
+    const events = (ctx as any).event
+    if (events?.subscribe) {
+      void (async () => {
+        for await (const event of events.subscribe({
+          types: ["session.created"],
+          signal: eventController.signal,
+        })) {
+          try {
+            await autoBindNativeSession(event?.data?.sessionID)
+          } catch { /* session attribution must not block OpenCode */ }
+        }
+      })().catch(() => {})
     }
 
     // Custom tool: agents can query Mace state explicitly.
@@ -342,11 +371,36 @@ export default Plugin.define({
         },
       })
     })
-    // Inject marker context on session events where the hook API exposes it.
+    // The context hook is the supported V2 session boundary. It runs before
+    // model dispatch and supplies the native session ID for an idempotent
+    // binding if the session.created event was missed during plugin startup.
+    let contextHookRegistered = false
+    try {
+      const sessions = (ctx as any).session
+      if (sessions?.hook) {
+        await sessions.hook("context", async (event: any) => {
+          try {
+            await autoBindNativeSession(event?.sessionID)
+          } catch { /* session attribution must not block OpenCode */ }
+          const deadline = Date.now() + CONTEXT_BUDGET_MS
+          const { text, shown } = await sessionContext(deadline)
+          if (text) event.system.push({ type: "text", text })
+          // Returning the updated system context is the emission: acknowledge
+          // only deliveries actually included in the model request.
+          void ackShown(shown, deadline).catch(() => {})
+        })
+        contextHookRegistered = true
+      }
+    } catch { /* older plugin runtimes may not expose session hooks */ }
+
+    // Compatibility with plugin runtimes that expose the historical hook.
     try {
       const hooks = (ctx as any).hook
-      if (hooks?.session?.start) {
-        hooks.session.start(async () => {
+      if (!contextHookRegistered && hooks?.session?.start) {
+        hooks.session.start(async (event: any) => {
+          try {
+            await autoBindNativeSession(event?.sessionID ?? event?.sessionId)
+          } catch { /* session attribution must not block OpenCode */ }
           const deadline = Date.now() + CONTEXT_BUDGET_MS
           const { text, shown } = await sessionContext(deadline)
           // Returning the context is the emission: acknowledge the shown
@@ -357,6 +411,6 @@ export default Plugin.define({
         })
       }
     } catch { /* hook API shape may differ by version; tool still works */ }
-    return () => {}
+    return () => eventController.abort()
   },
 })

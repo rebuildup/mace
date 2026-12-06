@@ -267,6 +267,30 @@ fn context(deadline: Instant, ack: bool) -> Option<(String, Vec<Value>)> {
     }
 }
 
+fn native_session_ref(input: &Value) -> Option<&str> {
+    input
+        .get("session_id")
+        .and_then(Value::as_str)
+        .filter(|session_ref| !session_ref.trim().is_empty())
+}
+
+fn auto_bind_session(namespace: &str, input: &Value, deadline: Instant) {
+    let (Some(session_ref), Some(participant_id)) = (native_session_ref(input), self_participant())
+    else {
+        return;
+    };
+    let _ = try_rpc(
+        methods::method::ADMIN_SESSION_AUTO_BIND,
+        json!({
+            "session_namespace": namespace,
+            "session_ref": session_ref,
+            "participant_id": participant_id,
+        }),
+        deadline,
+        HOOK_RPC_CAP,
+    );
+}
+
 fn emit_context(event: &str, context: &str) {
     // Claude Code hookSpecificOutput shape; Codex accepts the same JSON
     // context fields for UserPromptSubmit-class events (verified at install
@@ -282,9 +306,12 @@ fn emit_context(event: &str, context: &str) {
 }
 
 /// `mace hook session-start`
-pub fn session_start() {
-    let _input = read_stdin();
+pub fn session_start(namespace: Option<&str>) {
+    let input = read_stdin();
     let deadline = Instant::now() + HOOK_BUDGET;
+    if let Some(namespace) = namespace.filter(|namespace| !namespace.trim().is_empty()) {
+        auto_bind_session(namespace, &input, deadline);
+    }
     match context(deadline, true) {
         Some((s, shown)) => {
             emit_context("SessionStart", &s);
@@ -338,4 +365,21 @@ pub fn stop() {
         eprintln!("[mace] {s}");
     }
     println!("{{}}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::native_session_ref;
+    use serde_json::json;
+
+    #[test]
+    fn reads_only_non_empty_native_session_ids() {
+        assert_eq!(
+            native_session_ref(&json!({"session_id": "s-1"})),
+            Some("s-1")
+        );
+        assert_eq!(native_session_ref(&json!({"session_id": "  "})), None);
+        assert_eq!(native_session_ref(&json!({})), None);
+        assert_eq!(native_session_ref(&json!({"sessionId": "s-1"})), None);
+    }
 }

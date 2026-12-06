@@ -122,7 +122,11 @@ enum Command {
 #[derive(Subcommand)]
 enum HookCmd {
     /// SessionStart hook.
-    SessionStart,
+    SessionStart {
+        /// Harness namespace used for automatic session attribution.
+        #[arg(long)]
+        namespace: Option<String>,
+    },
     /// UserPromptSubmit hook.
     PromptSubmit,
     /// Stop hook.
@@ -1010,7 +1014,7 @@ fn main() -> ExitCode {
         Command::Doctor => doctor(&ep, json_out),
         Command::Hook { cmd } => {
             match cmd {
-                HookCmd::SessionStart => hook::session_start(),
+                HookCmd::SessionStart { namespace } => hook::session_start(namespace.as_deref()),
                 HookCmd::PromptSubmit => hook::prompt_submit(),
                 HookCmd::Stop => hook::stop(),
             }
