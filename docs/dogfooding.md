@@ -263,19 +263,19 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 - **uninstall**: `mace authority uninstall` で unit 除去・`systemctl` 側も
   停止を確認。
 
-## 11. v0.0.3 実用化検証記録（2026-12-05, #316/#317/#318）
+## 11. v0.0.3 実用化検証記録（2026-12-06, #316/#317/#318/#346）
 
 実用化ゴール（#319）の環境別 Proof と、ハーネス正式接続・session 帰属の
 現状を集約する。PASS の証跡は §5/§7/§9/§10 および本節、未実施は NOT RUN。
 
 ### 環境別 Proof matrix
 
-| 環境 | 導入→通常開発経路 | 証跡 | 状態 |
+| 環境 | 導入・plugin doctor | native ID 自動登録 / auto-bind wake | 実用化 Goal の状態 |
 | --- | --- | --- | --- |
-| Windows | plugin install→doctor→hook→delivery→session bind→watch auto-bind→wake | §5, §7, §9 | PASS |
-| WSL/Linux | build→on-demand authority→hook→plugin install→systemd service→復旧二経路 | §10 | PASS |
-| macOS | CI artifact で install→plugin doctor→authority→hook | §16, §17 | PASS（CI）/ NOT RUN（実機・login 自動起動） |
-| SSH 先 | SSH 越しに remote host で CLI→authority→hook→plugin install→doctor | §15, §17 | PASS（WSL host 実測） |
+| Windows | §5, §7, §9, §12 と §19 — PASS。3 plugin が version 0.0.3 / skew=false | Codex 実 session は PASS。Claude Code は binding 後に認証切れ、OpenCode は binding 後に provider quota で wake 失敗（§19） | INCOMPLETE |
+| WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | 実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
+| macOS | §16, §17 — PASS（CI artifact） | NOT RUN。Apple hardware と実 harness session は未実施 | INCOMPLETE。login 自動起動も NOT RUN |
+| SSH 先 | remote `mace` / OpenCode v2.4.5 と plugin doctor — PASS。CLI present / skew=false | SSH 越しの実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
 
 ### 正式対応ハーネスと接続手順（#316）
 
@@ -289,6 +289,8 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
    on-demand spawn）。`mace authority install` で OS 常駐化（任意）。
 3. harness 実 session 起動 → hook（SessionStart/UserPromptSubmit/Stop）が
    `mace hook <event>` を呼び marker/delivery context を注入。
+   `MACE_PARTICIPANT_ID` が設定されていれば SessionStart hook が native
+   session ID を authority に登録する。
 4. delivery の native 遷移は hook の `native_accepted` ack と
    `mace watch --bind/--auto-bind` の wake command が担う。
 
@@ -296,7 +298,9 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 
 - **claude-code**: hook stdin の `session_id` で session を識別可能
   （resume は `--resume <id>` 系）。context 注入は `additionalContext`。
-  実 session での hook 発火・ack は §9 で実測済み。
+  実 session での hook 発火・ack は §9 で実測済み。2026-12-06 の #346 smoke
+  では native `session_id` の自動bindingまで確認し、resume は OAuth 認証切れで
+  完了しなかった（§19）。
 - **codex**: `codex plugin marketplace add` + `plugin add` で導入。
   2026-12-05 に release-0-0-3 head で `codex exec` 実 session を実測:
   session id `01a24209-…`、SessionStart hook 発火、project `.mace/` に
@@ -304,43 +308,57 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   bind（namespace=codex, 実 session id）→ `session find` →
   `watch --auto-bind` → `delivery send` → wake command dispatch
   （`{session_ref}` に実 codex session UUID が展開、exit=0）まで完遂
-  （§12）。
+  （§12）。#346 では SessionStart hook 起点の自動bindingと同じ session への
+  auto-bind resume も実測した（§19）。
 - **opencode**: plugin file 配置型。`tools.mace_status()` tool と session
-  hook を提供。session id は `ses_*` 形式で `session bind --namespace
-  opencode --session-ref ses_*` に使えることを §5 で実測済み。2026-12-06
+  hook を提供。session id は `ses_*` 形式。現行 OpenCode plugin API は
+  `session.created` の `data.sessionID` と context hook の `sessionID` を
+  公開する。plugin はこの ID を `opencode` namespace で登録する。2026-12-06
   以降は plugin が初回 tool 呼び出しで authority を on-demand spawn する
   ため（§18）、事前の `authority ensure` は不要。
 - **MCP**: v0.0.x の plugin bundle は hook/tool 経路のみ。MCP server としての
   公開は v0.0.x 範囲外（M1 系が所有）。
 
-### 自動セッション帰属（#317）
+### 自動セッション帰属（#317/#346）
 
-通常開発経路での帰属は **明示 bind → 自動解決** の 2 段で構成される:
+自動帰属は **native session ID → participant binding → 自動解決** の経路で構成される:
 
-- `mace session bind --namespace <harness> --session-ref <id>
-  --execution <uuid> [--participant <pid>]` で session binding を予約
-  （participant 未作成の executions が無い段階では `--participant` を付ける）。
+- Claude Code/Codex の SessionStart hook は stdin の `session_id` を、OpenCode
+  は `session.created` event の `data.sessionID` または context hook の
+  `sessionID` を取得する。
+- `MACE_PARTICIPANT_ID` が設定されている場合、hook は
+  `admin.session.auto_bind` を呼ぶ。authority が native session ごとの
+  UUID v4 execution ID と binding を作成する。
+- 同じ namespace/session ID/participant への再呼び出しは既存 binding を返す。
+  同一 participant の別 session は独立した binding として共存し、別
+  participant から同じ session への登録は拒否する。
+- participant または session ID が無い場合は自動登録しない。hook は
+  harness の fail-safe 契約を保つ。明示的な `mace session bind` は、custom
+  harness や運用上の補助経路として残る。
 - `mace watch --auto-bind <pid>` が起動時に `admin.session.find` で
   participant の active binding を解決し、delivery 到着時に
   `{session_namespace}`/`{session_ref}` を wake command へ展開する。
 - binding は authority DB（SQLite）に永続化されるため authority 再起動を
   跨いで維持される。released 済みは `session.find` の対象外。
 
-帰属できない境界（実装挙動と一致することを確認済み）:
+自動帰属の確認状態:
 
-- **hook からの session_id 自動取得は未実装**: hook は harness から
-  `session_id` を含む JSON を stdin で受け取るが session binding を
-  自動作成しない。通常経路では
-  operator/binding 側が `session bind` を実行する（§4 の宣言型モデル）。
-  hook payload の session_id を bind に自動接続する拡張は将来判断。
-- **session 識別子が取れない harness**: binding を作れないため auto-bind
-  対象外。`--bind` の明示指定か participant 未解決のまま運用。
-- **resume 後の session 変化**: harness が resume で新 session id を発行
-  した場合、旧 binding は stale になる。wake command 側の resume 戦略は
-  deployment 責務（`{session_ref}` placeholder に新 id を渡す運用）。
-- **同一 session への複数 binding**: `(namespace, session_ref)` の
-  unreleased binding は一意制約（INV-13）。同一 execution の再 bind は
-  旧 binding を自動 release する。
+- #317 の実機証跡は手動 `session bind` → `session.find` → `watch --auto-bind`
+  の経路を確認したもの。native ID 自動登録後の harness 実測は §19 に記録し、
+  手動 bind の証跡とは分ける。
+- Windows の Codex / Claude Code / OpenCode は実 hook から native ID の
+  binding を確認した。Codex は auto-bind resume まで成功、Claude Code は
+  OAuth 認証切れ、OpenCode は free provider の quota 到達で response まで
+  完了していない。
+- WSL/Linux と SSH 先では配布 CLI、OpenCode v2.4.5 CLI、plugin を導入し、実
+  OpenCode session の native ID 自動登録と `session.find` を確認した。
+  `watch --auto-bind` は同一 session の resume command を dispatch したが、
+  free provider HTTP 429 で response 未完了。macOS 実機の native event / wake は
+  NOT RUN。
+- `session.created` / SessionStart がIDを出さない場合や
+  `MACE_PARTICIPANT_ID` が無い場合、binding は変化しない。
+- harness が別 ID を発行する fork/clear は新しい binding になる。session ID
+  自体を participant identity や execution lifecycle の証拠として扱わない。
 
 ### 既知制約の集約
 
@@ -644,4 +662,72 @@ NOT RUN:
   （上表 2026-12-06）を live 証跡とする。plugin の runtime harness でも
   autostart 無効・endpoint 再利用を確認した。
 - macOS 実機・literal reboot 後の自動起動は §17 と同じ。
+
+## 19. v0.0.3 native session ID 自動帰属 smoke（2026-12-06, #346 / PR #347）
+
+PR #347 の作業 branch で確認した実環境結果。release-0-0-3 には未統合で、
+§12 の手動 bind 証跡を置き換えない。
+
+### Windows
+
+- `MACE_STATE_DIR` を通常の plugin cache と別の一時ディレクトリに指定して
+  Claude Code / Codex を再 install。bundle は既存の
+  `~/.local/share/mace/plugin-bundle` を更新し、Codex marketplace は同じ root
+  を再利用した。Claude Code plugin は 0.0.1 → 0.0.3 に update。
+- `mace plugin doctor --harness all --json` は Claude Code / Codex / OpenCode
+  がすべて installed、CLI present、`version_skew:false`。
+- **Codex 0.174.0**: Codex の Hooks review で Mace の SessionStart command
+  だけを個別に trust。`codex exec --json` が返した native thread ID
+  `01a24ae5-…` が `session.find` に `namespace=codex` として現れ、明示的な
+  `mace session bind` は不要だった。`watch --auto-bind` はその ID に対して
+  `codex exec resume` を起動し、Codex が `OK` を返して watch は exit 0。
+  テスト delivery の terminal cleanup は CLI で実施したため、この smoke は
+  hook 起点の帰属と auto-bind wake を Proof とし、自律的な結果記録の Proof
+  とはしない。Codex は marketplace 更新時に `rebuildup` / `res` 名の不一致を
+  表示したが、SessionStart hook と resume の実測は継続できた。
+- **OpenCode v2.4.5**: 実 `opencode run --standalone` が作成した
+  `ses_db5251dcdffeeGBGLwuPlS4Zz0` を plugin が自動登録し、`session.find` から
+  解決できた。watch は同 session の `opencode run --session` を起動したが、
+  free provider が HTTP 429（利用上限）を返し、wake command は exit 1。
+- **Claude Code 2.1.337**: 実 `claude -p` が作成した session ID
+  `567928bb-…` を SessionStart hook が自動登録した。watch も同じ ID へ
+  `claude -p --resume` を起動したが、OAuth session expired で応答できず exit 1。
+  実 hook / 自動bindingは PASS、モデル応答は認証復旧まで未完了。
+
+### WSL/Linux と SSH 先
+
+- Ubuntu WSL2 に branch source から `cargo install --path crates/mace-cli
+  --locked --root ~/.local --force` で `mace 0.0.3` を導入した。OpenCode v2.4.5
+  は[公式 CLI installer](https://opencode.ai/docs/)から導入し、
+  `mace plugin install --harness opencode` と doctor を実行した。
+  doctor は installed / `cli:true` / `version_skew:false`。
+- `~/.bashrc` の非対話 return より前に `~/.local/bin` と
+  `~/.opencode/bin` を追加する idempotent PATH setup を置いた。Windows からの
+  SSH alias `wsl-ubuntu` の通常 command shell で、両 CLI の version と plugin
+  doctor を確認した。
+- **WSL/Linux 実 session**: `opencode run --standalone` が作成した native ID
+  `ses_db4f8f04cffexRuQJ5E7791xiq` を OpenCode plugin event が自動登録し、
+  `session.find` に `namespace=opencode` として現れた。test delivery に対する
+  `watch --auto-bind` は同じ ID で `opencode run --session` を起動したが、
+  provider が HTTP 429（free usage limit）を返した。watch は dispatch を完了し、
+  isolated test delivery は `delivered` を確認後 CLI で `consumed` に cleanup。
+  model response は未完了。
+- **SSH 先実 session**: SSH の非対話 command から同じ OpenCode plugin が読み込まれ、
+  native ID `ses_db4f87627ffeyypOkZ1IrthX1D` が自動登録され `session.find` で解決。
+  `watch --auto-bind` は同 ID への resume command を起動したが、同じ provider
+  HTTP 429 で response 未完了。isolated test delivery は CLI で `consumed` にした。
+- 以前の hook protocol smoke は正式 hook JSON の重複冪等性・並行 session 解決を
+  確認した補助証跡。今回の live OpenCode session 証跡とは区別する。
+
+### ローカル検証
+
+- `cargo fmt --all` — PASS
+- `cargo test --locked -p mace-runtime auto_session_bind_is_idempotent_and_preserves_parallel_sessions` — PASS
+- `cargo test --locked --target x86_64-pc-windows-msvc -p mace-cli reads_only_non_empty_native_session_ids` — PASS
+- `cargo test --locked --target x86_64-pc-windows-msvc --target-dir target-346-test -p mace-cli plugin_bundle_uses_stable_home_cache_path` — PASS
+- WSL `cargo test --locked -p mace-cli plugin_bundle_uses_stable_home_cache_path` — PASS
+
+未完了: macOS Apple hardware の native hook / wake、Claude Code の認証復旧、
+OpenCode provider の利用可能化。crates.io publish と GitHub Release は #342 の
+承認後に実施する。
 

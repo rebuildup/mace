@@ -168,11 +168,11 @@ fn dirs_home() -> PathBuf {
 }
 
 fn plugin_cache_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("MACE_STATE_DIR") {
-        return Path::new(&dir).join("plugin-bundle");
-    }
-    dirs_home()
-        .join(".local")
+    plugin_cache_dir_for(&dirs_home())
+}
+
+fn plugin_cache_dir_for(home: &Path) -> PathBuf {
+    home.join(".local")
         .join("share")
         .join("mace")
         .join("plugin-bundle")
@@ -612,6 +612,14 @@ mod tests {
         assert_ne!(
             normalize_opencode_plugin(&edited),
             normalize_opencode_plugin(OPENCODE_PLUGIN)
+        );
+    }
+
+    #[test]
+    fn plugin_bundle_uses_stable_home_cache_path() {
+        assert_eq!(
+            plugin_cache_dir_for(Path::new("/home/example")),
+            Path::new("/home/example/.local/share/mace/plugin-bundle")
         );
     }
 }

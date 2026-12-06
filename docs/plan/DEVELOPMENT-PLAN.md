@@ -1,6 +1,6 @@
 # Mace 開発計画
 
-## 現行ゴール（2026-12-05、#319）
+## 現行ゴール（2026-12-06、#319）
 
 **Maceを日常の開発に組み込み、エージェントが共通の目的を保持したまま、ハーネスやデバイスを越えて自律的に仕事を継続できる製品にする。** v0.0.1 は公開済み（PR #91、main 56da35f、#99 還流済み）。v0.0.2 は release PR #141 で公開承認待ち。以下は開発順序と公開単位の決定であり、Concept v1.0・Technical Design Final の要求変更ではない。
 
@@ -14,11 +14,11 @@
 
 ### G1.5 — v0.0.3: 実用化（通常開発環境での日常利用）
 
-- #319 を追跡単位とし、#313〜#318 の work unit で配布・導入・常駐・更新・各ハーネス正式接続・自動セッション帰属を完成させる。対象環境は Windows・WSL/Linux・macOS・SSH 先の通常開発環境。
+- #319 を追跡単位とし、#313〜#318・#343・#346 の work unit で配布・導入・常駐・更新・各ハーネス正式接続・自動セッション帰属を完成させる。対象環境は Windows・WSL/Linux・macOS・SSH 先の通常開発環境。#317 は明示 session bind 後の自動解決を実証し、native session ID の hook 起点登録は #346 が所有する。
 - release-0-0-3 を統合系統とする。release-0-0-2 head から分岐した stacked release line であり、v0.0.2 の main merge 後に v0.0.3 固有差分のみを持つ。
 - 完了の Proof は、全実環境で配布物からの導入と通常開発経路（harness 起動→hook/MCP→delivery→wake/notify→session 帰属）からの動作証跡とする。未実施環境は NOT RUN とし PASS にしない。
 - 比較実験・評価の反復（#22 系）より本ゴールの利用環境完成を優先する。ただし #8・#22 の認定条件・Sign-off 要件と、M2/M3 各 Issue の受入条件は維持し、縮小しない。SSH 先の transport/host 常駐は #23・#24・#33、三 OS 配布の RC 検証は #40 が所有し、本ゴールはそれらの最小経路の切り分けと実用化 Proof を担当する。
-- 2026-12-06 現況: #313〜#318 と #343 は実装・配布 artifact smoke・opencode on-demand bootstrap まで完了（Windows 実機・WSL/Linux・macOS CI・SSH 先 PASS）。crates.io publish、macOS 実機、claude-code 実 session は NOT RUN。release PR #320 は草案で、v0.0.2（#141）の main merge と本 release の明示承認を待つ。証跡は `docs/release/v0.0.3-verification.md`。
+- 2026-12-06 現況: #313〜#318 と #343 の配布・導入・hook・手動 bind→wake smoke、および OpenCode on-demand bootstrap の既存証跡は `docs/release/v0.0.3-verification.md` に記録済み。#346 の実装は PR #347 でレビュー中。Windows では Codex の実 SessionStart→自動binding→`session.find`→`watch --auto-bind`→resume が動作し、Claude Code / OpenCode も実 hook から binding を確認した。WSL/Linux と SSH 先でも OpenCode v2.4.5 の実 session ID 自動登録と `session.find` を確認し、`watch --auto-bind` は同じ ID への resume を起動したが free provider HTTP 429 で model response は未完了。macOS 実機、Claude Code 認証復旧、crates.io publish は NOT RUN / 外部依存・承認待ち。各結果は `docs/dogfooding.md` §19 に分離し、#317 の手動 bind 証跡は自動帰属の Proof に読み替えない。release PR #320 は草案で、v0.0.2（#141）の main merge と本 release の明示承認を待つ。
 
 ### G2 — v0.1.0: 本来の製品成立
 
