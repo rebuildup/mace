@@ -784,6 +784,86 @@ impl SqliteStore {
         tx.commit().map_err(db_err)
     }
 
+    /// Ensures that a native harness session belongs to the declared
+    /// participant. The partial unique index makes repeated hook calls
+    /// idempotent without merging distinct native sessions into one execution.
+    pub fn auto_bind_session(
+        &self,
+        namespace: &str,
+        session_ref: &str,
+        participant_id: ParticipantId,
+        now: &str,
+    ) -> Result<(SessionBindingId, ExecutionId), StoreError> {
+        if namespace.trim().is_empty() || session_ref.trim().is_empty() {
+            return Err(StoreError::ConstraintViolation(
+                "session namespace and reference must be non-empty".into(),
+            ));
+        }
+
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let candidate_binding = SessionBindingId::new();
+        let candidate_execution = ExecutionId::new();
+        tx.execute(
+            "INSERT INTO session_bindings
+                (binding_id, session_namespace, session_ref, execution_id, participant_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(session_namespace, session_ref) WHERE released_at IS NULL DO NOTHING",
+            params![
+                candidate_binding.to_string(),
+                namespace,
+                session_ref,
+                candidate_execution.to_string(),
+                participant_id.to_string(),
+                now,
+            ],
+        )
+        .map_err(db_err)?;
+
+        let existing: (String, String, Option<String>, Option<String>) = tx
+            .query_row(
+                "SELECT sb.binding_id, sb.execution_id, sb.participant_id, e.participant_id
+                 FROM session_bindings sb
+                 LEFT JOIN executions e ON e.execution_id = sb.execution_id
+                 WHERE sb.session_namespace=?1 AND sb.session_ref=?2
+                   AND sb.released_at IS NULL",
+                params![namespace, session_ref],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .map_err(db_err)?
+            .ok_or_else(|| {
+                StoreError::Unavailable("native session binding was not persisted".into())
+            })?;
+
+        let binding_id = SessionBindingId::from_str(&existing.0)
+            .map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        let execution_id =
+            ExecutionId::from_str(&existing.1).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        for stored in [existing.2.as_deref(), existing.3.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            let stored =
+                ParticipantId::from_str(stored).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            if stored != participant_id {
+                return Err(StoreError::ConstraintViolation(format!(
+                    "session {namespace}/{session_ref} is already bound to another participant"
+                )));
+            }
+        }
+        if existing.2.is_none() {
+            tx.execute(
+                "UPDATE session_bindings SET participant_id=?2
+                 WHERE binding_id=?1 AND released_at IS NULL AND participant_id IS NULL",
+                params![binding_id.to_string(), participant_id.to_string()],
+            )
+            .map_err(db_err)?;
+        }
+        tx.commit().map_err(db_err)?;
+        Ok((binding_id, execution_id))
+    }
+
     pub fn release_session(&self, binding_id: SessionBindingId) -> Result<(), StoreError> {
         let c = self.lock()?;
         c.execute(

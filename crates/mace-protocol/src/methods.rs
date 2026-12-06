@@ -38,6 +38,7 @@ pub mod method {
     pub const ADMIN_PARTICIPANT_GET: &str = "admin.participant.get";
     pub const ADMIN_TARGET_GET: &str = "admin.target.get";
     pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
+    pub const ADMIN_SESSION_AUTO_BIND: &str = "admin.session.auto_bind";
     pub const ADMIN_SESSION_GET: &str = "admin.session.get";
     pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
@@ -466,6 +467,22 @@ pub struct AdminSessionBindParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminSessionBindResult {
     pub binding_id: SessionBindingId,
+}
+
+/// `admin.session.auto_bind` — ensure that a native harness session is
+/// attached to the declared participant. Repeated calls for the same
+/// (namespace, session_ref, participant) return the existing binding.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionAutoBindParams {
+    pub session_namespace: String,
+    pub session_ref: String,
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionAutoBindResult {
+    pub binding_id: SessionBindingId,
+    pub execution_id: ExecutionId,
 }
 
 /// `admin.session.get` — resolve the active native session for an execution,

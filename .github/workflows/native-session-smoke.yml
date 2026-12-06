@@ -1,0 +1,36 @@
+name: native-session-smoke
+
+on:
+  pull_request:
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - crates/mace-core/**
+      - crates/mace-cli/**
+      - crates/mace-protocol/**
+      - crates/mace-runtime/**
+      - scripts/smoke-opencode-native-session.sh
+      - .github/workflows/native-session-smoke.yml
+  workflow_dispatch:
+
+concurrency:
+  group: native-session-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  opencode-native-session:
+    name: OpenCode native session (macos-latest)
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup show
+      - name: Build mace-cli
+        run: cargo build -p mace-cli
+      - name: OpenCode native session attribution smoke
+        shell: bash
+        run: bash scripts/smoke-opencode-native-session.sh target/debug/mace

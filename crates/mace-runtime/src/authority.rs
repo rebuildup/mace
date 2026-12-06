@@ -283,6 +283,20 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .map_err(store_err)?;
             Ok(serde_json::to_value(AdminSessionBindResult { binding_id }).unwrap())
         }
+        methods::method::ADMIN_SESSION_AUTO_BIND => {
+            let p: AdminSessionAutoBindParams = parse(params)?;
+            let now = time::OffsetDateTime::now_utc()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_else(|_| "now".into());
+            let (binding_id, execution_id) = store
+                .auto_bind_session(&p.session_namespace, &p.session_ref, p.participant_id, &now)
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(AdminSessionAutoBindResult {
+                binding_id,
+                execution_id,
+            })
+            .unwrap())
+        }
         methods::method::ADMIN_SESSION_GET => {
             let p: AdminSessionGetParams = parse(params)?;
             let binding = store
@@ -1142,6 +1156,78 @@ mod tests {
         )
         .unwrap();
         assert!(none["binding"].is_null());
+    }
+
+    #[test]
+    fn auto_session_bind_is_idempotent_and_preserves_parallel_sessions() {
+        let (store, _mid) = store_with_marker();
+        let participant = ParticipantId::new();
+        let first_params = serde_json::json!({
+            "session_namespace": "codex",
+            "session_ref": "session-1",
+            "participant_id": participant,
+        });
+        let first = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            first_params.clone(),
+        )
+        .unwrap();
+        let repeated = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            first_params.clone(),
+        )
+        .unwrap();
+        assert_eq!(first["binding_id"], repeated["binding_id"]);
+        assert_eq!(first["execution_id"], repeated["execution_id"]);
+
+        let parallel = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "session-2",
+                "participant_id": participant,
+            }),
+        )
+        .unwrap();
+        assert_ne!(first["execution_id"], parallel["execution_id"]);
+
+        let bindings = call(
+            &store,
+            methods::method::ADMIN_SESSION_FIND,
+            serde_json::json!({"participant_id": participant}),
+        )
+        .unwrap();
+        let bindings = bindings["bindings"].as_array().unwrap();
+        assert_eq!(bindings.len(), 2);
+        assert!(bindings.iter().any(|b| b["session_ref"] == "session-1"));
+        assert!(bindings.iter().any(|b| b["session_ref"] == "session-2"));
+
+        let wrong_participant = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "session-1",
+                "participant_id": ParticipantId::new(),
+            }),
+        );
+        assert!(wrong_participant.is_err());
+        let bindings_after_conflict = call(
+            &store,
+            methods::method::ADMIN_SESSION_FIND,
+            serde_json::json!({"participant_id": participant}),
+        )
+        .unwrap();
+        assert_eq!(
+            bindings_after_conflict["bindings"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
     }
 
     /// `admin.session.find` resolves a participant's active session
