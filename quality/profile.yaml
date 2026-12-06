@@ -78,6 +78,9 @@ ci:
     pull_request: "full worker gate (fmt, clippy, test) on ubuntu/windows/macos"
     push_main: "same gate as post-merge health"
     workflow_dispatch: "manual full verification"
+    native_session_smoke: >-
+      path-filtered PR and manual macOS OpenCode 2.4.5 session attribution plus
+      watch dispatch; model response is outside the assertion
   resource_policy:
     concurrency_cancel_in_progress: true
     timeout_minutes: 20
