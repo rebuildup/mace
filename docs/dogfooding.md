@@ -778,3 +778,44 @@ repo root で `mace authority status --json` を実行し、
 あり、Windows のログオン後・literal reboot 後の自動復帰は実証しない。
 literal reboot は NOT RUN。
 
+## 21. local workstation の配布・常駐と harness 利用状況（2026-12-07）
+
+### macOS ARM64
+
+[Actions run #47661700198](https://github.com/rebuildup/mace/actions/runs/47661700198) で
+生成した macOS ARM64 artifact を取得し、実機の `~/.local/bin/mace` に導入した。
+archive SHA-256 は `6ed1591ee9707aef3db0985749135970a5b53e0447ee15854921b6959da31e9b`、
+展開した binary SHA-256 は `e91d383de22deec085839023ed056cb2ca28f25f524282e0f1564df48c720500`。
+`mace --version` は `mace 0.0.3` を返した。この Actions artifact は GitHub Release
+から公開された配布 asset ではない。
+
+実機の OpenCode plugin を `~/.config/opencode/plugins/mace.ts` に導入し、doctor で
+`cli:true` / `version_skew:false` を確認した。一時 `HOME` / `MACE_STATE_DIR` を使った
+artifact smoke では `mace 0.0.3`、authority の on-demand 起動、SessionStart hook の
+応答を確認した。hook は `Mace: no markers registered.` を返した。
+
+LaunchAgent は隔離 state で install し、plist の `RunAtLoad` / `KeepAlive`、
+`launchctl print` の running 状態、`mace authority status --json` の
+`running:true` / `service.installed:true` / `kind:launchd`、`mace marker list` を確認した。
+uninstall 後は launchd job、plist、対象 authority process が消失した。これは登録・
+起動・解除の実測であり、ログインまたは再起動後の自動復帰は確認していない。
+
+`agent opencode requesty` による native OpenCode session / wake は未完了だった。
+router が Infisical login を要求して待機し、OpenCode やモデルを呼ぶ前に試行を停止した。
+したがって native session ID の自動登録、delivery wake、モデル応答はこの実行からは
+主張しない。
+
+### Windows
+
+OpenCode plugin doctor が stale を報告したため、`mace plugin install --harness opencode`
+を実行して更新した。再実行した `mace plugin doctor --harness opencode --json` は
+`cli:true` / `version_skew:false` を返した。
+
+Windows の `agent opencode requesty` も Infisical secret を取得する前に
+「logged in details」がないというエラーで終了した。OpenCode session / model call は
+開始されず、wake response は未検証。Infisical login の復旧後に同じルートで再試行する。
+
+Windows Startup folder の登録・稼働状態は §20 のとおり。今回は literal reboot を
+行わないため、Windows の再起動後の復帰は NOT RUN。macOS の LaunchAgent についても
+login cycle は実施していない。
+
