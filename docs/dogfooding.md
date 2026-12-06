@@ -274,7 +274,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | --- | --- | --- | --- |
 | Windows | §5, §7, §9, §12 と §19 — PASS。3 plugin が version 0.0.3 / skew=false | Codex 実 session は PASS。Claude Code は binding 後に認証切れ、OpenCode は binding 後に provider quota で wake 失敗（§19） | INCOMPLETE |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | 実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
-| macOS | §16, §17 の artifact install と、#347 hosted runner の source-build/plugin doctor — PASS | hosted macOS runner で OpenCode の自動帰属→`session.find`→同一 session への wake exit 0 — PASS。local login 自動起動は NOT RUN | INCOMPLETE |
+| macOS | §16, §17 の artifact install と、#349 hosted runner の CI binary artifact install / plugin doctor — PASS | downloaded CI artifact で OpenCode の自動帰属→`session.find`→同一 session への wake exit 0 — PASS。local login 自動起動は NOT RUN | INCOMPLETE |
 | SSH 先 | remote `mace` / OpenCode v2.4.5 と plugin doctor — PASS。CLI present / skew=false | SSH 越しの実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
 
 ### 正式対応ハーネスと接続手順（#316）
@@ -725,18 +725,19 @@ macOS OpenCode smoke も [Actions run #47649520547](https://github.com/rebuildup
 
 ### macOS hosted runner
 
-[PR #347 の GitHub Actions run #47649520547](https://github.com/rebuildup/mace/actions/runs/47649520547)
-は merge commit `71d846a` 上で Mace CLI を source build し、公式 installer の
-OpenCode v2.4.5 と plugin を `macos-26-arm64`（macOS 26.7.2）へ導入した。
-plugin doctor は
-`cli:true` / `version_skew:false`。実 `opencode run --standalone` の session
-`ses_db4bf10aaffeMtKAizckNEl1GM` が自動登録され、`session.find` で解決できた。
-test delivery に対する `watch --auto-bind` は同じ session ID へ resume を起動し、
-wake command は exit 0。test state は専用 `MACE_STATE_DIR` に隔離した。
+[PR #349 の GitHub Actions run #47651824700](https://github.com/rebuildup/mace/actions/runs/47651824700)
+は release mode の macOS ARM64 CLI を build job で作り、Actions artifact として
+session job へ受け渡した。`macos-26`（macOS 26.7.2）の実行 job は artifact を
+一時 bin path に導入し、`mace --version` と `scripts/smoke-artifact.sh` を実行。
+`mace 0.0.3`、artifact smoke PASS、OpenCode v2.4.5 の plugin doctor
+（`cli:true` / `version_skew:false`）を確認した。
 
-この証跡は hosted macOS 上の OpenCode session 帰属と wake を示す。配布 artifact
-から導入した Mace CLI での harness 実行と、local workstation の login 自動起動は
-確認していない。script は model response の本文を assertion に含めない。
+実 `opencode run --standalone` の session `ses_db493f9a3ffeTxO8ZaWmyFdndh` が
+自動登録され、`session.find` で解決できた。test delivery に対する
+`watch --auto-bind` は同じ ID への wake command を実行し、exit 0。test state は
+専用 `MACE_STATE_DIR` に隔離した。この Actions artifact は公開済み GitHub Release
+asset や crates.io package ではない。script は model response 本文を assertion に
+含めず、local workstation の login 自動起動も確認していない。
 
 ### ローカル検証
 
