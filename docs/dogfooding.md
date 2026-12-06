@@ -667,8 +667,10 @@ NOT RUN:
 
 ## 19. v0.0.3 native session ID 自動帰属 smoke（2026-12-06, #346 / PR #347）
 
-PR #347 の作業 branch で確認した実環境結果。release-0-0-3 には未統合で、
-§12 の手動 bind 証跡を置き換えない。
+PR #347 の実装は 2026-12-06 に merge commit `71d846a` として release-0-0-3
+へ統合した。以下の実環境結果は PR head `0877b42` で確認した。merge commit 上の
+macOS OpenCode smoke も [Actions run #47649520547](https://github.com/rebuildup/mace/actions/runs/47649520547)
+で PASS し、§12 の手動 bind 証跡とは別に記録する。
 
 ### Windows
 
@@ -723,9 +725,10 @@ PR #347 の作業 branch で確認した実環境結果。release-0-0-3 には�
 
 ### macOS hosted runner
 
-[PR #347 の GitHub Actions run](https://github.com/rebuildup/mace/actions/runs/47647447642)
-は `macos-26-arm64`（macOS 26.7.2）で Mace CLI を branch source から build し、
-公式 installer の OpenCode v2.4.5 と plugin を導入した。plugin doctor は
+[PR #347 の GitHub Actions run #47649520547](https://github.com/rebuildup/mace/actions/runs/47649520547)
+は merge commit `71d846a` 上で Mace CLI を source build し、公式 installer の
+OpenCode v2.4.5 と plugin を `macos-26-arm64`（macOS 26.7.2）へ導入した。
+plugin doctor は
 `cli:true` / `version_skew:false`。実 `opencode run --standalone` の session
 `ses_db4bf10aaffeMtKAizckNEl1GM` が自動登録され、`session.find` で解決できた。
 test delivery に対する `watch --auto-bind` は同じ session ID へ resume を起動し、
