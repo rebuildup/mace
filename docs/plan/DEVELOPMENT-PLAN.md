@@ -1,6 +1,6 @@
 # Mace 開発計画
 
-## 現行ゴール（2026-12-06、#319）
+## 現行ゴール（2026-12-07、#319）
 
 **Maceを日常の開発に組み込み、エージェントが共通の目的を保持したまま、ハーネスやデバイスを越えて自律的に仕事を継続できる製品にする。** v0.0.1 は公開済み（PR #91、main 56da35f、#99 還流済み）。v0.0.2 は release PR #141 で公開承認待ち。以下は開発順序と公開単位の決定であり、Concept v1.0・Technical Design Final の要求変更ではない。
 
@@ -18,13 +18,15 @@
 - release-0-0-3 を統合系統とする。release-0-0-2 head から分岐した stacked release line であり、v0.0.2 の main merge 後に v0.0.3 固有差分のみを持つ。
 - 完了の Proof は、全実環境で配布物からの導入と通常開発経路（harness 起動→hook/MCP→delivery→wake/notify→session 帰属）からの動作証跡とする。未実施環境は NOT RUN とし PASS にしない。
 - 比較実験・評価の反復（#22 系）より本ゴールの利用環境完成を優先する。ただし #8・#22 の認定条件・Sign-off 要件と、M2/M3 各 Issue の受入条件は維持し、縮小しない。SSH 先の transport/host 常駐は #23・#24・#33、三 OS 配布の RC 検証は #40 が所有し、本ゴールはそれらの最小経路の切り分けと実用化 Proof を担当する。
-- 2026-12-06 現況: #313〜#318 と #343 の配布・導入・hook・手動 bind→wake smoke、および OpenCode on-demand bootstrap の証跡は `docs/release/v0.0.3-verification.md` に記録済み。#346 の実装は PR #347 で release-0-0-3 の merge commit `71d846a` に統合され、その commit の CI gate / traceability / OS smoke / artifact smoke / macOS OpenCode native-session smoke は PASS。
+- 2026-12-07 現況: #313〜#318 と #343 の配布・導入・hook・手動 bind→wake smoke、および OpenCode on-demand bootstrap の証跡は `docs/release/v0.0.3-verification.md` に記録済み。#346 の実装は PR #347 で release-0-0-3 の merge commit `71d846a` に統合され、その commit の CI gate / traceability / OS smoke / artifact smoke / macOS OpenCode native-session smoke は PASS。
   Windows では Codex の実 SessionStart→自動binding→`session.find`→`watch --auto-bind`→resume が動作し、Claude Code / OpenCode も実 hook から binding を確認した。WSL/Linux と SSH 先でも OpenCode v2.4.5 の実 session ID 自動登録と `session.find` を確認し、`watch --auto-bind` は同じ ID への resume を起動したが free provider HTTP 429 で model response は未完了。
-  GitHub-hosted macOS 26 arm64 runner では source-built Mace CLI と OpenCode v2.4.5 で plugin doctor、自動帰属、`session.find`、同一 session への wake（exit 0）を確認した。macOS CI artifact install は PASS、local workstation の harness 経路・login 自動起動は NOT RUN。Claude Code 認証復旧、crates.io publish は外部依存・承認待ち。
+  GitHub-hosted macOS 26 arm64 runner では source-built Mace CLI と OpenCode v2.4.5 で plugin doctor、自動帰属、`session.find`、同一 session への wake（exit 0）を確認した。local workstation の native OpenCode session / wake response とログイン後の復帰は未確認。local artifact の install / hook smoke と LaunchAgent 登録・稼働状態は後段の実測を参照。Claude Code 認証復旧、crates.io publish は外部依存・承認待ち。
   PR #349 では release mode で作成し Actions artifact として受け渡した macOS ARM64 CLI を一時 PATH に導入し、artifact smoke と OpenCode の native ID 帰属→`session.find`→同一 session への wake（exit 0）を確認した。この CI artifact は公開済み GitHub Release asset ではない。
   同じ merge head `c695936` の release-mode Windows / Linux artifact も Windows 実機、WSL2 Ubuntu、SSH 先へ導入した。run #47653447434 から取得した binary で `mace 0.0.3`、plugin doctor、authority、hook context smoke が PASS。これは初回 artifact install の証跡で、公開後の package / Release asset と native session wake の代替にはしない。
   artifact install の詳細は `docs/dogfooding.md` §17、native session の詳細は §19 に記録した。#317 の手動 bind 証跡は自動帰属の Proof に読み替えない。release PR #320 は草案で、v0.0.2（#141）の main merge と本 release の明示承認を待つ。
   Windows native workstation の状態記録では `mace authority status --json` が `running:true`、`service.installed:true`、`kind:startup-folder` を報告した。Startup folder の launcher はインストール済み `mace 0.0.3` binary を実行し、`authority serve` を引数に渡す。これは現在の登録・稼働状態の確認で、literal reboot 後の復帰は NOT RUN（詳細: `docs/dogfooding.md` §20）。
+  local macOS workstation では Actions run [#47661700198](https://github.com/rebuildup/mace/actions/runs/47661700198) の ARM64 artifact を `~/.local/bin/mace` に導入し、`mace 0.0.3`、OpenCode plugin install / doctor、authority on-demand 起動、SessionStart hook を含む artifact smoke が PASS。隔離した state で LaunchAgent を登録し、`RunAtLoad` / `KeepAlive`、`launchctl` の running 状態、`authority status`、marker list、uninstall 後の job / plist / process 消失を確認した。ログイン・再起動後の復帰は NOT RUN。artifact の実体は公開済み GitHub Release asset ではない（詳細: `docs/dogfooding.md` §21）。
+  local Mac の native OpenCode session / wake response は未完了。Mac と Windows の `agent opencode requesty` は Infisical secret 取得前のログイン状態確認で停止し、OpenCode session は開始されなかった。Windows workstation の OpenCode plugin は再 install 後 `version_skew:false` を確認した。WSL/Linux・SSH の従来の wake は free provider HTTP 429 で未完了。各経路の詳細と公開後検証の残件は `docs/release/v0.0.3-verification.md` に記録した。
 
 ### G2 — v0.1.0: 本来の製品成立
 
