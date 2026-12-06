@@ -815,8 +815,29 @@ stderr に出したが、install / uninstall の結果と独立した終了後�
 
 `agent opencode requesty` による native OpenCode session / wake は未完了だった。
 router が Infisical login を要求して待機し、OpenCode やモデルを呼ぶ前に試行を停止した。
-したがって native session ID の自動登録、delivery wake、モデル応答はこの実行からは
-主張しない。
+この実行から native session ID の自動登録、delivery wake、モデル応答は主張しない。
+
+#### OpenCode `session.created` event の自動帰属 smoke（2026-12-07）
+
+macOS 27.2.1 arm64、OpenCode v2.4.5、Mace 0.0.3 で、HOME / XDG directory /
+`MACE_STATE_DIR` / work directory を分離した OpenCode server を起動した。実機設定を
+隔離 config へ複製し、元ファイルとコピーの SHA-256 がともに
+`1ba772dba8e2345f2f95ca7f4a9a9d9c26bbbdf6f743578c365b00b811341aaf` であることを確認した。
+server log で Mace plugin の読み込みを確認した後、OpenCode server API の
+`session.create` を実行した。API response の ID は
+`ses_db3a61656ffelstoKjp7oFlLcb`。prompt や model 呼び出しは行っていない。
+
+participant `a3460000-0000-4000-8000-000000003462` を指定した
+`mace session find --participant <id> --json` は、namespace `opencode` の binding を
+1件返した。その native ID は作成した値と一致し、binding ID は
+`1ce57fa8-3f50-49dd-9b50-8b1f49f44056`、execution ID は
+`480a8a4f-33e3-4647-b2ee-596c9419e9c0`。この結果は正式な OpenCode server event から
+native ID を自動帰属した補助証跡である。
+
+作成操作は server API から行い、delivery の作成、
+`watch --auto-bind`、wake、provider response は実行していないため、local Mac の
+通常 TUI session start から wake response までの Proof は未完了。隔離 process を停止し、
+test state directory を削除した。
 
 ### Windows
 
