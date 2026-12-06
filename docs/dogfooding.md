@@ -764,6 +764,14 @@ asset や crates.io package ではない。script は model response 本文を a
 - `cargo test --locked --target x86_64-pc-windows-msvc --target-dir target-346-test -p mace-cli plugin_bundle_uses_stable_home_cache_path` — PASS
 - WSL `cargo test --locked -p mace-cli plugin_bundle_uses_stable_home_cache_path` — PASS
 
+2026-12-06 の Windows native workstation で repo root から `mace authority status --json`
+を実行し、`host_version:0.0.3`、`running:true`、`service.installed:true`、
+`service.kind:startup-folder` を確認した。Windows Startup folder に生成済み launcher
+も存在し、launcher の実行先は現在の `mace 0.0.3` binary と一致して
+`authority serve` を起動する。これは autostart 登録と稼働中 endpoint の状態証跡で
+あり、Windows のログオン後・literal reboot 後の自動復帰を実証しない。literal
+reboot は NOT RUN。
+
 未完了: local macOS workstation の配布版導入と login 自動起動、Claude Code の
 認証復旧、Windows / WSL / SSH 先での OpenCode provider 利用可能化。crates.io
 publish と GitHub Release は #342 の承認後に実施する。
