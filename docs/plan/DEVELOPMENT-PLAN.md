@@ -18,7 +18,7 @@
 - release-0-0-3 を統合系統とする。release-0-0-2 head から分岐した stacked release line であり、v0.0.2 の main merge 後に v0.0.3 固有差分のみを持つ。
 - 完了の Proof は、全実環境で配布物からの導入と通常開発経路（harness 起動→hook/MCP→delivery→wake/notify→session 帰属）からの動作証跡とする。未実施環境は NOT RUN とし PASS にしない。
 - 比較実験・評価の反復（#22 系）より本ゴールの利用環境完成を優先する。ただし #8・#22 の認定条件・Sign-off 要件と、M2/M3 各 Issue の受入条件は維持し、縮小しない。SSH 先の transport/host 常駐は #23・#24・#33、三 OS 配布の RC 検証は #40 が所有し、本ゴールはそれらの最小経路の切り分けと実用化 Proof を担当する。
-- 2026-12-05 現況: #313〜#318 は実装と配布 artifact smoke まで完了（Windows 実機・WSL/Linux・macOS CI・SSH 先 PASS）。crates.io publish と macOS 実機は NOT RUN。release PR #320 は草案で、v0.0.2（#141）の main merge と本 release の明示承認を待つ。証跡は `docs/release/v0.0.3-verification.md`。
+- 2026-12-06 現況: #313〜#318 と #343 は実装・配布 artifact smoke・opencode on-demand bootstrap まで完了（Windows 実機・WSL/Linux・macOS CI・SSH 先 PASS）。crates.io publish、macOS 実機、claude-code 実 session は NOT RUN。release PR #320 は草案で、v0.0.2（#141）の main merge と本 release の明示承認を待つ。証跡は `docs/release/v0.0.3-verification.md`。
 
 ### G2 — v0.1.0: 本来の製品成立
 
