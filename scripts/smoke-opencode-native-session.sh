@@ -43,6 +43,17 @@ mkdir -p "$state_dir" "$project_dir"
 export MACE_STATE_DIR="$state_dir"
 export MACE_PARTICIPANT_ID="$participant_id"
 
+cat > "$test_root/participant.json" <<EOF
+{
+  "participant_id": "$participant_id",
+  "binding_kinds": ["harness:opencode"],
+  "wait_refs": [],
+  "capability_profile_ref": "profile:mace-smoke",
+  "status": "registered"
+}
+EOF
+"$mace_bin" --json participant register "$test_root/participant.json"
+
 echo "Installing OpenCode CLI 2.4.5"
 curl -fsSL https://opencode.ai/v2/install -o "$test_root/install-opencode.sh"
 bash "$test_root/install-opencode.sh" --version 2.4.5 --no-modify-path
@@ -101,4 +112,15 @@ cat "$test_root/watch.log"
 [ "$watch_status" -eq 0 ] || { echo "mace watch failed: $watch_status" >&2; exit 1; }
 grep -Fq "session=opencode:$session_ref" "$test_root/watch.log" \
   || { echo "watch did not resolve the native session ID" >&2; exit 1; }
+if grep -Fq "[mace-watch] wake spawn failed delivery=$delivery_id" "$test_root/watch.log"; then
+  echo "watch could not start OpenCode for delivery $delivery_id" >&2
+  exit 1
+fi
+wake_result="$(grep -F "[mace-watch] wake exit=" "$test_root/watch.log" \
+  | grep -F "delivery=$delivery_id")" \
+  || { echo "watch did not report the wake command result for $delivery_id" >&2; exit 1; }
+if printf '%s\n' "$wake_result" | grep -Eq 'wake exit=(126|127) delivery='; then
+  echo "watch could not execute the OpenCode CLI" >&2
+  exit 1
+fi
 echo "PASS: native session binding and watch dispatch resolved $session_ref"
