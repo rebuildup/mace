@@ -787,7 +787,7 @@ literal reboot は NOT RUN。
 archive SHA-256 は `6ed1591ee9707aef3db0985749135970a5b53e0447ee15854921b6959da31e9b`、
 展開した binary SHA-256 は `e91d383de22deec085839023ed056cb2ca28f25f524282e0f1564df48c720500`。
 `mace --version` は `mace 0.0.3` を返した。この Actions artifact は GitHub Release
-から公開された配布 asset ではない。
+から公開された配布 asset ではない。実機は macOS 27.2.1 arm64。
 
 実機の OpenCode plugin を `~/.config/opencode/plugins/mace.ts` に導入し、doctor で
 `cli:true` / `version_skew:false` を確認した。一時 `HOME` / `MACE_STATE_DIR` を使った
@@ -799,6 +799,19 @@ LaunchAgent は隔離 state で install し、plist の `RunAtLoad` / `KeepAlive
 `running:true` / `service.installed:true` / `kind:launchd`、`mace marker list` を確認した。
 uninstall 後は launchd job、plist、対象 authority process が消失した。これは登録・
 起動・解除の実測であり、ログインまたは再起動後の自動復帰は確認していない。
+
+さらに別の隔離 endpoint `/tmp/mace-launchd-respawn-20261207-ff7a397f/state` で、
+`mace --endpoint <state>/authority.json authority install --json` による LaunchAgent を
+登録した。`launchctl print` と `ps` で PID `15041` と専用 DB / endpoint の引数を照合し、
+その process へ `SIGTERM` を送った。launchd が PID `15117` で再起動することを確認した。
+再起動後に `mace --endpoint <state>/authority.json authority status --json` が
+`running:true` / `service.installed:true` / `kind:launchd` を返した。
+`mace --endpoint <state>/authority.json authority uninstall --json` は
+`uninstalled:true` を返し、その後の確認で
+launchd job、plist、両 process、一時 state directory が存在しないことを確認した。
+install / uninstall 中に launchctl が `Boot-out failed: 5` / `Unload failed: 5` を
+stderr に出したが、install / uninstall の結果と独立した終了後確認は成功した。
+この smoke は常駐 process の再起動を実証するもので、login cycle は実施していない。
 
 `agent opencode requesty` による native OpenCode session / wake は未完了だった。
 router が Infisical login を要求して待機し、OpenCode やモデルを呼ぶ前に試行を停止した。
