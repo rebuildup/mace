@@ -21,6 +21,7 @@
 - 2026-12-06 現況: #313〜#318 と #343 の配布・導入・hook・手動 bind→wake smoke、および OpenCode on-demand bootstrap の証跡は `docs/release/v0.0.3-verification.md` に記録済み。#346 の実装は PR #347 で release-0-0-3 の merge commit `71d846a` に統合され、その commit の CI gate / traceability / OS smoke / artifact smoke / macOS OpenCode native-session smoke は PASS。
   Windows では Codex の実 SessionStart→自動binding→`session.find`→`watch --auto-bind`→resume が動作し、Claude Code / OpenCode も実 hook から binding を確認した。WSL/Linux と SSH 先でも OpenCode v2.4.5 の実 session ID 自動登録と `session.find` を確認し、`watch --auto-bind` は同じ ID への resume を起動したが free provider HTTP 429 で model response は未完了。
   GitHub-hosted macOS 26 arm64 runner では source-built Mace CLI と OpenCode v2.4.5 で plugin doctor、自動帰属、`session.find`、同一 session への wake（exit 0）を確認した。macOS CI artifact install は PASS、local workstation の harness 経路・login 自動起動は NOT RUN。Claude Code 認証復旧、crates.io publish は外部依存・承認待ち。
+  PR #349 では release mode で作成し Actions artifact として受け渡した macOS ARM64 CLI を一時 PATH に導入し、artifact smoke と OpenCode の native ID 帰属→`session.find`→同一 session への wake（exit 0）を確認した。この CI artifact は公開済み GitHub Release asset ではない。
   各結果は `docs/dogfooding.md` §19 に分離し、#317 の手動 bind 証跡は自動帰属の Proof に読み替えない。release PR #320 は草案で、v0.0.2（#141）の main merge と本 release の明示承認を待つ。
 
 ### G2 — v0.1.0: 本来の製品成立
