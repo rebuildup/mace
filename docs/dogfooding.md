@@ -768,3 +768,13 @@ asset や crates.io package ではない。script は model response 本文を a
 認証復旧、Windows / WSL / SSH 先での OpenCode provider 利用可能化。crates.io
 publish と GitHub Release は #342 の承認後に実施する。
 
+## 20. Windows native authority autostart の状態（2026-12-06）
+
+repo root で `mace authority status --json` を実行し、
+`host_version:0.0.3`、`running:true`、`service.installed:true`、
+`service.kind:startup-folder` を確認した。Windows Startup folder に launcher が
+存在する。launcher の内容から、インストール済み `mace 0.0.3` binary を実行し、
+`authority serve` を引数に渡すことも確認した。これは登録と現在の稼働状態の確認で
+あり、Windows のログオン後・literal reboot 後の自動復帰は実証しない。
+literal reboot は NOT RUN。
+
