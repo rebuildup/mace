@@ -630,16 +630,18 @@ PR #344（issue #343）の修正:
 | 経路 | 実測 |
 | --- | --- |
 | 実 opencode v2.4.4・非 standalone・新規 temp project | `mace_status` → `Mace: no markers registered. Streams: none.`、project 配下に `.mace/authority.json`（`host_version: 0.0.3`）を生成。session `ses_dba9821c0ffelYkOnWMOJheRD9` |
+| 実 opencode v2.4.4・非 standalone・新規 temp project（2026-12-06 再測、`opencode/deepseek-v4.1-flash-free`） | 同応答。session `ses_db5cdcf8ffeiGMIUMtX0nK0m3`、`pid=25116` / `port=55967` |
 | plugin を bun で直接ロード（新規 project） | authority を spawn し同じ応答 |
-| 同じ project で再実行 | `pid=40264` / `port=57143` を再利用（新規 spawn なし） |
-| `MACE_AUTHORITY_AUTOSTART=0` | `Mace authority unreachable (...)` を返し、`.mace` を生成しない |
+| 同じ project で再実行 | `pid=40264` / `port=57143` を再利用（新規 spawn なし）。2026-12-06 再測も `pid=25116` / `port=55967` のまま追加 spawn なし |
+| `MACE_AUTHORITY_AUTOSTART=0` | `Mace authority unreachable (...)` を返し、`.mace` を生成しない（`--standalone` で server 環境変数を継承させて実測。background server 再利用時は server 側の env が使われる） |
 | install → doctor | `mace plugin install --harness opencode` 後、`plugin doctor --harness opencode --json` が `installed` / `version_skew:false` |
 | source install（Windows） | `cargo install --path crates/mace-cli --locked --root <temp>` が `mace 0.0.3` を導入し、`scripts/smoke-artifact.sh` が PASS（cli=true, skew=false） |
 
 NOT RUN:
 
-- 追加の opencode LLM session 再実行。保存済み OpenCode API key が失効
-  （`provider.auth` 401）したため、上記の成功 session を live 証跡とし、
-  autostart 無効・endpoint 再利用は plugin の runtime harness で確認した。
+- 既定 provider（OpenCode API key）の LLM session 再実行。保存済み key が
+  失効（`provider.auth` 401）しているため、無料 provider での実 session
+  （上表 2026-12-06）を live 証跡とする。plugin の runtime harness でも
+  autostart 無効・endpoint 再利用を確認した。
 - macOS 実機・literal reboot 後の自動起動は §17 と同じ。
 
