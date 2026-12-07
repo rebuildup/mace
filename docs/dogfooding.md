@@ -274,7 +274,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | --- | --- | --- | --- |
 | Windows | §5, §7, §9, §12 と §19 — PASS。3 plugin が version 0.0.3 / skew=false | Codex 実 session は PASS。Claude Code は binding 後に認証切れ、OpenCode は binding 後に provider quota で wake 失敗（§19） | INCOMPLETE |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | 実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
-| macOS | §16, §17 の artifact install と、#349 hosted runner の CI binary artifact install / plugin doctor — PASS | downloaded CI artifact で OpenCode の自動帰属→`session.find`→同一 session への wake exit 0 — PASS。local login 自動起動は NOT RUN | INCOMPLETE |
+| macOS | §16/17/21 — local ARM64 artifact と3 harness plugin doctor は PASS | Claude Code / Codex 実 TUI hook→binding→`session.find` PASS。hosted OpenCode wake exit 0、local OpenCode API event binding PASS。agent-router wake は NOT RUN | INCOMPLETE |
 | SSH 先 | remote `mace` / OpenCode v2.4.5 と plugin doctor — PASS。CLI present / skew=false | SSH 越しの実 session の native ID 自動登録と `session.find` は PASS。`watch --auto-bind` は同じ ID を resume したが free provider 429 で応答未完了（§19） | INCOMPLETE |
 
 ### 正式対応ハーネスと接続手順（#316）
@@ -355,7 +355,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
   `watch --auto-bind` は同一 session の resume command を dispatch したが、
   free provider HTTP 429 で response 未完了。hosted macOS runner では OpenCode
   session の自動帰属と同一 session への wake（exit 0）を確認した（上記）。
-  local workstation の配布版導入と login 自動起動は NOT RUN。
+  local Mac では §21 の artifact install、Claude/Codex TUI の自動帰属、LaunchAgent process 再起動を確認した。OpenCode TUI を使う delivery wake と LaunchAgent の login/reboot は NOT RUN。
 - `session.created` / SessionStart がIDを出さない場合や
   `MACE_PARTICIPANT_ID` が無い場合、binding は変化しない。
 - harness が別 ID を発行する fork/clear は新しい binding になる。session ID
@@ -492,11 +492,11 @@ state 配置: endpoint `<cwd>/.mace/authority.json`（`$MACE_STATE_DIR`
 2. plugin install → doctor（手順は他 OS と同一）。
 3. `mace authority install` → `~/Library/LaunchAgents/
    dev.mace.authority-<hash>.plist`（launchd、`gui/<uid>` domain）。
-- **NOT RUN（実機）/ CI PASS**: launchd backend は macOS runner の
-  os-smoke（§16）で install→bootstrap→service-provided serve→
-  uninstall まで実測済み。配布 artifact からの install→doctor→
-  authority→hook も §17 で実測済み。実機での login 時自動起動と
-  harness 実 session は引き続き NOT RUN。
+- **部分 PASS / NOT RUN**: launchd backend は macOS runner の os-smoke（§16）で
+  install→bootstrap→service-provided serve→uninstall まで実測済み。実機では
+  §21 の配布 artifact install / authority / hook と Claude Code・Codex の
+  実 TUI SessionStart 自動帰属を確認した。LaunchAgent の login/reboot cycle、
+  OpenCode TUI からの delivery wake/provider response は NOT RUN。
 
 ### SSH 先
 
@@ -634,9 +634,10 @@ artifact の SHA256（GitHub Actions の download digest）:
 
 残る NOT RUN:
 
-- local macOS workstation での配布版 install、login 時自動起動、harness
-  session。hosted runner の source-built CLI による OpenCode session は §19。
-  CI の配布 artifact smoke は install→doctor→authority→hook まで。
+- local macOS workstation の配布 artifact install は §21 で PASS。Claude Code /
+  Codex の実 TUI hook 起点の native ID 自動帰属と `session.find` も確認した。
+  OpenCode は server API event の自動帰属を確認済み。OpenCode TUI からの通常
+  session start→delivery wake/provider response と login 時自動起動は NOT RUN。
 - crates.io publish 後の `cargo install mace-cli` smoke。release tag の
   発行承認後に実施する（§14 の配布契約）。
 - Windows / macOS の literal reboot 後の自動起動（CI runner は login
@@ -838,6 +839,41 @@ native ID を自動帰属した補助証跡である。
 `watch --auto-bind`、wake、provider response は実行していないため、local Mac の
 通常 TUI session start から wake response までの Proof は未完了。隔離 process を停止し、
 test state directory を削除した。
+
+#### Claude Code / Codex の実 TUI hook 自動帰属 smoke（2026-12-07）
+
+macOS 27.2.1 arm64 で Mace CLI 0.0.3、Claude Code 2.1.337、Codex CLI
+0.174.0、OpenCode v2.4.5 を使用した。`mace plugin doctor --json` は3 harness
+すべて `cli:true`、全体 `version_skew:false` を返した。検証は
+`/tmp/mace-session-proof.Wwno6T` の一時 work / `MACE_STATE_DIR` / authority で行い、既定 authority は
+使っていない。
+
+`claude-code` と `codex` の公式 plugin を Mace CLI から導入した。Claude Code の
+実 TUI 起動で SessionStart hook が発火し、participant
+`aa9568f5-63da-4879-902c-f00b4e427b5f` に native session ID を自動登録した。
+`mace session find` は namespace `claude-code`、session ref
+`72613bed-b3e6-42f2-9d5c-6040a8e00dc7`、binding
+`240400b7-6829-4ee2-aa84-f01353a251fe`、execution
+`696653ab-5c16-466e-9561-ddfbee6c2ed8` を返した。TUI は login を要求したため、
+prompt / model response は行っていない。
+
+Codex plugin の `SessionStart` / `UserPromptSubmit` / `Stop` は Codex CLI の
+`/hooks` 画面で個別に確認し、Mace plugin hook だけを trust / enable した。
+既存の user-config hook は変更していない。Codex CLI 0.174.0 では空の TUI 起動や
+`/status`・`/clear` では SessionStart が発火せず、最初の user turn の開始で発火した
+（[OpenAI Codex issue #54353](https://github.com/openai/codex/issues/54353)）。
+
+実 TUI で `Reply with exactly OK. Do not use tools.` を1回送り、Codex CLI の native route から
+`OK` が返った。Mace hook による auto-bind 後の `mace session find` は namespace
+`codex`、session ref `01a24e5a-6c54-7ed0-8570-bfe1c6cd1614`、binding
+`4d42e9e0-af4e-4bc3-9137-35a23768442f`、execution
+`cc49e023-2d9f-4488-b6f9-e983136d0604` を返した。この1件は Codex harness の実 turn
+smoke であり、選択中の `agent opencode requesty` を使った delivery wake / provider response
+ではない。
+
+この証跡で Claude Code / Codex の TUI 起動後の hook 起点自動帰属と `session.find` は PASS。
+Mac の OpenCode TUI、delivery 作成、`watch --auto-bind`、agent-router wake、provider response は
+未実施。Infisical login と LaunchAgent login/reboot cycle は別途確認する。
 
 ### Windows
 
