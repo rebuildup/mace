@@ -272,7 +272,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 
 | 環境 | 導入・plugin doctor | native ID 自動登録 / auto-bind wake | 実用化 Goal の状態 |
 | --- | --- | --- | --- |
-| Windows | §5, §7, §9, §12, §19, §22 — plugin doctor PASS。2026-12-08 の global `mace --version` は 0.0.3。binary SHA-256 は `ED1D407B973B3A543095D10A07D63E04FD6F52DAADF1507A341D7476BE7808D1` で、§17 の CI artifact digest とは異なる。稼働中 Mace process 13件を確認したため置換せず、isolated side-by-side 0.0.3 artifact で実タスクを実施 | Codex 実タスク→自動帰属→同 session wake→delivery `consumed` / result-ref と9 tests PASS。他 harness の hook/binding は §19 | INCOMPLETE。global binary の artifact provenance / literal reboot は未確認 |
+| Windows | §5, §7, §9, §12, §19, §22 — global user PATH / Startup launcher を release-source build `f8298c2` に更新。binary は `%LOCALAPPDATA%\Mace\versions\f8298c2\mace.exe`（SHA-256 `04C178F179D6127E58473DC2864E15314F0B843A883302BE69DF1B4D1A976006`）。旧 `mise` binary は保持 | 新 binary を使う Codex CLI 実タスクで SessionStart hook の自動帰属、`watch --auto-bind` による同 session wake、report 作成、delivery `0c7a9548-ddaa-4138-b40f-8016a280e7da` の `consumed` / result-ref まで PASS（詳細は下記）。隔離 proof の完了コマンドには明示 endpoint が必要だった | INCOMPLETE。稼働中 PID `34200` を保護するため Windows OpenCode plugin は未更新。literal reboot は NOT RUN |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | `agent opencode requesty` の2実タスクで同一 session を自動帰属。delivery wake、result-ref 回収、6 / 7 tests PASS（§22） | INCOMPLETE。配布 package / Release asset は未検証 |
 | macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | native Codex 2実タスクと global `~/.dotfiles` `agent` shim の通常 OpenCode session で実タスク→自動帰属→wake→delivery `consumed` / result-ref を確認。wake stdin 修正後の Mace binary も global path に更新済み | INCOMPLETE。独立 SSH host、Dotfiles branch の cross-device integration、LaunchAgent login/reboot は NOT RUN |
 | SSH 先 | alias `wsl-ubuntu` は `device-wsl` と同じ WSL2 host `UUU`。CLI / plugin doctor PASS | OpenCode agent-router run は約243秒で timeout exit 124、binding / delivery wake なし。Mac への `device-mac` SSH 経由タスクは macOS 行に記録 | INCOMPLETE。独立 SSH host は NOT RUN |
@@ -1010,6 +1010,43 @@ Mac global `~/.local/bin/mace` に配置し、version / digest を確認した�
 63718、共有 OpenCode server と session は維持し、再起動していない。Dotfiles PR #330 は Draft
 のままで、別端末への branch integration は独立した未完了作業である。
 
+### Windows global Mace を使う Codex 実タスクと wake / result 回収（2026-12-08）
+
+PR #356 の merge commit `bce3f6634feb9ed6818d664ede78bfcc0ebbf048` と同じソース（PR head
+`f8298c2`）から release build した `mace 0.0.3` を、versioned directory
+`%LOCALAPPDATA%\Mace\versions\f8298c2\mace.exe` に配置した。SHA-256 は
+`04C178F179D6127E58473DC2864E15314F0B843A883302BE69DF1B4D1A976006`。User PATH にこの directory
+を `mise\shims` より前に追加し、`Get-Command mace` と `mace --version` が新しい binary を選ぶことを確認した。
+
+Windows Startup folder の `MaceAuthority-2587addc.vbs` も Mace CLI の
+`authority install` で同じ versioned binary を指すよう更新した。旧 launcher の backup は
+`%LOCALAPPDATA%\Mace\backups\MaceAuthority-2587addc.vbs.before-f8298c2` に保存した。既存の
+`mise\cargo\bin\mace.exe`（SHA-256
+`ED1D407B973B3A543095D10A07D63E04FD6F52DAADF1507A341D7476BE7808D1`）は置換していない。
+
+更新前から動いている shared authority PID `23656` と OpenCode server PID `34200` は停止・再起動せず、
+利用者が再起動しない指定も維持した。隔離証明 authority は PID `47432` で起動した。Codex tool shell
+から既定 endpoint が見えず `.mace` に on-demand authority PID `46796` も生成されたが、そこでの配送完了は
+`not found` となった。実タスクは別の隔離 endpoint に限定し、既存プロセスへ接続しなかった。
+
+新しい global PATH を先頭にした Codex CLI `0.174.0` の `codex exec --json --cd` で、既存の
+`mace-346-wt` から #346 修正を調査する実タスクを実行した。SessionStart hook が worker
+`7254ef65-5bdf-4a3d-a386-70fce2cdee12` の native session を自動登録し、`mace session find` は
+binding `c15dc159-b603-472b-880c-272cfb60d2d2` / session
+`01a2522b-3116-7993-a54b-66fd34074521` を返した。Coordinator
+`287e5eeb-653c-4a9c-9e78-74b47d889bd9` から delivery
+`0c7a9548-ddaa-4138-b40f-8016a280e7da` を送り、`watch --auto-bind` が同じ Codex session を再開した。
+Codex は `.tmp/windows-global-mace-e2e-report.md` を作成し、読み戻し後に versioned global binary と
+隔離 endpoint を指定して `delivery complete` を実行した。watch / Codex resume は exit 0、
+`delivery get` は `state=consumed` と result-ref `file:.tmp/windows-global-mace-e2e-report.md` を返した。
+report SHA-256 は `3E1CA0CEC2DA948744158887AFC7E1A46D4B612C80E70E8C535DA0A7583B19F0`。
+
+この task では tests は実行していない。Codex tool shell に proof 用 `MACE_STATE_DIR` が継承されない
+ため、隔離 worktree の default `.mace` ではなく explicit `--endpoint` を使った。通常の project `.mace`
+endpoint がある session の伝播までは証明していない。Windows OpenCode plugin doctor は
+`version_skew=true` のまま。稼働中 OpenCode が plugin directory の変更を hot reload する可能性を避け、
+`~/.config/opencode/plugins/mace.ts` は更新していない。Windows literal reboot は利用者指定により NOT RUN。
+
 ### SSH alias `wsl-ubuntu`
 
 SSH alias `wsl-ubuntu` と `device-wsl` は hostname `UUU`、WSL2 Linux kernel を返し、同じ
@@ -1027,6 +1064,9 @@ Codex CLI は未導入だった。
   まで完了。macOS では native Codex session で同じ経路を完了した。
 - 独立した SSH host からの session auto-binding / wake / result 回収は NOT RUN。既知の
   `wsl-ubuntu` / `device-wsl` は同じ WSL2 host だった。
+- Windows global binary は user PATH と Startup launcher に反映済み。新規 Codex CLI task で自動帰属、
+  `watch --auto-bind` wake、report 作成、delivery `consumed` / result-ref まで PASS。隔離 state を使う
+  completion command では explicit endpoint が必要だった。OpenCode plugin 更新と literal reboot は NOT RUN。
 - Mac global `~/.dotfiles` `agent` shim の既存 OpenCode session で実タスク→auto-bind→wake→
   `consumed` / result-ref は PASS。stdin 継承の停止原因は PR #356 で修正済み。Dotfiles PR #330 の
   cross-device integration と独立 SSH host は未完了。
