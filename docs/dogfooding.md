@@ -274,7 +274,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | --- | --- | --- | --- |
 | Windows | §5, §7, §9, §12, §19, §22 — plugin doctor PASS。2026-12-08 の global `mace --version` は 0.0.3。binary SHA-256 は `ED1D407B973B3A543095D10A07D63E04FD6F52DAADF1507A341D7476BE7808D1` で、§17 の CI artifact digest とは異なる。稼働中 Mace process 13件を確認したため置換せず、isolated side-by-side 0.0.3 artifact で実タスクを実施 | Codex 実タスク→自動帰属→同 session wake→delivery `consumed` / result-ref と9 tests PASS。他 harness の hook/binding は §19 | INCOMPLETE。global binary の artifact provenance / literal reboot は未確認 |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | `agent opencode requesty` の2実タスクで同一 session を自動帰属。delivery wake、result-ref 回収、6 / 7 tests PASS（§22） | INCOMPLETE。配布 package / Release asset は未検証 |
-| macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | Codex 2実タスクに加え、通常 OpenCode session の agent-router 分岐版で実コードレビューと Mace delivery wake / result 回収を確認。OpenCode delivery は `consumed` / result-ref。global `~/.dotfiles` shim 経由では未確認 | INCOMPLETE。global router 統合、LaunchAgent login/reboot は NOT RUN |
+| macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | native Codex 2実タスクと global `~/.dotfiles` `agent` shim の通常 OpenCode session で実タスク→自動帰属→wake→delivery `consumed` / result-ref を確認。wake stdin 修正後の Mace binary も global path に更新済み | INCOMPLETE。独立 SSH host、Dotfiles branch の cross-device integration、LaunchAgent login/reboot は NOT RUN |
 | SSH 先 | alias `wsl-ubuntu` は `device-wsl` と同じ WSL2 host `UUU`。CLI / plugin doctor PASS | OpenCode agent-router run は約243秒で timeout exit 124、binding / delivery wake なし。Mac への `device-mac` SSH 経由タスクは macOS 行に記録 | INCOMPLETE。独立 SSH host は NOT RUN |
 
 ### 正式対応ハーネスと接続手順（#316）
@@ -952,7 +952,7 @@ Mace implementation defect とも判定せず、OpenCode route の session/start
 Codex の成功は native Codex CLI 経路であり、`.dotfiles` agent router の OpenCode 経路を
 代替しない。LaunchAgent の login / reboot cycle は NOT RUN。
 
-### macOS OpenCode agent-router 実タスクと Mace wake（2026-12-08）
+### macOS OpenCode agent-router PR branch の実タスクと Mace wake（2026-12-08）
 
 macOS 27.2.1 arm64、Mace 0.0.3、OpenCode v2.4.5 を使用し、既存の通常 OpenCode session
 `ses_daec76012ffey5FlOfi405JoKf` に、選択モデルを明示する Dotfiles PR #330 の agent-router
@@ -968,14 +968,47 @@ macOS 27.2.1 arm64、Mace 0.0.3、OpenCode v2.4.5 を使用し、既存の通常
 delivery は `consumed`、result-ref は `file:.tmp/mace-wake-result.md`。marker
 `fb0eb742-9678-4ca7-a390-ee02a2949988` は unowned / generation 0 / revision 0 のままだった。
 
-Proof は隔離 project authority / 作業領域で行ったが、`~/.dotfiles` の global `agent` shim
-からは起動していない。PR #330 の修正版を使った分岐版 launcher による結果であり、Mac の
-global checkout は引き続き main のまま。したがって、global router 更新・dotfiles 統合後の
-通常起動経路と独立 SSH host は未完了。前回の `agent opencode requesty` stall は HTTP
-401 / 429 を伴わず、今回の成功をもって認証障害とも旧 stall の唯一の原因とも断定しない。
+Proof は隔離 project authority / 作業領域で行い、PR #330 branch の source を直接起動した。
+この成功は Mac global `agent` shim の証跡とは区別する。独立 SSH host も未完了である。
 PR #330 の明示 `--model` 修正により、少なくとも選択モデルを使う resumed-session route は
 実セッションで成功した。証跡に使った branch / launcher は PR #330、commit
 `5384fcd2`。Windows reboot と Mac login/reboot は利用者指定に従い実施しない。
+
+### macOS global agent shim の OpenCode wake（2026-12-08）
+
+Mac の global `~/.dotfiles` checkout を PR #330 の branch `329` / commit
+`5384fcd2a429b66e8074a12697fb7b43413c036e` へ切り替え、`~/.local/bin/agent` から同 checkout の
+launcher を使う状態にした。変更前から存在した `home/.gitconfig` のローカル差分は保持した。
+PR は Draft のまま `main` を base としており、このローカル切り替えは merge を意味しない。
+
+最初の global-shim wake は participant / session を解決して `opencode run` を起動した後に
+response を返さず停止した。非 sanitize session export に依頼文がなく、期待した result file も
+なかったことを確認した。delivery `890277fb-adbb-428d-a75b-9b79781b802b` は
+`connection_lost` 後 `unknown`、result-ref なしだった。HTTP 401 / 429 は記録されていない。
+
+原因は Mace の wake shell が watcher の open stdin を継承していたことだった。通常の
+non-TTY pipe を開いたままにする回帰 test は修正前に EOF 待ちで失敗し、`watch.rs` で child stdin
+を `Stdio::null()` にした後に通過した。修正 PR #356 の commit `f8298c2` は release-0-0-3 に
+merge commit `bce3f6634feb9ed6818d664ede78bfcc0ebbf048` として統合済み。これは認証 / quota
+障害ではなく、wake 子プロセスへの stdin 継承の実装欠陥だった。
+
+非 sanitize session export と result file の不在を照合した後、同じ delivery を `unknown` →
+`failed` → `pending` と規定どおり再照合し、retry sequence を `dispatching` / `host_accepted` へ
+進めた。Mace OpenCode plugin の `mace_await` が delivery を `delivered` として受け取り、
+`mace_complete` が `consumed` を返した。通常の global `agent opencode zen` route は既存 OpenCode
+session `ses_daec76012ffey5FlOfi405JoKf` を使い、実タスクの report を作成した。participant
+`181ffd2e-def1-41f4-ba92-e46d05bb83fb`、binding
+`660f2514-6a64-4c80-a237-4324d729bd7c`、delivery
+`890277fb-adbb-428d-a75b-9b79781b802b`、execution
+`da321682-8658-46bd-9255-3f0e0f2fa52c`。watcher は exit 0、delivery は `consumed`、result-ref は
+`file:.tmp/mace-global-wake-result.md`。回収した結果は 5,550 bytes、SHA-256
+`1b9564ca69952fde82d7380dfb366746ae675075567408ae75ac0e51e5b1f9d1`。
+
+Proof は Mace release binary commit `f8298c2`（SHA-256
+`1791e06415b05fd60086aedd069457b7222bd10e2266d862c7ead8381c501d45`）で行った。その同じ binary を
+Mac global `~/.local/bin/mace` に配置し、version / digest を確認した。既存 Mace authority PID
+63718、共有 OpenCode server と session は維持し、再起動していない。Dotfiles PR #330 は Draft
+のままで、別端末への branch integration は独立した未完了作業である。
 
 ### SSH alias `wsl-ubuntu`
 
@@ -994,8 +1027,9 @@ Codex CLI は未導入だった。
   まで完了。macOS では native Codex session で同じ経路を完了した。
 - 独立した SSH host からの session auto-binding / wake / result 回収は NOT RUN。既知の
   `wsl-ubuntu` / `device-wsl` は同じ WSL2 host だった。
-- Mac OpenCode の実タスク / Mace wake は PR #330 の分岐版 agent-router で PASS。global
-  `~/.dotfiles` checkout は main のままで、その `agent` shim を介した同じ証跡は NOT RUN。
+- Mac global `~/.dotfiles` `agent` shim の既存 OpenCode session で実タスク→auto-bind→wake→
+  `consumed` / result-ref は PASS。stdin 継承の停止原因は PR #356 で修正済み。Dotfiles PR #330 の
+  cross-device integration と独立 SSH host は未完了。
 - Windows literal reboot、macOS LaunchAgent login / reboot、crates.io install と公開
   GitHub Release asset の検証は NOT RUN。Windows 再起動は実施しないという指定を維持した。
 
