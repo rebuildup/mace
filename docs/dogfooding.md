@@ -1010,7 +1010,7 @@ Mac global `~/.local/bin/mace` に配置し、version / digest を確認した�
 63718、共有 OpenCode server と session は維持し、再起動していない。Dotfiles PR #330 は Draft
 のままで、別端末への branch integration は独立した未完了作業である。
 
-### macOS global Requesty route の応答と帰属（2026-12-08）
+### macOS global Requesty 既定 model の503と隔離 authority（2026-12-08）
 
 Mac global `~/.dotfiles` の `agent opencode requesty -- run ...` から実タスクを開始した。
 Infisical は17 secretsを注入し、launcher が専用 loopback OpenCode server
@@ -1022,6 +1022,19 @@ plugin も読み込まれたが、`mace session find` は binding を返さな�
 delivery wake、result 回収は未完了であり、provider の503と session 自動帰属の未達を別の
 問題として記録する。専用 run と authority を停止し、共有 OpenCode server PID `54681` は
 稼働したまま維持した。再起動はしていない。
+
+### macOS global agent route の実タスク・wake・結果回収（2026-12-08）
+
+既定 Requesty model `nvidia/nemotron-3-ultra-550b-a55b` の503を受けた後も、global `~/.local/bin/agent`
+の通常起動経路を変えず、model override `nvidia/nemotron-3.5-lightning-30b-a3b` を指定して実コードレビューを完了した。
+Infisical は17 secretsを注入し、OpenCode v2.4.5 は専用 loopback server で応答した。`~/.dotfiles/.mace/authority.db` を使う project authority が on-demand で起動した。Binding `53af2d30-e211-4ace-9aaf-db897a9d7cbf` は participant `181ffd2e-def1-41f4-ba92-e46d05bb83fb` と native session `ses_dad7de021ffeXs5IDsOFmTF9q2` を自動登録した。
+
+`mace watch --auto-bind --once` は同じ session を wake し、delivery
+`b4e65b20-6bd2-47ce-b115-55dc4db8b4e4` / execution `42319889-e6c2-43fd-b32e-e2976778dc20` は `consumed` になった。
+result-ref は `file:/private/tmp/mace-requesty-wake-corrected.md`、回収した報告の SHA-256 は
+`4b15bb6f29180572406158ca572791678cb6de284528e8c846cec9440b6bfb94`。同一 session への follow-up で初回報告の誤読を訂正した結果を回収している。
+既定 550B model の503は残るが、選択 model を指定する通常 route の応答・自動帰属・wake・結果回収は成功した。既定 model は変更していない。
+共有 OpenCode service PID `54681` と既存 session を維持し、再起動していない。
 
 ### Windows global Mace を使う Codex 実タスクと wake / result 回収（2026-12-08）
 
@@ -1075,14 +1088,14 @@ Codex CLI は未導入だった。
 
 - Windows native session と WSL/OpenCode agent-router session では実タスク・wake・result-ref
   まで完了。macOS では native Codex session で同じ経路を完了した。
-- 独立した SSH host からの session auto-binding / wake / result 回収は NOT RUN。既知の
+- 独立した SSH host からの session auto-binding / wake / result 回収は NOT RUN。利用可能な独立 SSH alias はなく、既知の
   `wsl-ubuntu` / `device-wsl` は同じ WSL2 host だった。
 - Windows global binary は user PATH と Startup launcher に反映済み。新規 Codex CLI task で自動帰属、
   `watch --auto-bind` wake、report 作成、delivery `consumed` / result-ref まで PASS。隔離 state を使う
   completion command では explicit endpoint が必要だった。OpenCode plugin 更新と literal reboot は NOT RUN。
 - Mac global `~/.dotfiles` `agent` shim の既存 OpenCode session で実タスク→auto-bind→wake→
-  `consumed` / result-ref は PASS。stdin 継承の停止原因は PR #356 で修正済み。Dotfiles PR #330 の
-  cross-device integration と独立 SSH host は未完了。
+  `consumed` / result-ref は PASS。既定 Requesty model は503だが、明示した Lightning 30B model では同じ通常 route が成功した。
+  stdin 継承の停止原因は PR #356 で修正済み。Dotfiles PR #330 の cross-device integration と独立 SSH host は未完了。
 - Windows literal reboot、macOS LaunchAgent login / reboot、crates.io install と公開
   GitHub Release asset の検証は NOT RUN。Windows 再起動は実施しないという指定を維持した。
 
