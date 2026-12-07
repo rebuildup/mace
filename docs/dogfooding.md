@@ -272,7 +272,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 
 | 環境 | 導入・plugin doctor | native ID 自動登録 / auto-bind wake | 実用化 Goal の状態 |
 | --- | --- | --- | --- |
-| Windows | §5, §7, §9, §12, §19, §22 — plugin doctor PASS。稼働中 global Mace binary は更新せず、隔離 side-by-side の 0.0.3 で実施 | Codex 実タスク→自動帰属→同 session wake→delivery `consumed` / result-ref と9 tests PASS。他 harness の hook/binding は §19 | INCOMPLETE。literal reboot NOT RUN |
+| Windows | §5, §7, §9, §12, §19, §22 — plugin doctor PASS。2026-12-08 の global `mace --version` は 0.0.3。binary SHA-256 は `ED1D407B973B3A543095D10A07D63E04FD6F52DAADF1507A341D7476BE7808D1` で、§17 の CI artifact digest とは異なる。稼働中 Mace process 13件を確認したため置換せず、isolated side-by-side 0.0.3 artifact で実タスクを実施 | Codex 実タスク→自動帰属→同 session wake→delivery `consumed` / result-ref と9 tests PASS。他 harness の hook/binding は §19 | INCOMPLETE。global binary の artifact provenance / literal reboot は未確認 |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | `agent opencode requesty` の2実タスクで同一 session を自動帰属。delivery wake、result-ref 回収、6 / 7 tests PASS（§22） | INCOMPLETE。配布 package / Release asset は未検証 |
 | macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | Codex 2実タスクに加え、通常 OpenCode session の agent-router 分岐版で実コードレビューと Mace delivery wake / result 回収を確認。OpenCode delivery は `consumed` / result-ref。global `~/.dotfiles` shim 経由では未確認 | INCOMPLETE。global router 統合、LaunchAgent login/reboot は NOT RUN |
 | SSH 先 | alias `wsl-ubuntu` は `device-wsl` と同じ WSL2 host `UUU`。CLI / plugin doctor PASS | OpenCode agent-router run は約243秒で timeout exit 124、binding / delivery wake なし。Mac への `device-mac` SSH 経由タスクは macOS 行に記録 | INCOMPLETE。独立 SSH host は NOT RUN |
