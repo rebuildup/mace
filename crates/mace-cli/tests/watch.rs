@@ -77,6 +77,16 @@ fn spawn(s: &Scratch, args: &[&str]) -> Child {
     cmd.spawn().expect("failed to spawn mace")
 }
 
+fn spawn_with_open_stdin(s: &Scratch, args: &[&str]) -> Child {
+    let mut cmd = Command::new(MACE);
+    cmd.args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
+    s.isolate(&mut cmd);
+    cmd.spawn().expect("failed to spawn mace")
+}
+
 /// The endpoint file is written before the listener accepts connections;
 /// poll a cheap RPC until the authority actually answers.
 fn wait_for_authority(s: &Scratch, ep_arg: &str, timeout: Duration) {
@@ -461,7 +471,12 @@ fn watch_auto_bind_resolves_session_and_dispatches() {
 
     let wake_file = s.path("wake.txt");
     let wake_path = wake_file.to_string_lossy().replace('\\', "/");
-    let watch = Guard::spawn(spawn(
+    let wake_command = if cfg!(windows) {
+        format!("more > NUL && echo AUTO {{session_ref}} {{delivery_id}} >> {wake_path}")
+    } else {
+        format!("cat > /dev/null && echo AUTO {{session_ref}} {{delivery_id}} >> {wake_path}")
+    };
+    let mut watch = Guard::spawn(spawn_with_open_stdin(
         &s,
         &[
             &ep_arg,
@@ -469,11 +484,19 @@ fn watch_auto_bind_resolves_session_and_dispatches() {
             "--auto-bind",
             PARTICIPANT_ID,
             "--wake-command",
-            &format!("echo AUTO {{session_ref}} {{delivery_id}} >> {wake_path}"),
+            &wake_command,
             "--await-timeout-ms",
             "2000",
+            "--once",
         ],
     ));
+    let open_stdin = watch
+        .0
+        .as_mut()
+        .unwrap()
+        .stdin
+        .take()
+        .expect("watcher stdin pipe was not created");
     std::thread::sleep(Duration::from_millis(700));
 
     let delivery = mace_json(
@@ -493,10 +516,23 @@ fn watch_auto_bind_resolves_session_and_dispatches() {
     );
     let delivery_id = delivery["delivery_id"].as_str().unwrap().to_string();
 
+    let woke_before_stdin_eof = wait_for_content(&wake_file, &delivery_id, Duration::from_secs(5));
+    if !woke_before_stdin_eof {
+        drop(open_stdin);
+        assert!(
+            wait_for_content(&wake_file, &delivery_id, Duration::from_secs(10)),
+            "auto-bind wake did not finish after the test closed watcher stdin; wake file: {:?}",
+            std::fs::read_to_string(&wake_file)
+        );
+        let status = watch.0.as_mut().unwrap().wait().unwrap();
+        assert!(status.success(), "watch failed after stdin was closed");
+        panic!("auto-bind wake inherited an open non-TTY stdin instead of receiving EOF");
+    }
+    drop(open_stdin);
+    let status = watch.0.as_mut().unwrap().wait().unwrap();
     assert!(
-        wait_for_content(&wake_file, &delivery_id, Duration::from_secs(20)),
-        "auto-bind wake never fired; wake file: {:?}",
-        std::fs::read_to_string(&wake_file)
+        status.success(),
+        "watch did not exit after the one-shot wake"
     );
     let log = std::fs::read_to_string(&wake_file).unwrap();
     assert!(
