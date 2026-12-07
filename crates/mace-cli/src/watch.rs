@@ -18,7 +18,7 @@ use mace_runtime::net::{self, RpcError};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 use std::path::Path;
-use std::process::Command as Proc;
+use std::process::{Command as Proc, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -158,11 +158,20 @@ fn watch_binding(
                     "[mace-watch] wake participant={} session={}:{} delivery={} -> {cmd}",
                     b.participant_id, b.session_namespace, b.session_ref, did
                 );
-                let status = if cfg!(windows) {
-                    Proc::new("cmd").args(["/C", &cmd]).status()
+                let mut wake = if cfg!(windows) {
+                    let mut command = Proc::new("cmd");
+                    command.args(["/C", &cmd]);
+                    command
                 } else {
-                    Proc::new("sh").args(["-c", &cmd]).status()
+                    let mut command = Proc::new("sh");
+                    command.args(["-c", &cmd]);
+                    command
                 };
+                // Wake commands run as non-interactive work. Do not pass an
+                // open watcher stdin pipe to the harness; some headless CLIs
+                // wait for stdin EOF before creating a session, even when the
+                // prompt is already present in argv.
+                let status = wake.stdin(Stdio::null()).status();
                 match status {
                     Ok(s) => eprintln!(
                         "[mace-watch] wake exit={} delivery={}",
