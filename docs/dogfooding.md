@@ -1010,6 +1010,19 @@ Mac global `~/.local/bin/mace` に配置し、version / digest を確認した�
 63718、共有 OpenCode server と session は維持し、再起動していない。Dotfiles PR #330 は Draft
 のままで、別端末への branch integration は独立した未完了作業である。
 
+### macOS global Requesty route の応答と帰属（2026-12-08）
+
+Mac global `~/.dotfiles` の `agent opencode requesty -- run ...` から実タスクを開始した。
+Infisical は17 secretsを注入し、launcher が専用 loopback OpenCode server
+`127.0.0.1:62723` を起動した。OpenCode log には Mace plugin entrypoint と Requesty
+`status=503` が記録された。401 / 403 は観測していないため、認証失敗とは判定しない。
+
+隔離 authority には participant `08e4e202-8942-46ef-9a7d-cbf7cc679859` が登録済みで、
+plugin も読み込まれたが、`mace session find` は binding を返さなかった。task response、
+delivery wake、result 回収は未完了であり、provider の503と session 自動帰属の未達を別の
+問題として記録する。専用 run と authority を停止し、共有 OpenCode server PID `54681` は
+稼働したまま維持した。再起動はしていない。
+
 ### Windows global Mace を使う Codex 実タスクと wake / result 回収（2026-12-08）
 
 PR #356 の merge commit `bce3f6634feb9ed6818d664ede78bfcc0ebbf048` と同じソース（PR head
