@@ -1,6 +1,6 @@
 # Mace 開発計画
 
-## 現行ゴール（2026-12-07、#319）
+## 現行ゴール（2026-12-08、#319）
 
 **Maceを日常の開発に組み込み、エージェントが共通の目的を保持したまま、ハーネスやデバイスを越えて自律的に仕事を継続できる製品にする。** v0.0.1 は公開済み（PR #91、main 56da35f、#99 還流済み）。v0.0.2 は release PR #141 で公開承認待ち。以下は開発順序と公開単位の決定であり、Concept v1.0・Technical Design Final の要求変更ではない。
 
@@ -18,10 +18,10 @@
 - release-0-0-3 を統合系統とする。release-0-0-2 head から分岐した stacked release line であり、v0.0.2 の main merge 後に v0.0.3 固有差分のみを持つ。
 - 完了の Proof は、全実環境で配布物からの導入と通常開発経路（harness 起動→hook/MCP→delivery→wake/notify→session 帰属）からの動作証跡とする。未実施環境は NOT RUN とし PASS にしない。
 - 比較実験・評価の反復（#22 系）より本ゴールの利用環境完成を優先する。ただし #8・#22 の認定条件・Sign-off 要件と、M2/M3 各 Issue の受入条件は維持し、縮小しない。SSH 先の transport/host 常駐は #23・#24・#33、三 OS 配布の RC 検証は #40 が所有し、本ゴールはそれらの最小経路の切り分けと実用化 Proof を担当する。
-- 2026-12-07 follow-up: #346 の実装は PR #347 の merge commit `71d846a` で release-0-0-3 に統合済み。hosted artifact smoke は `docs/release/v0.0.3-verification.md` に記録済みだが、#346 は全 harness / OS の wake response が成立していないため OPEN を維持する。Windows native Codex、WSL2 Ubuntu の OpenCode（`agent opencode requesty`）、macOS 27.2.1 arm64 の Codex で、通常起動 session の participant 自動帰属、同一 session への delivery wake、実コード変更、テスト成功、delivery result 回収までを確認した（詳細: `docs/dogfooding.md` §22）。検証は隔離した小規模 project で行い、Mace の product source は変更していない。
+- 2026-12-08 follow-up: #346 の実装は PR #347 の merge commit `71d846a` で release-0-0-3 に統合済み。hosted artifact smoke は `docs/release/v0.0.3-verification.md` に記録済みだが、#346 は全 harness / OS の wake response が成立していないため OPEN を維持する。Windows native Codex、WSL2 Ubuntu の OpenCode、macOS 27.2.1 arm64 の Codex に加え、Mac の既存通常 OpenCode session で Dotfiles PR #330 の分岐版 agent-router を使った実コードレビュー task と Mace delivery wake / result 回収までを確認した（詳細: `docs/dogfooding.md` §22）。session export は provider `opencode`、model `mimo-v2.6-flash-free`、outcome `succeeded`、cost 0。Mace participant `181ffd2e-def1-41f4-ba92-e46d05bb83fb`、session `ses_daec76012ffey5FlOfi405JoKf`、delivery `32e2cf95-430b-43d6-943a-1b925543d726` は `consumed` / `file:.tmp/mace-wake-result.md`。
   Windows の Codex task pair は 9 tests、WSL/OpenCode は CSV task 6 tests と summary task 7 tests、macOS/Codex は word-count task 4 tests と JSON CLI task 5 tests が PASS。各 wake delivery は `consumed` と result-ref を確認した。これらは空 TUI probe を置き換える実タスク証跡である。
   SSH alias `wsl-ubuntu` と `device-wsl` は hostname `UUU` の同一 WSL2 Ubuntu を指し、独立した SSH host の証跡には数えない。SSH 経由の OpenCode task は Infisical secret 注入後に約243秒応答せず、session binding がなく exit 124。401 / 429 は記録されず、実装欠陥とは断定しない。SSH target は未完了。
-  `agent opencode requesty` は macOS でも secret 注入後に応答せず、native binding / provider response を確認できなかった。Claude Code は SSH target で `loggedIn:false`、Codex CLI は未導入。Windows は3件の稼働中 user Mace process が global binary を使用していたため置換せず、並行導入した Mace 0.0.3 binary で proof を実施した。
+  Mac global `~/.dotfiles` checkout は main のままで、その `agent` shim 経由の router は未検証。PR #330 の分岐版で選択モデルを明示して既存 OpenCode session の task / wake は成功したが、global shim への統合と更新は未完了である。以前の `requesty` stall は401 / 429 を伴わず、今回の成功から認証障害とも旧 stall の唯一の原因とも断定しない。Claude Code は SSH target で `loggedIn:false`、Codex CLI は未導入。Windows は3件の稼働中 user Mace process が global binary を使用していたため置換せず、並行導入した Mace 0.0.3 binary で proof を実施した。
   Windows literal reboot と macOS LaunchAgent login / reboot cycle は利用者の再起動禁止に従い NOT RUN。crates.io / GitHub Release asset smoke は #342 の承認後。#8 / #22 の acceptance / Sign-off 条件は変更しない。
 
 ### G2 — v0.1.0: 本来の製品成立

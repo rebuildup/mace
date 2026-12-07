@@ -263,7 +263,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 - **uninstall**: `mace authority uninstall` で unit 除去・`systemctl` 側も
   停止を確認。
 
-## 11. v0.0.3 実用化検証記録（2026-12-06、2026-12-07 follow-up, #316/#317/#318/#346）
+## 11. v0.0.3 実用化検証記録（2026-12-06〜2026-12-08 follow-up, #316/#317/#318/#346）
 
 実用化ゴール（#319）の環境別 Proof と、ハーネス正式接続・session 帰属の
 現状を集約する。PASS の証跡は §5/§7/§9/§10 および本節、未実施は NOT RUN。
@@ -274,7 +274,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | --- | --- | --- | --- |
 | Windows | §5, §7, §9, §12, §19, §22 — plugin doctor PASS。稼働中 global Mace binary は更新せず、隔離 side-by-side の 0.0.3 で実施 | Codex 実タスク→自動帰属→同 session wake→delivery `consumed` / result-ref と9 tests PASS。他 harness の hook/binding は §19 | INCOMPLETE。literal reboot NOT RUN |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | `agent opencode requesty` の2実タスクで同一 session を自動帰属。delivery wake、result-ref 回収、6 / 7 tests PASS（§22） | INCOMPLETE。配布 package / Release asset は未検証 |
-| macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | Codex 実タスク→自動帰属→同 session wake→delivery `consumed` / result-ref、4 / 5 tests PASS。OpenCode agent-router route は secret 注入後 stall。hosted OpenCode wake exit 0 と local API event smoke は補助証跡 | INCOMPLETE。LaunchAgent login/reboot NOT RUN |
+| macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | Codex 2実タスクに加え、通常 OpenCode session の agent-router 分岐版で実コードレビューと Mace delivery wake / result 回収を確認。OpenCode delivery は `consumed` / result-ref。global `~/.dotfiles` shim 経由では未確認 | INCOMPLETE。global router 統合、LaunchAgent login/reboot は NOT RUN |
 | SSH 先 | alias `wsl-ubuntu` は `device-wsl` と同じ WSL2 host `UUU`。CLI / plugin doctor PASS | OpenCode agent-router run は約243秒で timeout exit 124、binding / delivery wake なし。Mac への `device-mac` SSH 経由タスクは macOS 行に記録 | INCOMPLETE。独立 SSH host は NOT RUN |
 
 ### 正式対応ハーネスと接続手順（#316）
@@ -872,8 +872,9 @@ smoke であり、選択中の `agent opencode requesty` を使った delivery w
 ではない。
 
 この証跡で Claude Code / Codex の TUI 起動後の hook 起点自動帰属と `session.find` は PASS。
-Mac の OpenCode TUI、delivery 作成、`watch --auto-bind`、agent-router wake、provider response は
-未実施。Infisical login と LaunchAgent login/reboot cycle は別途確認する。
+ここでの no-prompt OpenCode TUI probe は空 session のままであり、自動帰属の PASS ではない。
+通常 OpenCode session での agent-router 実タスクと Mace wake は後続 §22 で確認したが、
+global `~/.dotfiles` の `agent` shim からの実行ではない。LaunchAgent login/reboot cycle は未実施。
 
 #### OpenCode TUI の no-prompt session 帰属 probe（2026-12-07）
 
@@ -951,6 +952,31 @@ Mace implementation defect とも判定せず、OpenCode route の session/start
 Codex の成功は native Codex CLI 経路であり、`.dotfiles` agent router の OpenCode 経路を
 代替しない。LaunchAgent の login / reboot cycle は NOT RUN。
 
+### macOS OpenCode agent-router 実タスクと Mace wake（2026-12-08）
+
+macOS 27.2.1 arm64、Mace 0.0.3、OpenCode v2.4.5 を使用し、既存の通常 OpenCode session
+`ses_daec76012ffey5FlOfi405JoKf` に、選択モデルを明示する Dotfiles PR #330 の agent-router
+分岐版から実コードレビュー task を実行した。session export は provider `opencode`、model
+`mimo-v2.6-flash-free`、outcome `succeeded`、cost `0` を記録し、レビュー成果物を作成した。
+これは空 TUI probe ではなく、実バイナリを使った既存 session の作業である。
+
+続けて同じ participant `181ffd2e-def1-41f4-ba92-e46d05bb83fb` と session に Mace delivery
+`32e2cf95-430b-43d6-943a-1b925543d726` を送り、execution
+`0c0d168d-ad5a-42cf-a0fb-d8b628df9220` を起動した。`mace watch --auto-bind` は
+`opencode:ses_daec76012ffey5FlOfi405JoKf` へ自動解決し、同じ PR #330 の agent-router
+分岐版で wake を実行。17件の Infisical secret が注入され、route は exit 0 で完了した。
+delivery は `consumed`、result-ref は `file:.tmp/mace-wake-result.md`。marker
+`fb0eb742-9678-4ca7-a390-ee02a2949988` は unowned / generation 0 / revision 0 のままだった。
+
+Proof は隔離 project authority / 作業領域で行ったが、`~/.dotfiles` の global `agent` shim
+からは起動していない。PR #330 の修正版を使った分岐版 launcher による結果であり、Mac の
+global checkout は引き続き main のまま。したがって、global router 更新・dotfiles 統合後の
+通常起動経路と独立 SSH host は未完了。前回の `agent opencode requesty` stall は HTTP
+401 / 429 を伴わず、今回の成功をもって認証障害とも旧 stall の唯一の原因とも断定しない。
+PR #330 の明示 `--model` 修正により、少なくとも選択モデルを使う resumed-session route は
+実セッションで成功した。証跡に使った branch / launcher は PR #330、commit
+`5384fcd2`。Windows reboot と Mac login/reboot は利用者指定に従い実施しない。
+
 ### SSH alias `wsl-ubuntu`
 
 SSH alias `wsl-ubuntu` と `device-wsl` は hostname `UUU`、WSL2 Linux kernel を返し、同じ
@@ -968,6 +994,8 @@ Codex CLI は未導入だった。
   まで完了。macOS では native Codex session で同じ経路を完了した。
 - 独立した SSH host からの session auto-binding / wake / result 回収は NOT RUN。既知の
   `wsl-ubuntu` / `device-wsl` は同じ WSL2 host だった。
+- Mac OpenCode の実タスク / Mace wake は PR #330 の分岐版 agent-router で PASS。global
+  `~/.dotfiles` checkout は main のままで、その `agent` shim を介した同じ証跡は NOT RUN。
 - Windows literal reboot、macOS LaunchAgent login / reboot、crates.io install と公開
   GitHub Release asset の検証は NOT RUN。Windows 再起動は実施しないという指定を維持した。
 
