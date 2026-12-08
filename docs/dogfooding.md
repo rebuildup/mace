@@ -272,7 +272,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 
 | 環境 | 導入・plugin doctor | native ID 自動登録 / auto-bind wake | 実用化 Goal の状態 |
 | --- | --- | --- | --- |
-| Windows | §5, §7, §9, §12, §19, §22 — global user PATH / Startup launcher を release-source build `f8298c2` に更新。binary は `%LOCALAPPDATA%\Mace\versions\f8298c2\mace.exe`（SHA-256 `04C178F179D6127E58473DC2864E15314F0B843A883302BE69DF1B4D1A976006`）。旧 `mise` binary は保持 | 新 binary の Codex CLI 実タスクで SessionStart 自動帰属、同 session wake、delivery `0c7a9548-ddaa-4138-b40f-8016a280e7da` の `consumed` / result-ref まで PASS。global `agent opencode requesty` route では実 task、participant/session 自動帰属、同 session wake、host artifact/hash 確認まで PASS。OpenCode `mace_complete` による自動結果 handoff は未確認（詳細は下記） | INCOMPLETE。Dotfiles #333 / Draft PR #334 の Windows・macOS・Ubuntu CI は PASS、CodeRabbit check は pending。OpenCode の自動結果 handoff と literal reboot は NOT RUN。共有 OpenCode PID `34200` は維持 |
+| Windows | §5, §7, §9, §12, §19, §22 — global user PATH / Startup launcher を release-source build `f8298c2` に更新。binary は `%LOCALAPPDATA%\Mace\versions\f8298c2\mace.exe`（SHA-256 `04C178F179D6127E58473DC2864E15314F0B843A883302BE69DF1B4D1A976006`）。旧 `mise` binary は保持 | 新 binary の Codex CLI 実タスクで SessionStart 自動帰属、同 session wake、delivery `0c7a9548-ddaa-4138-b40f-8016a280e7da` の `consumed` / result-ref まで PASS。global `agent opencode requesty` route では実 task、participant/session 自動帰属、同 session wake、host artifact/hash 確認まで PASS。OpenCode `mace_complete` による自動結果 handoff は未確認（詳細は下記） | INCOMPLETE. Dotfiles PR #334 は release-sot-reconciliation に merge 済み（f3f22aa）。OpenCode の自動 result handoff と literal reboot は NOT RUN。共有 OpenCode PID `34200` は維持 |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | `agent opencode requesty` の2実タスクで同一 session を自動帰属。delivery wake、result-ref 回収、6 / 7 tests PASS（§22） | INCOMPLETE。配布 package / Release asset は未検証 |
 | macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | native Codex 2実タスクと global `~/.dotfiles` `agent` shim の通常 OpenCode session で実タスク→自動帰属→wake→delivery `consumed` / result-ref を確認。wake stdin 修正後の Mace binary も global path に更新済み | INCOMPLETE。独立 SSH host、Dotfiles branch の cross-device integration、LaunchAgent login/reboot は NOT RUN |
 | SSH 先 | alias `wsl-ubuntu` は `device-wsl` と同じ WSL2 host `UUU`。CLI / plugin doctor PASS | OpenCode agent-router run は約243秒で timeout exit 124、binding / delivery wake なし。Mac への `device-mac` SSH 経由タスクは macOS 行に記録 | INCOMPLETE。独立 SSH host は NOT RUN |
@@ -1007,8 +1007,7 @@ session `ses_daec76012ffey5FlOfi405JoKf` を使い、実タスクの report を�
 Proof は Mace release binary commit `f8298c2`（SHA-256
 `1791e06415b05fd60086aedd069457b7222bd10e2266d862c7ead8381c501d45`）で行った。その同じ binary を
 Mac global `~/.local/bin/mace` に配置し、version / digest を確認した。既存 Mace authority PID
-63718、共有 OpenCode server と session は維持し、再起動していない。Dotfiles PR #330 は Draft
-のままで、別端末への branch integration は独立した未完了作業である。
+63718、共有 OpenCode server と session は維持し、再起動していない。この記録時点では Dotfiles PR #330 は Draft で、別端末への branch integration は未完了だった。現在は PR #334 が release line に merge f3f22aa、PR #330 は superseded として closed。Mac global checkout は未更新。
 
 ### macOS global Requesty 既定 model の503と隔離 authority（2026-12-08）
 
@@ -1096,7 +1095,7 @@ wake し、どちらも exit 0。OpenCode wake log に `mace_complete` invocatio
 成功 route では HTTP 401 / 403 / 429 は記録されなかった。今回の Dotfiles 修正
 `250fd5a3a59fc2ae89915c155eedb577dcccf160` で `bun run typecheck` と `git diff --check`
 は PASS、tests は未実行。既存共有 OpenCode PID `34200` を維持し、Windows literal reboot
-は行っていない。現在の Windows `.dotfiles` checkout は `main` / `3cb879a`。Dotfiles Issue #333 の Draft PR #334 は base `release-sot-reconciliation` / head `333` で Windows・macOS・Ubuntu CI が PASS、CodeRabbit check は pending。元 PR #330 は main-base の Draft として維持している。
+は行っていない。現在の Windows `.dotfiles` checkout は `main` / `3cb879a`。Dotfiles #333 / PR #334 は Windows・macOS・Ubuntu CI PASS 後に merge commit f3f22aa として release-sot-reconciliation に統合した。CodeRabbit は rate limit で再 review されなかったため、既出2 findings を commit fcbc85e で手動確認・修正し、review threads は resolved。main-base PR #330 は superseded として closed、branch 329 は保持。Windows global checkout は main / 3cb879a のまま。
 
 ### SSH alias `wsl-ubuntu`
 
@@ -1120,7 +1119,7 @@ Codex CLI は未導入だった。
   completion command では explicit endpoint が必要だった。OpenCode plugin 更新と literal reboot は NOT RUN。
 - Mac global `~/.dotfiles` `agent` shim の既存 OpenCode session で実タスク→auto-bind→wake→
   `consumed` / result-ref は PASS。既定 Requesty model は503だが、明示した Lightning 30B model では同じ通常 route が成功した。
-  stdin 継承の停止原因は PR #356 で修正済み。Dotfiles #333 / PR #334 の release-line integration は未完了で、独立 SSH host も未実施。
+  stdin 継承の停止原因は PR #356 で修正済み。Dotfiles #333 / PR #334 の release-line integration は merge f3f22aa で完了し、独立 SSH host は未実施。
 - Windows literal reboot、macOS LaunchAgent login / reboot、crates.io install と公開
   GitHub Release asset の検証は NOT RUN。Windows 再起動は実施しないという指定を維持した。
 
