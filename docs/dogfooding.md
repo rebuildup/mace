@@ -1121,6 +1121,14 @@ PASS。以前の review finding 7件は手動修正・返信後に全thread reso
 により未実施だった。main 未反映のため、candidate CI を Windows global main の Proof や通常 route の
 再実測として数えない。
 
+### Windows Dotfiles PR #274 candidate route の native session 自動帰属（2026-12-08）
+
+Dotfiles PR #274 の候補 commit `9df5ea2a8a69ebe44c0d388bb35ac01e6362febf` にある `script/agent.cmd` を使い、公開 Mace worktree で #346 を読む task を起動した。ID file `%APPDATA%/dotfiles/mace/participants/opencode.id` の値 `af5d6878-ae1e-4637-9fe4-7e72bd7b5ed6` が使われ、新 session `ses_daa4e3617ffen0hHiFhDuqkDHc` が Mace authority に自動登録された。binding `c309c01f-58ec-4f66-91a0-07e9d0886d32` と execution `376c912d-9de2-486a-8fcb-5901d8054ca8` は `mace session find` で確認した。既存 session `ses_dad2fa4c9ffeyJZ1sCQO21cac6` の binding も残っていた。
+
+Zen route は free 利用上限の HTTP 429 で応答を拒否された。同じ session を Kilo free route で再開したところ、Infisical から注入された token が無効で HTTP 401 となった。モデル応答前に終了したため、Marker / delivery の作成、wake、`mace_complete`、結果回収は行っていない。両 route は再試行していない。
+
+確認できた範囲は、PR #274 candidate の participant 解決と OpenCode native session の自動帰属までである。`MACE_STATE_DIR` は既存の `.dotfiles/.mace` authority を指した。global `agent` shim 経由の通常起動と実タスク完遂は未確認である。共有 OpenCode PID `42668` と authority PID `43392` は維持し、delivery wake / result handoff も未確認である。
+
 ### SSH alias `wsl-ubuntu`
 
 SSH alias `wsl-ubuntu` と `device-wsl` は hostname `UUU`、WSL2 Linux kernel を返し、同じ
