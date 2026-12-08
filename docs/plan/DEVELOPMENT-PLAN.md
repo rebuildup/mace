@@ -26,6 +26,8 @@
 
 - 2026-12-08 Mac global `agent opencode requesty -- run ...` の既定 model `nvidia/nemotron-3-ultra-550b-a55b` は、Infisical 17 secrets 注入後に専用 server `127.0.0.1:62723` へ接続し、OpenCode log で Requesty `status=503` を記録した（401 / 403 は未観測）。隔離 authority の `session.find` は空で、response / wake / result は未達だった。後続の通常 global route では明示 model `nvidia/nemotron-3.5-lightning-30b-a3b` を指定し、実コードレビュー、participant/session 自動帰属、同じ session への wake、delivery `consumed` と結果回収まで成功した。default model の503と初回隔離 authority の未帰属は別の問題として残す。#319 / #346 / Dotfiles #329 は未完了のまま追跡する。詳細と result digest: `docs/dogfooding.md` §22。
 
+  Windows global `agent opencode requesty` route では、Dotfiles branch `329` の通常 `agent.cmd` shim から既存 `.dotfiles` checkout のコード task を実行し、participant/session の自動帰属と同 session wake exit 0 を確認した。host 上で結果 artifact / SHA-256 を照合して `mace delivery complete` を手動実行したため、OpenCode の自動結果 handoff は未確認。HTTP 401 / 403 / 429 はなく、Dotfiles 修正の `bun run typecheck` / `git diff --check` は PASS、tests は未実行。現在の Windows `.dotfiles` checkout は `main` / `3cb879a`。再構成用の Dotfiles #333 / Draft PR #334 は `release-sot-reconciliation` 向けで、Windows・macOS・Ubuntu CI は PASS、CodeRabbit check は pending。元 PR #330 は main-base の Draft として維持している。既存 OpenCode PID `34200` を維持し、reboot はしていない。詳細・digest: `docs/dogfooding.md` §22。
+
 ### G2 — v0.1.0: 本来の製品成立
 
 release-0-1-0 では基盤改善を還流し、#98 Stage 1 の実証と #8 の Evidence Gate を収束させる。外部実行、個別 Probe、CLI 協調はネイティブ異種委譲の代替証跡にしない。#8 の承認前でも独立した基盤改善・成立性実証・契約準備を進める。正式 Binding の成立判定は既存 Gate を維持する。M1〜M3、AC-01〜15 を既存契約のまま満たし、異種・複数デバイス・複数 Marker・安全な復旧・実タスク比較による価値を確認する。v0.0.x は完成条件を縮小しない段階公開とする。

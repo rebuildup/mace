@@ -272,7 +272,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 
 | 環境 | 導入・plugin doctor | native ID 自動登録 / auto-bind wake | 実用化 Goal の状態 |
 | --- | --- | --- | --- |
-| Windows | §5, §7, §9, §12, §19, §22 — global user PATH / Startup launcher を release-source build `f8298c2` に更新。binary は `%LOCALAPPDATA%\Mace\versions\f8298c2\mace.exe`（SHA-256 `04C178F179D6127E58473DC2864E15314F0B843A883302BE69DF1B4D1A976006`）。旧 `mise` binary は保持 | 新 binary を使う Codex CLI 実タスクで SessionStart hook の自動帰属、`watch --auto-bind` による同 session wake、report 作成、delivery `0c7a9548-ddaa-4138-b40f-8016a280e7da` の `consumed` / result-ref まで PASS（詳細は下記）。隔離 proof の完了コマンドには明示 endpoint が必要だった | INCOMPLETE。稼働中 PID `34200` を保護するため Windows OpenCode plugin は未更新。literal reboot は NOT RUN |
+| Windows | §5, §7, §9, §12, §19, §22 — global user PATH / Startup launcher を release-source build `f8298c2` に更新。binary は `%LOCALAPPDATA%\Mace\versions\f8298c2\mace.exe`（SHA-256 `04C178F179D6127E58473DC2864E15314F0B843A883302BE69DF1B4D1A976006`）。旧 `mise` binary は保持 | 新 binary の Codex CLI 実タスクで SessionStart 自動帰属、同 session wake、delivery `0c7a9548-ddaa-4138-b40f-8016a280e7da` の `consumed` / result-ref まで PASS。global `agent opencode requesty` route では実 task、participant/session 自動帰属、同 session wake、host artifact/hash 確認まで PASS。OpenCode `mace_complete` による自動結果 handoff は未確認（詳細は下記） | INCOMPLETE。Dotfiles #333 / Draft PR #334 の Windows・macOS・Ubuntu CI は PASS、CodeRabbit check は pending。OpenCode の自動結果 handoff と literal reboot は NOT RUN。共有 OpenCode PID `34200` は維持 |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | `agent opencode requesty` の2実タスクで同一 session を自動帰属。delivery wake、result-ref 回収、6 / 7 tests PASS（§22） | INCOMPLETE。配布 package / Release asset は未検証 |
 | macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | native Codex 2実タスクと global `~/.dotfiles` `agent` shim の通常 OpenCode session で実タスク→自動帰属→wake→delivery `consumed` / result-ref を確認。wake stdin 修正後の Mace binary も global path に更新済み | INCOMPLETE。独立 SSH host、Dotfiles branch の cross-device integration、LaunchAgent login/reboot は NOT RUN |
 | SSH 先 | alias `wsl-ubuntu` は `device-wsl` と同じ WSL2 host `UUU`。CLI / plugin doctor PASS | OpenCode agent-router run は約243秒で timeout exit 124、binding / delivery wake なし。Mac への `device-mac` SSH 経由タスクは macOS 行に記録 | INCOMPLETE。独立 SSH host は NOT RUN |
@@ -1070,8 +1070,33 @@ report SHA-256 は `3E1CA0CEC2DA948744158887AFC7E1A46D4B612C80E70E8C535DA0A7583B
 この task では tests は実行していない。Codex tool shell に proof 用 `MACE_STATE_DIR` が継承されない
 ため、隔離 worktree の default `.mace` ではなく explicit `--endpoint` を使った。通常の project `.mace`
 endpoint がある session の伝播までは証明していない。Windows OpenCode plugin doctor は
-`version_skew=true` のまま。稼働中 OpenCode が plugin directory の変更を hot reload する可能性を避け、
+この `version_skew=true` は直前の Codex tool-shell proof 時点の観測で、後続 OpenCode route の doctor とは別の run である。稼働中 OpenCode が plugin directory の変更を hot reload する可能性を避け、
 `~/.config/opencode/plugins/mace.ts` は更新していない。Windows literal reboot は利用者指定により NOT RUN。
+
+### Windows global OpenCode agent-router の実タスクと wake（2026-12-08）
+
+実行時、global shim `C:\Users\rebui\.local\bin\agent.cmd` は `C:\Users\rebui\.dotfiles\script\agent.cmd` を起動し、その checkout は Dotfiles branch `329` / commit `250fd5a3a59fc2ae89915c155eedb577dcccf160` だった。通常 OpenCode agent-router route
+（Requesty、`nvidia/nemotron-3.5-lightning-30b-a3b`）を起動し、既存の `.dotfiles` checkout
+でコード task を完了した。Mace 0.0.3 plugin doctor は `cli:true` /
+`version_skew:false`。participant `af5d6878-ae1e-4637-9fe4-7e72bd7b5ed6` の実 session
+`ses_dad2fa4c9ffeyJZ1sCQO21cac6` は binding
+`0f3386f3-1cd6-4533-b8f3-89f745f552fd` に自動帰属し、`mace session find --participant`
+で同じ session を確認した。最初の execution は
+`2c6a65fc-ba7d-4824-a2d2-06d11bd92254`。
+
+delivery `93590f53-a74f-4912-a024-39c5689945f1` と
+`52c65939-ccc7-4a64-8548-d1e583b2ebcf` は `mace watch --auto-bind` から同一 session を
+wake し、どちらも exit 0。OpenCode wake log に `mace_complete` invocation はなく、モデルの完了文だけでは完了扱いにしていない。host 上の結果ファイルと SHA-256 を照合した後、`mace delivery complete` を手動実行した。したがって、この実行では task、participant/session 帰属、wake、artifact の生成・照合は確認したが、OpenCode による自動結果 handoff は未確認である。
+
+- `file:C:\Users\rebui\AppData\Local\Mace\proofs\windows-dotfiles-329-wake-result.md` —
+  SHA-256 `4d43448710b71225de1ad14e5141ebf6ef40d4f6d76541ef3bf1446824f0be7d`
+- `file:C:\Users\rebui\AppData\Local\Mace\proofs\windows-dotfiles-329-signal-wake-result.md` —
+  SHA-256 `1DD1D5879C1E78B9048187D92E2877687990757C7F5F6591E6D1604727555642`
+
+成功 route では HTTP 401 / 403 / 429 は記録されなかった。今回の Dotfiles 修正
+`250fd5a3a59fc2ae89915c155eedb577dcccf160` で `bun run typecheck` と `git diff --check`
+は PASS、tests は未実行。既存共有 OpenCode PID `34200` を維持し、Windows literal reboot
+は行っていない。現在の Windows `.dotfiles` checkout は `main` / `3cb879a`。Dotfiles Issue #333 の Draft PR #334 は base `release-sot-reconciliation` / head `333` で Windows・macOS・Ubuntu CI が PASS、CodeRabbit check は pending。元 PR #330 は main-base の Draft として維持している。
 
 ### SSH alias `wsl-ubuntu`
 
@@ -1095,7 +1120,7 @@ Codex CLI は未導入だった。
   completion command では explicit endpoint が必要だった。OpenCode plugin 更新と literal reboot は NOT RUN。
 - Mac global `~/.dotfiles` `agent` shim の既存 OpenCode session で実タスク→auto-bind→wake→
   `consumed` / result-ref は PASS。既定 Requesty model は503だが、明示した Lightning 30B model では同じ通常 route が成功した。
-  stdin 継承の停止原因は PR #356 で修正済み。Dotfiles PR #330 の cross-device integration と独立 SSH host は未完了。
+  stdin 継承の停止原因は PR #356 で修正済み。Dotfiles #333 / PR #334 の release-line integration は未完了で、独立 SSH host も未実施。
 - Windows literal reboot、macOS LaunchAgent login / reboot、crates.io install と公開
   GitHub Release asset の検証は NOT RUN。Windows 再起動は実施しないという指定を維持した。
 
