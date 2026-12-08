@@ -30,6 +30,8 @@
   Windows global Dotfiles checkout はその後 `main` / `64c93757b8f35fd13099f1213b25c3f6dc68d3d2` まで fast-forward した。これは source checkout の更新のみで、`script/link` や稼働中 OpenCode / authority の再起動は行っていない。現行 main に `script/agent/mace-participant.ts` と `MACE_PARTICIPANT_ID` の agent-router 注入はなく、Mace OpenCode plugin の native session 自動帰属は通常起動経路で成立しない。更新前の Windows route 再確認は HTTP 429 と binding なしで終了し、更新後は route を再試行していない。Dotfiles PR #274 は release branch 側に PR #334 の bridge を含むが未 merge であり、Windows global route の現行 main Proof とは扱わない。429 は provider 側の応答、binding なしは別の Dotfiles integration gap として分離する。
   Dotfiles PR #274 は head `9df5ea2a8a69ebe44c0d388bb35ac01e6362febf` / base `main` / OPEN / CLEAN。Ubuntu・macOS・Windows CI は各2 runとも PASS、Windows focused test は 14 pass / 84 POSIX-only skip、typecheck と diff check は PASS。旧 review finding 7件は解消・全thread resolved。CodeRabbit の新規 review は rate limit で実施されていない。PR は未 merge で、Windows global main の通常 route Proof ではない。
 
+  Dotfiles PR #274 の候補 launcher を Windows で起動し、新 OpenCode session の自動帰属を確認した。Zen route は free 利用上限の HTTP 429、同じ session の Kilo route は invalid token の HTTP 401 で終了した。モデル応答はなく、delivery / wake / result handoff も未実施である。この候補 branch の実測は Windows global `agent` shim の通常 route Proof に含めない（詳細: `docs/dogfooding.md` §22）。
+
 ### G2 — v0.1.0: 本来の製品成立
 
 release-0-1-0 では基盤改善を還流し、#98 Stage 1 の実証と #8 の Evidence Gate を収束させる。外部実行、個別 Probe、CLI 協調はネイティブ異種委譲の代替証跡にしない。#8 の承認前でも独立した基盤改善・成立性実証・契約準備を進める。正式 Binding の成立判定は既存 Gate を維持する。M1〜M3、AC-01〜15 を既存契約のまま満たし、異種・複数デバイス・複数 Marker・安全な復旧・実タスク比較による価値を確認する。v0.0.x は完成条件を縮小しない段階公開とする。
