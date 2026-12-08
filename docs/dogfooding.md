@@ -1097,6 +1097,30 @@ wake し、どちらも exit 0。OpenCode wake log に `mace_complete` invocatio
 は PASS、tests は未実行。既存共有 OpenCode PID `34200` を維持し、Windows literal reboot
 は行っていない。現在の Windows `.dotfiles` checkout は `main` / `3cb879a`。Dotfiles #333 / PR #334 は Windows・macOS・Ubuntu CI PASS 後に merge commit f3f22aa として release-sot-reconciliation に統合した。CodeRabbit は rate limit で再 review されなかったため、既出2 findings を commit fcbc85e で手動確認・修正し、review threads は resolved。main-base PR #330 は superseded として closed、branch 329 は保持。Windows global checkout は main / 3cb879a のまま。
 
+### Windows global Dotfiles checkout refresh と OpenCode route の再確認（2026-12-08）
+
+前回の Windows global route は Dotfiles `main` / `3cb879a` 上で試行した。当時の plugin doctor は
+`cli:true` / `version_skew:false`、Infisical secret injection は成功したが、Requesty と OVHCloud を
+明示した route はいずれも HTTP 429 を返した。OVHCloud の native OpenCode session
+`ses_dac8a680dffe05aet0n42t6se` に対する `mace session find` は binding 0 件だった。delivery、wake、
+`mace_complete`、結果回収は発生していない。provider の 429 と native session 帰属の欠落は別々の結果であり、
+429 を Mace 認証障害とは判定しない。
+
+その後、Windows global `C:\Users\rebui\.dotfiles` checkout を `main` / `3cb879a` から
+`64c93757b8f35fd13099f1213b25c3f6dc68d3d2` へ fast-forward した。source checkout の更新のみで、
+`script/link` は実行せず、共有 OpenCode PID `34200` と authority process も停止・再起動していない。
+更新後の main に `script/agent/mace-participant.ts` はなく、route から
+`MACE_PARTICIPANT_ID` も渡らないため、plugin の native session 自動帰属は成立しない。
+fast-forward 後の通常 route は未試行で、新しい実利用 Proof はない。
+
+Dotfiles PR #274 は participant bridge を含み、head
+`9df5ea2a8a69ebe44c0d388bb35ac01e6362febf`、base `main`、state OPEN、merge state CLEAN。
+ローカル focused test は 14 pass / 84 POSIX-only skip / 0 fail（45 assertions）。
+`bun run typecheck` と `git diff --check` も PASS。GitHub Actions の Ubuntu・macOS・Windows CI は各2 runとも
+PASS。以前の review finding 7件は手動修正・返信後に全thread resolved。CodeRabbit の新規 review は rate limit
+により未実施だった。main 未反映のため、candidate CI を Windows global main の Proof や通常 route の
+再実測として数えない。
+
 ### SSH alias `wsl-ubuntu`
 
 SSH alias `wsl-ubuntu` と `device-wsl` は hostname `UUU`、WSL2 Linux kernel を返し、同じ
