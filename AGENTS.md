@@ -1,6 +1,6 @@
 # Mace — Agent Root Contract
 
-このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.15.3（commit `43d6393ba5bc2fe62df3123ccea9492ce51c4b04`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
+このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.17.0（commit `8ed53889b1d517422940bafdf54e693d04b8aab6`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
 
 ## Project
 
@@ -41,7 +41,6 @@ GitHub Issue 番号のみの branch → 最初の meaningful commit → 直ち�
 | 品質ゲート・検証レベル | quality-gate | 検証設計・CI・動作確認レベルの判断時 |
 | 不変条件の保証設計 | correctness-assurance | 重要な不変条件を持つ処理の設計時 |
 | GitHub delivery | github-delivery | Issue/branch/PR/release の運用時 |
-| release planning | linear-release-control | Linear で release goal/health を管理する場合 |
 | 見積もり | agent-delivery-estimation | 中長期の release 計画・capacity 判断時 |
 | 脆弱性情報 | security-maintenance | dependency / framework の脆弱性対応時 |
 | 設計前整理 | design-refinement | 非自明な feature/architecture/product design の実装前 |
