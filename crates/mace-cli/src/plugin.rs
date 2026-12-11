@@ -8,6 +8,7 @@ use clap::Subcommand;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::time::Duration;
 
 #[derive(Subcommand)]
 pub enum PluginCmd {
@@ -186,12 +187,36 @@ fn opencode_plugin_path() -> PathBuf {
         .join("mace.ts")
 }
 
+const RUN_TOOL_TIMEOUT: Duration = Duration::from_secs(10);
+
 fn run_tool(cmd: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(cmd)
+    let mut child = Command::new(cmd)
         .args(args)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("{cmd}: {e}"))?;
+    let deadline = std::time::Instant::now() + RUN_TOOL_TIMEOUT;
+    let out = loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break child.wait_with_output(),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "{cmd} {}: timed out after {}s",
+                    args.join(" "),
+                    RUN_TOOL_TIMEOUT.as_secs()
+                ));
+            }
+            Err(e) => return Err(format!("{cmd}: {e}")),
+        }
+    }
+    .map_err(|e| format!("{cmd}: {e}"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     } else {
@@ -504,26 +529,28 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
         let (cli_present, detail) = match h {
             "claude-code" => {
                 let cli = which("claude");
-                let installed = cli
-                    && run_tool("claude", &["plugin", "list"])
-                        .map(|o| o.contains("mace"))
-                        .unwrap_or(false);
+                let probe = run_tool("claude", &["plugin", "list"]);
+                let installed = cli && probe.as_ref().map(|o| o.contains("mace")).unwrap_or(false);
                 let state = match (cli, installed) {
                     (true, true) => "plugin installed".to_string(),
-                    (true, false) => "cli present, plugin not detected".to_string(),
+                    (true, false) => match &probe {
+                        Err(e) => format!("cli present, plugin probe failed: {e}"),
+                        _ => "cli present, plugin not detected".to_string(),
+                    },
                     (false, _) => "cli not found".to_string(),
                 };
                 (cli, format!("{state}{note}"))
             }
             "codex" => {
                 let cli = which("codex");
-                let installed = cli
-                    && run_tool("codex", &["plugin", "list", "--json"])
-                        .map(|o| o.contains("mace"))
-                        .unwrap_or(false);
+                let probe = run_tool("codex", &["plugin", "list", "--json"]);
+                let installed = cli && probe.as_ref().map(|o| o.contains("mace")).unwrap_or(false);
                 let state = match (cli, installed) {
                     (true, true) => "plugin installed".to_string(),
-                    (true, false) => "cli present, plugin not detected".to_string(),
+                    (true, false) => match &probe {
+                        Err(e) => format!("cli present, plugin probe failed: {e}"),
+                        _ => "cli present, plugin not detected".to_string(),
+                    },
                     (false, _) => "cli not found".to_string(),
                 };
                 (cli, format!("{state}{note}"))
