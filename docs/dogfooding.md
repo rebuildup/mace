@@ -1144,8 +1144,8 @@ Codex CLI は未導入だった。
 
 - Windows native session と WSL/OpenCode agent-router session では実タスク・wake・result-ref
   まで完了。macOS では native Codex session で同じ経路を完了した。
-- 独立した SSH host からの session auto-binding / wake / result 回収は NOT RUN。利用可能な独立 SSH alias はなく、既知の
-  `wsl-ubuntu` / `device-wsl` は同じ WSL2 host だった。
+- 独立した SSH host は §23 で `herdr-shared-vps`（Debian 13 x86_64）への展開と
+  実タスク→自動帰属→delivery wake→result 回収を実測した。
 - Windows global binary は user PATH と Startup launcher に反映済み。新規 Codex CLI task で自動帰属、
   `watch --auto-bind` wake、report 作成、delivery `consumed` / result-ref まで PASS。隔離 state を使う
   completion command では explicit endpoint が必要だった。OpenCode plugin 更新と literal reboot は NOT RUN。
@@ -1155,3 +1155,76 @@ Codex CLI は未導入だった。
 - Windows literal reboot、macOS LaunchAgent login / reboot、crates.io install と公開
   GitHub Release asset の検証は NOT RUN。Windows 再起動は実施しないという指定を維持した。
 
+
+## 23. global 更新と独立 SSH host への展開（2026-12-12）
+
+### global binary / plugin の更新（macOS）
+
+- `~/.local/bin/mace` を release-0-0-3 head `e72e82f` の binaries artifact
+  （run 48891942781、macos-aarch64、SHA-256
+  `621e20e65a7792aa8538bb206c3f85b4a361ddcae249609653bf5a87c738002c`）へ更新した。
+  `mace plugin install` で opencode / claude-code / codex を再導入した。
+  稼働中の authority serve（video-editor-concept / `~/.mace` / ac.498 / ac /
+  /tmp の5 process）と共有 OpenCode service・TUI session は停止・再起動していない。
+- `mace plugin doctor` が `codex plugin list --json` の無応答で停止する不具合を
+  #363 / PR #364 で修正した。harness probe に 10 秒の timeout を追加し、timeout は
+  `plugin probe failed` として detail に記録される。修正 binary で doctor は約 11 秒で
+  完了し、codex の timeout を正しく報告する（Codex CLI 0.175.0 自体の `--json` 応答性は
+  upstream の問題として残る）。
+
+### provider route の切り分け
+
+- `agent opencode modelscope` は最初の run で応答したが直後の run が HTTP 500、
+  `agent opencode logfare` は provider unavailable で retry 尽き。`agent opencode minimax`
+  （MiniMax-M3）は実タスクを完遂した。requesty 既定 model の 503、zen の 429、kilo の
+  401 は引き続き未解消で、今回の Proof は minimax route を使用した。provider 障害と
+  Mace の帰属・協調経路は分離して扱う。
+
+### macOS global route での実利用（project `~/work/ac`）
+
+- `agent opencode minimax -- run` で既存 project `~/work/ac` の実タスク（workspace
+  crate 一覧の要約を `.tmp/mace-proof-crates.md` へ作成）を完了した。通常の global
+  `~/.dotfiles` `agent` shim 経路（main `62c6916`、participant bridge 含む）で、
+  Infisical 17 secrets 注入と専用 loopback OpenCode server を経由した。
+- participant `181ffd2e-def1-41f4-ba92-e46d05bb83fb` の native session が project
+  authority（`~/work/ac/.mace`、PID 89843 で稼働中）へ自動登録された。delivery
+  `b5078186-763c-4c3f-8a47-9a3d681ef6b8`（marker
+  `b791828a-6cc5-49cc-8063-df70b69869d8`）を `mace watch --auto-bind` が同 participant の
+  4 binding 全てへ wake dispatch した（いずれも exit 0）。最初に `mace_await` した
+  session が payload の作業（`crates/ac-network` 要約を `.tmp/mace-proof-network.md`）を
+  行い `mace_complete` で delivery は `consumed` / result-ref
+  `file:.tmp/mace-proof-network.md` となった。他 session は terminal 状態を確認して終了した。
+
+### 独立 SSH host（`herdr-shared-vps`、Debian 13 x86_64）への展開
+
+- mace `0.0.3`（release-0-0-3 head `e72e82f`、linux-x86_64 artifact、SHA-256
+  `87c19f2a6525ed6fe1cf55e878788b3167ad8242407bacdf13681a3a0e4de293`）を
+  `~/.local/bin/mace` に導入した。OpenCode v2.5.1 を v2 installer で導入し、
+  `mace plugin install --harness opencode` で `~/.config/opencode/plugins/mace.ts` を配置した。
+- `~/.local` が root 所有で `share` / `state` を作成できないため、
+  `XDG_DATA_HOME=$HOME/.data`・`XDG_STATE_HOME=$HOME/.state`・PATH・
+  `MACE_PARTICIPANT_ID=8950c10d-44f6-4610-8472-478d5b7d83a8` を `~/.bashrc` に設定した。
+  credential を必要としない `opencode/mimo-v2.6-flash-free` model で応答を確認し、
+  provider secret の持ち出しは行っていない。
+- 既存 project `~/ac`（ac source snapshot）で `opencode run` の実タスク（crate 一覧要約を
+  `.tmp/mace-proof-crates.md`）を完了し、session `ses_d98b37ea4ffe7baCyEp585avGC` が
+  project authority `~/ac/.mace` へ自動登録された。
+- marker `411ce956-3fad-4f45-8d70-f7fc6519480e` に対し、delivery
+  `9d7e9089-76a0-4eda-93fd-2ab08abe9b1e` は `consumed` となり `.tmp/mace-proof-services.md`
+  を生成したが result-ref は記録されなかった（`mace_complete` が terminal 状態で拒否される
+  race。work product 自体は存在する）。delivery `453701d4-6280-4dc8-a345-d54e57816339` では
+  `consumed` / result-ref `file:.tmp/mace-proof-ipc.md` を確認し、result file（744 bytes）を
+  回収した。`watch --auto-bind` の wake は exit 0。proof 用 watcher は停止し、on-demand
+  authority serve（PID 175494）は通常稼働として残した。SSH 越しの非対話実行であり、
+  OS 再起動・login cycle は行っていない。
+
+### 残る確認（2026-12-12 時点）
+
+- Windows global `~/.dotfiles` checkout は participant bridge を含む版への更新と
+  OpenCode plugin 更新・literal reboot が未実施（本 session は macOS からの作業で、
+  Windows 端末へのアクセス経路がない）。Windows global Mace binary の更新も同様に未実施。
+- macOS LaunchAgent login / reboot cycle、crates.io install smoke と公開 GitHub Release
+  asset 検証（#342）は release 承認待ちで NOT RUN のまま。
+- requesty 既定 model の 503、zen の 429、kilo の 401、modelscope の断続的 500、
+  logfare の unavailable は provider 側の状態として残る。日常利用では minimax
+  （MiniMax-M3）route が現時点で応答する。
