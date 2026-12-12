@@ -21,6 +21,7 @@ mod hook;
 mod launch;
 mod plugin;
 mod service;
+mod transfer;
 mod watch;
 
 #[derive(Parser)]
@@ -147,6 +148,41 @@ enum Command {
         /// Log label (default: participant id prefix).
         #[arg(long)]
         label: Option<String>,
+    },
+    /// Ownership transfer lifecycle (TD §15, #378).
+    Transfer {
+        #[command(subcommand)]
+        cmd: TransferCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum TransferCmd {
+    /// Run the transfer path: reach Evaluating → quiesce/candidate checks →
+    /// transfer_selected → commit → activation delivery → await confirm.
+    /// Resume a Transferring marker with --transfer + --to-execution.
+    Run {
+        /// Marker UUID.
+        #[arg(long)]
+        marker: String,
+        /// Candidate bearer execution UUID.
+        #[arg(long)]
+        to_execution: Option<String>,
+        /// Candidate participant UUID (resolved via admin.session.find).
+        #[arg(long)]
+        to_participant: Option<String>,
+        /// In-flight transfer UUID (required when resuming Transferring).
+        #[arg(long)]
+        transfer: Option<String>,
+        /// Transfer reason recorded in the activation brief.
+        #[arg(long, default_value = "ownership transfer")]
+        reason: String,
+        /// Seconds to wait for activation_confirmed (0 = report pending).
+        #[arg(long, default_value_t = 120)]
+        activate_timeout_secs: u64,
+        /// Commit only; skip the activation delivery.
+        #[arg(long)]
+        no_activate: bool,
     },
 }
 
@@ -455,7 +491,11 @@ fn endpoint(cli: &Cli) -> PathBuf {
         .unwrap_or_else(net::default_endpoint_path)
 }
 
-fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> ExitCode {
+pub(crate) fn emit(
+    json_out: bool,
+    value: &Value,
+    human: impl FnOnce(&Value) -> String,
+) -> ExitCode {
     if json_out {
         println!("{}", serde_json::to_string_pretty(value).unwrap());
     } else {
@@ -464,7 +504,7 @@ fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> 
     ExitCode::SUCCESS
 }
 
-fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
+pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     let req = JsonRpcRequest::new(method, params.clone());
     // Long-poll methods need a client read timeout beyond the server wait.
     let read_timeout = if method == methods::method::DELIVERY_AWAIT {
@@ -1115,6 +1155,29 @@ fn main() -> ExitCode {
                 },
             )
         }
+        Command::Transfer { cmd } => match cmd {
+            TransferCmd::Run {
+                marker,
+                to_execution,
+                to_participant,
+                transfer,
+                reason,
+                activate_timeout_secs,
+                no_activate,
+            } => transfer::run(
+                &ep,
+                json_out,
+                transfer::RunSpec {
+                    marker_id: marker,
+                    to_execution,
+                    to_participant,
+                    transfer_id: transfer,
+                    reason,
+                    activate_timeout_secs,
+                    no_activate,
+                },
+            ),
+        },
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
         Command::Watch {
             binds,

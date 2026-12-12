@@ -103,6 +103,15 @@ impl Marker {
         self.status.is_terminal()
     }
 
+    /// Whether normal mailbox delivery is held (TD section 15): while a
+    /// transfer is Transferring, and after any commit until activation
+    /// confirms (`committed_transfer_id` is only cleared by
+    /// `ActivationConfirmed`). Activation/native-reply deliveries and
+    /// deadline monitoring stay allowed.
+    pub fn normal_delivery_held(&self) -> bool {
+        self.status == MarkerStatus::Transferring || self.committed_transfer_id.is_some()
+    }
+
     /// Applies an event, mutating status/bearer/generation/term fields and
     /// returning side effects. Rejects illegal transitions explicitly.
     ///

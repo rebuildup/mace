@@ -320,6 +320,11 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             let p: AdminMarkerCommitParams = parse(params)?;
             commit_marker_transfer(store, p)
         }
+        methods::method::ADMIN_EXECUTION_GET => {
+            let p: AdminExecutionGetParams = parse(params)?;
+            let execution = store.get_execution(p.execution_id).map_err(store_err)?;
+            Ok(serde_json::to_value(AdminExecutionGetResult { execution }).unwrap())
+        }
         methods::method::ADMIN_SESSION_BIND => {
             let p: AdminSessionBindParams = parse(params)?;
             let binding_id = SessionBindingId::new();
@@ -358,11 +363,14 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .active_session(p.execution_id)
                 .map_err(store_err)?
                 .map(
-                    |(binding_id, session_namespace, session_ref)| SessionBindingInfo {
-                        binding_id,
-                        session_namespace,
-                        session_ref,
-                        execution_id: p.execution_id,
+                    |(binding_id, session_namespace, session_ref, participant_id)| {
+                        SessionBindingInfo {
+                            binding_id,
+                            session_namespace,
+                            session_ref,
+                            execution_id: p.execution_id,
+                            participant_id,
+                        }
                     },
                 );
             Ok(serde_json::to_value(AdminSessionGetResult { binding }).unwrap())
@@ -380,6 +388,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                             session_namespace,
                             session_ref,
                             execution_id,
+                            participant_id: Some(p.participant_id),
                         }
                     },
                 )
@@ -445,6 +454,15 @@ fn submit_delivery(store: &SqliteStore, p: DeliverySubmitParams) -> Result<Value
                 "expected generation {} but marker is at {}",
                 w.expected_generation, marker.current_generation
             ),
+        ));
+    }
+    // TD 15: while a transfer holds normal delivery (Transferring, or any
+    // committed transfer awaiting activation), only activation/native-reply
+    // deliveries may enter the mailbox.
+    if w.mode == WireDeliveryMode::Normal && marker.normal_delivery_held() {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "normal delivery held: transfer activation pending",
         ));
     }
     // Wire-level originator attribution (#110): when supplied, the
@@ -1488,6 +1506,148 @@ mod tests {
         )
         .unwrap();
         assert_eq!(all["markers"].as_array().unwrap().len(), 2);
+    }
+
+    /// `admin.execution.get` resolves a stored execution record (#378).
+    #[test]
+    fn execution_get_resolves_record() {
+        let (store, _mid) = store_with_marker();
+        let exec = Execution {
+            execution_id: ExecutionId::new(),
+            marker_id: MarkerId::new(),
+            participant_id: ParticipantId::new(),
+            target_id: TargetId::new(),
+            native_ref: None,
+            native_invocation_ref: None,
+            initiated_generation: 0,
+            state: ExecutionState::Running,
+            connectivity: ConnectivityState::Connected,
+            current_grant_id: None,
+            last_observed_at: None,
+        };
+        store.upsert_execution(&exec).unwrap();
+        let res = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_GET,
+            serde_json::json!({"execution_id": exec.execution_id}),
+        )
+        .unwrap();
+        assert_eq!(res["execution"]["state"], "running");
+        assert_eq!(res["execution"]["connectivity"], "connected");
+        let none = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_GET,
+            serde_json::json!({"execution_id": ExecutionId::new()}),
+        )
+        .unwrap();
+        assert!(none["execution"].is_null());
+    }
+
+    fn submit_mode(
+        store: &SqliteStore,
+        mid: MarkerId,
+        exec: ExecutionId,
+        generation: u64,
+        mode: &str,
+        tag: &str,
+    ) -> Result<Value, JsonRpcError> {
+        call(
+            store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": mid,
+                "execution_id": exec,
+                "expected_generation": generation,
+                "address": {"kind": "participant", "participant_id": ParticipantId::new()},
+                "mode": mode,
+                "payload_ref": format!("test/{tag}"),
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        )
+    }
+
+    /// TD 15 hold: while Transferring and after a committed transfer whose
+    /// activation has not confirmed, `mode=normal` submissions are rejected;
+    /// activation deliveries still enter the mailbox, pre-transfer pending
+    /// deliveries are preserved, and post-commit old-generation submits are
+    /// rejected as stale (#378).
+    #[test]
+    fn transfer_holds_normal_delivery_until_activation() {
+        let (store, mid) = store_with_marker();
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        let transfer = TransferId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        // Pre-transfer pending delivery must survive the whole transfer.
+        let pending = submit(&store, mid, &ParticipantId::new().to_string());
+        let pending_str = pending.to_string();
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+
+        // Commit before transfer_selected is rejected (precondition).
+        let early_commit = call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        );
+        assert!(early_commit.is_err());
+
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": bearer_b,
+        }));
+
+        // While Transferring: normal held, activation allowed.
+        assert!(submit_mode(&store, mid, bearer_b, 1, "normal", "held-normal").is_err());
+        assert!(submit_mode(&store, mid, bearer_b, 1, "activation", "act-pre").is_ok());
+
+        // Commit: generation bumps; old-generation submits now stale.
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        )
+        .unwrap();
+        let stale = submit_mode(&store, mid, bearer_a, 1, "activation", "stale-gen");
+        assert!(stale.is_err(), "old generation must be rejected");
+        assert!(submit_mode(&store, mid, bearer_b, 2, "normal", "held-post").is_err());
+        assert!(submit_mode(&store, mid, bearer_b, 2, "activation", "act-post").is_ok());
+
+        // Activation failure -> Evaluating; committed transfer unresolved so
+        // the hold persists until activation confirms.
+        ev(serde_json::json!({"event": "activation_failed_or_unknown"}));
+        assert!(submit_mode(&store, mid, bearer_b, 2, "normal", "held-eval").is_err());
+
+        // Mailbox preservation: the pre-transfer pending delivery is still listed.
+        let listed = call(
+            &store,
+            methods::method::DELIVERY_LIST,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        let found = listed["deliveries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["delivery_id"].as_str() == Some(pending_str.as_str()));
+        assert!(found, "pre-transfer pending delivery must be preserved");
     }
 
     fn submit_raw(store: &SqliteStore, marker_id: MarkerId, delivery_id: DeliveryId) -> Value {
