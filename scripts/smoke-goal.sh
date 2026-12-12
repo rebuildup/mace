@@ -14,12 +14,26 @@ MACE="$(cd "$(dirname "$MACE")" && pwd)/$(basename "$MACE")"
 
 WORK="$(mktemp -d)"
 cd "$WORK"
+case "$(uname -s)" in
+  MINGW*|MSYS*|CYGWIN*) OS=windows ;;
+  *)                    OS=posix ;;
+esac
 AUTH_PID=""
 cleanup() {
+  # The on-demand authority must not outlive the smoke: it holds the SQLite
+  # DB open, which makes `rm -rf` fail on Windows.
   if [ -n "$AUTH_PID" ]; then
-    kill "$AUTH_PID" >/dev/null 2>&1 || true
+    if [ "$OS" = windows ]; then
+      taskkill //F //PID "$AUTH_PID" >/dev/null 2>&1 || true
+    else
+      kill "$AUTH_PID" >/dev/null 2>&1 || true
+    fi
   fi
-  rm -rf "$WORK"
+  if [ "$OS" = windows ]; then
+    # Git Bash `kill` cannot signal a native Windows pid; fall back to image kill.
+    taskkill //F //IM mace.exe >/dev/null 2>&1 || true
+  fi
+  rm -rf "$WORK" || true
 }
 trap cleanup EXIT
 
