@@ -1273,6 +1273,33 @@ impl SqliteStore {
         .transpose()
     }
 
+    /// All recorded evidence for one marker. The record JSON carries
+    /// `marker_id`; filtering happens after deserialization because the
+    /// table predates a dedicated column and evidence volume per marker is
+    /// small (admin/query path, not hot).
+    pub fn list_evidence(
+        &self,
+        marker_id: MarkerId,
+    ) -> Result<Vec<VerificationResult>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM verification_evidence")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(db_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let record = row.map_err(db_err)?;
+            let e: VerificationResult =
+                serde_json::from_str(&record).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            if e.marker_id == marker_id {
+                out.push(e);
+            }
+        }
+        Ok(out)
+    }
+
     // ---------- events / streams ----------
 
     pub fn ensure_stream(
