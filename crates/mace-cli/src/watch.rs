@@ -17,7 +17,7 @@ use mace_protocol::methods;
 use mace_runtime::net::{self, RpcError};
 use serde_json::{Value, json};
 use std::collections::HashSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command as Proc, Stdio};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -295,6 +295,75 @@ pub fn run(
         let _ = h.join();
     }
     std::process::ExitCode::SUCCESS
+}
+
+/// `mace watch --detach` (#390): respawn this watcher as a detached
+/// process in its own session so agent harnesses that reap the calling
+/// process group cannot kill it. Returns immediately with the child pid;
+/// stdout/stderr go to `.mace/watch-<bind-prefix>.log` next to the
+/// endpoint.
+pub fn detach(endpoint: &Path, json_out: bool) -> std::process::ExitCode {
+    use std::process::ExitCode;
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("error: cannot resolve own executable: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    // argv[1..] already contains the `watch` subcommand and every flag;
+    // strip only --detach so the child parses identically.
+    let args: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| a != "--detach")
+        .collect();
+    let dir = endpoint
+        .parent()
+        .map(Path::to_path_buf)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from("."));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        eprintln!("error: cannot create {}: {e}", dir.display());
+        return ExitCode::FAILURE;
+    }
+    let label = args
+        .iter()
+        .position(|a| a == "--bind")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|b| b.split(':').next())
+        .unwrap_or("watch")
+        .chars()
+        .take(8)
+        .collect::<String>();
+    let log_path = dir.join(format!("watch-{label}.log"));
+    let log_err = match std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: cannot open {}: {e}", log_path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    match daemon::spawn_detached(&exe, &args, log_err) {
+        Ok(pid) => crate::emit(
+            json_out,
+            &json!({"pid": pid, "log": log_path.display().to_string()}),
+            |v| {
+                format!(
+                    "watch detached: pid={} log={}",
+                    v["pid"],
+                    v["log"].as_str().unwrap_or("?")
+                )
+            },
+        ),
+        Err(e) => {
+            eprintln!("error: watch detach spawn failed: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]

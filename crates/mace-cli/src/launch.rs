@@ -59,19 +59,23 @@ fn spawn_detached_shell(
         .append(true)
         .open(log_path)?;
     let log_err = log.try_clone()?;
-    // nohup ignores SIGHUP so the session survives terminal close; Windows
-    // uses a detached, windowless cmd. Both inherit MACE_PARTICIPANT_ID.
+    // nohup ignores SIGHUP so the session survives terminal close; its own
+    // process group escapes harness process-group kills (#390). Windows
+    // uses a detached, windowless cmd. All inherit MACE_PARTICIPANT_ID.
     #[cfg(unix)]
-    let child = Command::new("nohup")
-        .arg("sh")
-        .arg("-c")
-        .arg(line)
-        .current_dir(cwd)
-        .env("MACE_PARTICIPANT_ID", participant_id)
-        .stdin(Stdio::null())
-        .stdout(Stdio::from(log))
-        .stderr(Stdio::from(log_err))
-        .spawn()?;
+    let child = {
+        let mut cmd = Command::new("nohup");
+        cmd.arg("sh")
+            .arg("-c")
+            .arg(line)
+            .current_dir(cwd)
+            .env("MACE_PARTICIPANT_ID", participant_id)
+            .stdin(Stdio::null())
+            .stdout(Stdio::from(log))
+            .stderr(Stdio::from(log_err));
+        crate::daemon::detach_process_group(&mut cmd);
+        cmd.spawn()?
+    };
     #[cfg(windows)]
     let child = {
         use std::os::windows::process::CommandExt;

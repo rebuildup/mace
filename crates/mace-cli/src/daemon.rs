@@ -122,24 +122,49 @@ fn spawn_serve(mace: &Path, db: &Path, endpoint: &Path) -> std::io::Result<()> {
         "--endpoint".to_string(),
         endpoint.to_string_lossy().to_string(),
     ];
-    spawn_detached(mace, &serve_args, log_err)
+    spawn_detached(mace, &serve_args, log_err).map(|_| ())
 }
 
+/// Put the spawned child in its own process group so harness
+/// process-group cleanup cannot reap it (#390). `nohup` alone only
+/// ignores SIGHUP; agents that kill the whole foreground process group
+/// still take the child down. A separate process group keeps the child
+/// out of that kill's target set, and `nohup` covers terminal SIGHUP.
+/// No-op semantics on non-unix targets (Windows uses DETACHED_PROCESS).
 #[cfg(unix)]
-fn spawn_detached(mace: &Path, args: &[String], log_err: std::fs::File) -> std::io::Result<()> {
-    // nohup ignores SIGHUP so the daemon survives terminal close.
+pub(crate) fn detach_process_group(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    // group 0 asks the kernel to make the child a process-group leader.
+    cmd.process_group(0);
+}
+
+#[cfg(not(unix))]
+pub(crate) fn detach_process_group(_cmd: &mut Command) {}
+
+#[cfg(unix)]
+pub(crate) fn spawn_detached(
+    mace: &Path,
+    args: &[String],
+    log_err: std::fs::File,
+) -> std::io::Result<u32> {
+    // nohup ignores SIGHUP so the daemon survives terminal close; its own
+    // process group escapes harness process-group kills (#390).
     let mut cmd = Command::new("nohup");
     cmd.arg(mace)
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::from(log_err));
-    cmd.spawn()?;
-    Ok(())
+    detach_process_group(&mut cmd);
+    Ok(cmd.spawn()?.id())
 }
 
 #[cfg(windows)]
-fn spawn_detached(mace: &Path, args: &[String], log_err: std::fs::File) -> std::io::Result<()> {
+pub(crate) fn spawn_detached(
+    mace: &Path,
+    args: &[String],
+    log_err: std::fs::File,
+) -> std::io::Result<u32> {
     use std::os::windows::process::CommandExt;
     const DETACHED_PROCESS: u32 = 0x0000_0008;
     const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -149,19 +174,21 @@ fn spawn_detached(mace: &Path, args: &[String], log_err: std::fs::File) -> std::
         .stdout(Stdio::null())
         .stderr(Stdio::from(log_err))
         .creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
-    cmd.spawn()?;
-    Ok(())
+    Ok(cmd.spawn()?.id())
 }
 
 #[cfg(not(any(unix, windows)))]
-fn spawn_detached(mace: &Path, args: &[String], log_err: std::fs::File) -> std::io::Result<()> {
+pub(crate) fn spawn_detached(
+    mace: &Path,
+    args: &[String],
+    log_err: std::fs::File,
+) -> std::io::Result<u32> {
     let mut cmd = Command::new(mace);
     cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::from(log_err));
-    cmd.spawn()?;
-    Ok(())
+    Ok(cmd.spawn()?.id())
 }
 
 /// Ensure a reachable authority for `endpoint_path`, spawning one if needed.
