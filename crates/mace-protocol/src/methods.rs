@@ -46,6 +46,7 @@ pub mod method {
     pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
+    pub const ADMIN_EXECUTION_GET: &str = "admin.execution.get";
 }
 
 // ---------- host.* ----------
@@ -580,6 +581,10 @@ pub struct SessionBindingInfo {
     pub session_namespace: String,
     pub session_ref: String,
     pub execution_id: ExecutionId,
+    /// Denormalized participant when known at bind time or resolvable via
+    /// the executions join (#378 transfer participant resolution).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub participant_id: Option<ParticipantId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -618,6 +623,18 @@ pub struct AdminMarkerCommitResult {
     pub marker_id: MarkerId,
     pub status: MarkerStatus,
     pub generation: u64,
+}
+
+/// `admin.execution.get` — resolve one execution record (state,
+/// connectivity, participant) for transfer preflight/quiesce checks (#378).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionGetParams {
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionGetResult {
+    pub execution: Option<Execution>,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.

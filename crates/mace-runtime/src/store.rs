@@ -187,6 +187,9 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
+/// Row shape returned by `SqliteStore::active_session`.
+pub type ActiveSessionRow = (SessionBindingId, String, String, Option<ParticipantId>);
+
 pub struct SqliteStore {
     conn: Mutex<Connection>,
 }
@@ -1145,15 +1148,16 @@ impl SqliteStore {
     }
 
     /// Active (unreleased) session binding for an execution, if any.
-    /// Returns (binding_id, session_namespace, session_ref).
+    /// Returns (binding_id, session_namespace, session_ref, participant_id).
     pub fn active_session(
         &self,
         execution_id: ExecutionId,
-    ) -> Result<Option<(SessionBindingId, String, String)>, StoreError> {
+    ) -> Result<Option<ActiveSessionRow>, StoreError> {
         let c = self.lock()?;
         let mut stmt = c
             .prepare(
-                "SELECT binding_id, session_namespace, session_ref FROM session_bindings
+                "SELECT binding_id, session_namespace, session_ref, participant_id
+                 FROM session_bindings
                  WHERE execution_id = ?1 AND released_at IS NULL
                  ORDER BY created_at DESC, binding_id DESC",
             )
@@ -1166,9 +1170,15 @@ impl SqliteStore {
                 let binding_id: String = r.get(0).map_err(db_err)?;
                 let namespace: String = r.get(1).map_err(db_err)?;
                 let session_ref: String = r.get(2).map_err(db_err)?;
+                let participant_id: Option<String> = r.get(3).map_err(db_err)?;
                 let binding_id = SessionBindingId::from_str(&binding_id)
                     .map_err(|e| StoreError::Corrupt(e.to_string()))?;
-                Ok(Some((binding_id, namespace, session_ref)))
+                let participant_id = participant_id
+                    .map(|s| {
+                        ParticipantId::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string()))
+                    })
+                    .transpose()?;
+                Ok(Some((binding_id, namespace, session_ref, participant_id)))
             }
             None => Ok(None),
         }
