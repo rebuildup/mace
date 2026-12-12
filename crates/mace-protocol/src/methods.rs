@@ -247,7 +247,9 @@ pub struct DeliveryTransitionResult {
 
 /// `delivery.complete` — responder finalizes a delivered delivery with an
 /// optional result reference. Equivalent to the `CompletionObserved`
-/// transition plus result attribution on the durable record.
+/// transition plus result attribution on the durable record. Idempotent on
+/// an already-`Consumed` record: missing result fields are attached once,
+/// identical resubmissions succeed, conflicting values are rejected (#368).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryCompleteParams {
     pub delivery_id: DeliveryId,
