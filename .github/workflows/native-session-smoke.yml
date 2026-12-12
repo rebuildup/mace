@@ -1,0 +1,76 @@
+name: native-session-smoke
+
+on:
+  pull_request:
+    paths:
+      - Cargo.lock
+      - Cargo.toml
+      - crates/mace-core/**
+      - crates/mace-cli/**
+      - crates/mace-protocol/**
+      - crates/mace-runtime/**
+      - quality/profile.yaml
+      - rust-toolchain.toml
+      - .cargo/**
+      - .github/workflows/binaries.yml
+      - scripts/smoke-artifact.sh
+      - scripts/smoke-opencode-native-session.sh
+      - .github/workflows/native-session-smoke.yml
+  workflow_dispatch:
+
+concurrency:
+  group: native-session-smoke-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos-binary:
+    name: Build release binary (macos-aarch64)
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain
+        run: rustup show
+      - name: Add release target
+        run: rustup target add aarch64-apple-darwin
+      - name: Build release binary
+        run: cargo build --release --locked -p mace-cli --target aarch64-apple-darwin
+      - name: Stage binary artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp target/aarch64-apple-darwin/release/mace dist/mace-macos-aarch64
+          chmod +x dist/mace-macos-aarch64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mace-macos-aarch64
+          path: dist/mace-macos-aarch64
+          if-no-files-found: error
+
+  opencode-native-session:
+    name: OpenCode native session (macos-26)
+    needs: build-macos-binary
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: mace-macos-aarch64
+          path: dist
+      - name: Install and verify release binary artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/mace-install/bin"
+          cp dist/mace-macos-aarch64 "$RUNNER_TEMP/mace-install/bin/mace"
+          chmod +x "$RUNNER_TEMP/mace-install/bin/mace"
+          export PATH="$RUNNER_TEMP/mace-install/bin:$PATH"
+          test "$(command -v mace)" = "$RUNNER_TEMP/mace-install/bin/mace"
+          mace --version
+          bash scripts/smoke-artifact.sh "$(command -v mace)" 0.0.3
+          bash scripts/smoke-opencode-native-session.sh "$(command -v mace)"

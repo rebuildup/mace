@@ -133,6 +133,21 @@ pub struct Delivery {
     /// Attempts already made; retries reuse the same delivery_id (idempotent
     /// receive returns recorded state, INV-07/F-26).
     pub attempt: u32,
+    /// Originator participant attribution (wire-level ownership, #110).
+    /// Validated at submit: must reference a registered participant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub originator: Option<ParticipantId>,
+    /// Delivery this one replies to (native_reply correlation, #110).
+    /// Validated at submit: must exist on the same marker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<DeliveryId>,
+    /// Result reference recorded by `delivery.complete` (CAS-style ref or
+    /// inline locator). Absent until the delivery is consumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_ref: Option<String>,
+    /// Digest of the result payload, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_digest: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -155,6 +170,21 @@ pub enum DeliveryMode {
     Activation,
     /// Response on the original native invocation path.
     NativeReply,
+}
+
+/// Durable wake-dispatch claim (#371): records which native session a
+/// binding-side watcher dispatched for a delivery. First claim wins;
+/// re-claims by the same session are idempotent and claims by a different
+/// session are rejected, so exactly one session is woken per delivery even
+/// across watcher restarts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WakeClaim {
+    pub delivery_id: DeliveryId,
+    pub participant_id: ParticipantId,
+    pub session_namespace: String,
+    pub session_ref: String,
+    /// RFC 3339 timestamp of the first successful claim.
+    pub claimed_at: String,
 }
 
 #[cfg(test)]

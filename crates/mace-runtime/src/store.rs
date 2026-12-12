@@ -6,15 +6,17 @@
 //! is a CAS on (revision, generation) with the audit record in the same
 //! transaction (INV-11).
 
-use mace_core::delivery::Delivery;
+use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryEvent, WakeClaim, apply_delivery};
 use mace_core::ids::*;
+use mace_core::time::Timestamp;
 use mace_core::traits::{AuthorityStore, StoreError, TransitionRecord};
 use mace_core::types::*;
 use rusqlite::{Connection, OptionalExtension, params};
 use std::path::Path;
+use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -148,11 +150,62 @@ const MIGRATIONS: &[&str] = &[
         detail TEXT NOT NULL
     );
     ",
+    // v2: databases written before `reserve_session` started superseding
+    // prior bindings can hold multiple unreleased bindings per execution.
+    // Keep the newest per execution (same ordering `active_session`
+    // resolves) and release the rest so the resume target stays
+    // unambiguous.
+    "
+    UPDATE session_bindings SET released_at='released'
+    WHERE released_at IS NULL AND EXISTS (
+        SELECT 1 FROM session_bindings newer
+        WHERE newer.execution_id = session_bindings.execution_id
+          AND newer.released_at IS NULL
+          AND (newer.created_at > session_bindings.created_at
+               OR (newer.created_at = session_bindings.created_at
+                   AND newer.binding_id > session_bindings.binding_id))
+    );
+    ",
+    // v3: denormalized participant on session bindings so
+    // admin.session.find can resolve bindings whose execution row does
+    // not exist yet (executions are only populated by M1 paths, #240).
+    "
+    ALTER TABLE session_bindings ADD COLUMN participant_id TEXT;
+    ",
+    // v4: durable wake-dispatch claims (#371). One row per delivery; the
+    // first claim wins and survives watcher restarts so a delivery is
+    // never wake-dispatched to two sessions.
+    "
+    CREATE TABLE IF NOT EXISTS wake_claims (
+        delivery_id TEXT PRIMARY KEY,
+        participant_id TEXT NOT NULL,
+        session_namespace TEXT NOT NULL,
+        session_ref TEXT NOT NULL,
+        claimed_at TEXT NOT NULL
+    );
+    ",
+    // v5: bearer/participant liveness heartbeat (#395). Unix seconds of the
+    // last observed activity; NULL falls back to created_at at read time.
+    "
+    ALTER TABLE session_bindings ADD COLUMN last_seen_at INTEGER;
+    ",
 ];
 
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
+/// Row shape returned by `SqliteStore::active_session`.
+pub type ActiveSessionRow = (SessionBindingId, String, String, Option<ParticipantId>);
+
 pub struct SqliteStore {
     conn: Mutex<Connection>,
+}
+
+/// Result of `SqliteStore::create_delivery`.
+pub enum DeliveryCreate {
+    /// New record inserted and driven through the requested steps.
+    Created(Delivery),
+    /// `delivery_id` already existed; the stored record is returned
+    /// untouched (idempotent replay).
+    Existing(Delivery),
 }
 
 impl SqliteStore {
@@ -306,27 +359,44 @@ impl SqliteStore {
     // markers.record is kept in sync via insert_marker_tx; we store the full
     // marker JSON in `record` for simple reads and keep indexed columns for CAS.
 
-    pub fn list_markers(&self, status: Option<MarkerStatus>) -> Result<Vec<MarkerId>, StoreError> {
+    pub fn list_markers(
+        &self,
+        status: Option<MarkerStatus>,
+        bearer_execution_id: Option<ExecutionId>,
+    ) -> Result<Vec<MarkerId>, StoreError> {
         let c = self.lock()?;
-        let mut stmt = if status.is_some() {
-            c.prepare("SELECT marker_id FROM markers WHERE status=?1 ORDER BY marker_id")
-                .map_err(db_err)?
-        } else {
-            c.prepare("SELECT marker_id FROM markers ORDER BY marker_id")
-                .map_err(db_err)?
-        };
-        let rows = if let Some(s) = status {
-            let s = serde_json::to_string(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?;
-            stmt.query_map(params![s], |r| r.get::<_, String>(0))
-                .map_err(db_err)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(db_err)?
-        } else {
-            stmt.query_map([], |r| r.get::<_, String>(0))
-                .map_err(db_err)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(db_err)?
-        };
+        let mut sql = String::from("SELECT marker_id FROM markers");
+        let mut conds = Vec::new();
+        if status.is_some() {
+            conds.push("status=?");
+        }
+        if bearer_execution_id.is_some() {
+            conds.push("bearer_execution_id=?");
+        }
+        if !conds.is_empty() {
+            sql.push_str(" WHERE ");
+            sql.push_str(&conds.join(" AND "));
+        }
+        sql.push_str(" ORDER BY marker_id");
+        let mut stmt = c.prepare(&sql).map_err(db_err)?;
+        let status_json = status
+            .map(|s| serde_json::to_string(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .transpose()?;
+        let bearer = bearer_execution_id.map(|b| b.to_string());
+        let mut params: Vec<&dyn rusqlite::ToSql> = Vec::new();
+        if let Some(s) = &status_json {
+            params.push(s);
+        }
+        if let Some(b) = &bearer {
+            params.push(b);
+        }
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(params), |r| {
+                r.get::<_, String>(0)
+            })
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
         rows.iter()
             .map(|s| {
                 s.parse::<MarkerId>()
@@ -347,6 +417,21 @@ impl SqliteStore {
         )
         .map_err(db_err)?;
         Ok(())
+    }
+
+    pub fn list_participants(&self) -> Result<Vec<Participant>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM participants ORDER BY participant_id")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| serde_json::from_str(s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .collect()
     }
 
     pub fn get_participant(&self, id: ParticipantId) -> Result<Option<Participant>, StoreError> {
@@ -503,23 +588,234 @@ impl SqliteStore {
 
     // ---------- deliveries ----------
 
-    pub fn upsert_delivery(&self, d: &Delivery) -> Result<(), StoreError> {
+    /// Atomically inserts `delivery` and drives it through `steps`
+    /// (state-machine events applied in order), writing one audit row per
+    /// step, all in a single transaction. If a row with the same
+    /// `delivery_id` already exists nothing is written and the stored
+    /// record is returned, so a concurrent or replayed submit cannot
+    /// overwrite a progressed delivery and a crash before commit leaves
+    /// no partial record for replay to trip over.
+    pub fn create_delivery(
+        &self,
+        delivery: &Delivery,
+        steps: &[(DeliveryEvent, Option<&str>)],
+    ) -> Result<DeliveryCreate, StoreError> {
         let c = self.lock()?;
-        let record = serde_json::to_string(d).map_err(|e| StoreError::Corrupt(e.to_string()))?;
-        c.execute(
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT record FROM deliveries WHERE delivery_id=?1",
+                params![delivery.delivery_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        if let Some(s) = existing {
+            let d: Delivery =
+                serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            return Ok(DeliveryCreate::Existing(d));
+        }
+
+        // INV-03 generation fencing is re-validated inside this
+        // transaction: the marker must exist, be non-terminal, and sit at
+        // the generation the submitter pinned. A concurrent marker commit
+        // between the caller's pre-check and this insert cannot slip a
+        // stale delivery through.
+        let (status_json, generation): (String, i64) = tx
+            .query_row(
+                "SELECT status, current_generation FROM markers WHERE marker_id=?1",
+                params![delivery.marker_id.to_string()],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()
+            .map_err(db_err)?
+            .ok_or(StoreError::NotFound)?;
+        let status: MarkerStatus =
+            serde_json::from_str(&status_json).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        if status.is_terminal() {
+            return Err(StoreError::ConstraintViolation("marker is terminal".into()));
+        }
+        if generation as u64 != delivery.expected_generation {
+            return Err(StoreError::CasConflict {
+                expected: delivery.expected_generation,
+                actual: generation as u64,
+            });
+        }
+
+        let mut rec = delivery.clone();
+        let mut audits = Vec::with_capacity(steps.len());
+        for (event, actor) in steps {
+            let from = rec.state;
+            rec.state = apply_delivery(from, event)
+                .map_err(|e| StoreError::ConstraintViolation(e.to_string()))?;
+            audits.push(TransitionRecord {
+                marker_id: Some(rec.marker_id),
+                entity: "delivery".into(),
+                entity_id: rec.delivery_id.to_string(),
+                from_state: Some(format!("{from:?}")),
+                to_state: format!("{:?}", rec.state),
+                at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+                detail: serde_json::json!({
+                    "event": serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
+                    "actor": actor,
+                }),
+            });
+        }
+
+        let record = serde_json::to_string(&rec).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
             "INSERT INTO deliveries (delivery_id, marker_id, operation_id, payload_digest, record)
-             VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT(delivery_id) DO UPDATE SET record=excluded.record",
+             VALUES (?1, ?2, ?3, ?4, ?5)",
             params![
-                d.delivery_id.to_string(),
-                d.marker_id.to_string(),
-                d.delivery_id.to_string(), // operation id tracked separately if provided
-                d.payload_digest,
+                rec.delivery_id.to_string(),
+                rec.marker_id.to_string(),
+                rec.delivery_id.to_string(),
+                rec.payload_digest,
                 record
             ],
         )
         .map_err(db_err)?;
-        Ok(())
+        for a in &audits {
+            Self::record_transition_tx(&tx, a)?;
+        }
+        tx.commit().map_err(db_err)?;
+        Ok(DeliveryCreate::Created(rec))
+    }
+
+    /// Atomically applies one delivery event: reads the stored record,
+    /// validates the transition, persists the updated record and the
+    /// audit row in a single transaction, so a stale reader cannot
+    /// overwrite a concurrently completed delivery and the audit row
+    /// cannot be lost after the record write.
+    ///
+    /// `idempotent_complete` selects `delivery.complete` semantics (#368):
+    /// a `CompletionObserved` event on an already-`Consumed` record does not
+    /// fail. Result fields the stored record lacks are attached, identical
+    /// resubmissions succeed unchanged, and conflicting result values are
+    /// rejected. `delivery.transition` keeps strict terminal rejection.
+    pub fn apply_delivery_event(
+        &self,
+        delivery_id: DeliveryId,
+        event: &DeliveryEvent,
+        actor: Option<&str>,
+        result_ref: Option<&str>,
+        result_digest: Option<&str>,
+        idempotent_complete: bool,
+    ) -> Result<(DeliveryId, DeliveryState), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let s: Option<String> = tx
+            .query_row(
+                "SELECT record FROM deliveries WHERE delivery_id=?1",
+                params![delivery_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let mut d: Delivery = s
+            .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .transpose()?
+            .ok_or(StoreError::NotFound)?;
+        let from = d.state;
+        if idempotent_complete
+            && from == DeliveryState::Consumed
+            && matches!(event, DeliveryEvent::CompletionObserved)
+        {
+            return Self::attach_result_to_consumed(tx, d, actor, result_ref, result_digest);
+        }
+        d.state = apply_delivery(from, event)
+            .map_err(|e| StoreError::ConstraintViolation(e.to_string()))?;
+        if result_ref.is_some() || result_digest.is_some() {
+            d.result_ref = result_ref.map(str::to_string);
+            d.result_digest = result_digest.map(str::to_string);
+        }
+        let record = serde_json::to_string(&d).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "UPDATE deliveries SET record=?2 WHERE delivery_id=?1",
+            params![delivery_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Self::record_transition_tx(
+            &tx,
+            &TransitionRecord {
+                marker_id: Some(d.marker_id),
+                entity: "delivery".into(),
+                entity_id: d.delivery_id.to_string(),
+                from_state: Some(format!("{from:?}")),
+                to_state: format!("{:?}", d.state),
+                at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+                detail: serde_json::json!({
+                    "event": serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
+                    "actor": actor,
+                }),
+            },
+        )?;
+        tx.commit().map_err(db_err)?;
+        Ok((d.delivery_id, d.state))
+    }
+
+    /// `delivery.complete` on an already-`Consumed` record (#368): the state
+    /// stays terminal, but result fields the winning completion did not carry
+    /// can still be attached exactly once. Identical resubmissions are
+    /// idempotent no-ops; conflicting values are rejected so a late caller
+    /// cannot silently rewrite recorded results.
+    fn attach_result_to_consumed(
+        tx: rusqlite::Transaction<'_>,
+        mut d: Delivery,
+        actor: Option<&str>,
+        result_ref: Option<&str>,
+        result_digest: Option<&str>,
+    ) -> Result<(DeliveryId, DeliveryState), StoreError> {
+        for (stored, supplied) in [
+            (&d.result_ref, result_ref),
+            (&d.result_digest, result_digest),
+        ] {
+            if let (Some(old), Some(new)) = (stored, supplied) {
+                if old.as_str() != new {
+                    return Err(StoreError::ConstraintViolation(
+                        "conflicting result on consumed delivery".into(),
+                    ));
+                }
+            }
+        }
+        let mut changed = false;
+        if d.result_ref.is_none() && result_ref.is_some() {
+            d.result_ref = result_ref.map(str::to_string);
+            changed = true;
+        }
+        if d.result_digest.is_none() && result_digest.is_some() {
+            d.result_digest = result_digest.map(str::to_string);
+            changed = true;
+        }
+        if !changed {
+            tx.commit().map_err(db_err)?;
+            return Ok((d.delivery_id, d.state));
+        }
+        let record = serde_json::to_string(&d).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "UPDATE deliveries SET record=?2 WHERE delivery_id=?1",
+            params![d.delivery_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Self::record_transition_tx(
+            &tx,
+            &TransitionRecord {
+                marker_id: Some(d.marker_id),
+                entity: "delivery".into(),
+                entity_id: d.delivery_id.to_string(),
+                from_state: Some(format!("{:?}", DeliveryState::Consumed)),
+                to_state: format!("{:?}", d.state),
+                at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+                detail: serde_json::json!({
+                    "event": {"event": "completion_observed"},
+                    "actor": actor,
+                    "result_attach": true,
+                }),
+            },
+        )?;
+        tx.commit().map_err(db_err)?;
+        Ok((d.delivery_id, d.state))
     }
 
     pub fn get_delivery(&self, id: DeliveryId) -> Result<Option<Delivery>, StoreError> {
@@ -566,28 +862,206 @@ impl SqliteStore {
             .collect()
     }
 
+    // ---------- wake claims (#371) ----------
+
+    fn wake_claim_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WakeClaim> {
+        fn id<T: FromStr>(s: String) -> rusqlite::Result<T> {
+            s.parse().map_err(|_| rusqlite::Error::InvalidQuery)
+        }
+        Ok(WakeClaim {
+            delivery_id: id(row.get(0)?)?,
+            participant_id: id(row.get(1)?)?,
+            session_namespace: row.get(2)?,
+            session_ref: row.get(3)?,
+            claimed_at: row.get(4)?,
+        })
+    }
+
+    fn get_wake_claim_tx(
+        tx: &rusqlite::Transaction<'_>,
+        delivery_id: DeliveryId,
+    ) -> Result<Option<WakeClaim>, StoreError> {
+        tx.query_row(
+            "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+             FROM wake_claims WHERE delivery_id=?1",
+            params![delivery_id.to_string()],
+            Self::wake_claim_from_row,
+        )
+        .optional()
+        .map_err(db_err)
+    }
+
+    /// Claims wake-dispatch rights for a delivery (#371). The first claim
+    /// wins; a re-claim by the same session (namespace + session_ref) is
+    /// idempotent so a watcher that crashes between claim and spawn can
+    /// resume safely, while a different session receives the existing
+    /// claimant with `claimed: false`. The delivery must exist and be
+    /// non-terminal — a consumed/failed delivery needs no wake.
+    pub fn claim_wake(
+        &self,
+        delivery_id: DeliveryId,
+        participant_id: ParticipantId,
+        session_namespace: &str,
+        session_ref: &str,
+    ) -> Result<(bool, WakeClaim), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let d: Option<String> = tx
+            .query_row(
+                "SELECT record FROM deliveries WHERE delivery_id=?1",
+                params![delivery_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let d: Delivery = d
+            .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .transpose()?
+            .ok_or(StoreError::NotFound)?;
+        if d.state.is_terminal() {
+            return Err(StoreError::ConstraintViolation(
+                "cannot claim wake for terminal delivery".into(),
+            ));
+        }
+        // A participant-addressed delivery can only be wake-claimed by that
+        // participant's sessions; marker/invocation addresses accept any
+        // registered binding participant.
+        if let DeliveryAddress::Participant {
+            participant_id: addr_pid,
+        } = &d.address
+        {
+            if *addr_pid != participant_id {
+                return Err(StoreError::ConstraintViolation(
+                    "claim participant does not match delivery address".into(),
+                ));
+            }
+        }
+        if let Some(existing) = Self::get_wake_claim_tx(&tx, delivery_id)? {
+            tx.commit().map_err(db_err)?;
+            let same_session = existing.session_namespace == session_namespace
+                && existing.session_ref == session_ref;
+            return Ok((same_session, existing));
+        }
+        let claim = WakeClaim {
+            delivery_id,
+            participant_id,
+            session_namespace: session_namespace.to_string(),
+            session_ref: session_ref.to_string(),
+            claimed_at: time::OffsetDateTime::now_utc()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_else(|_| "unknown".into()),
+        };
+        tx.execute(
+            "INSERT INTO wake_claims
+                (delivery_id, participant_id, session_namespace, session_ref, claimed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                claim.delivery_id.to_string(),
+                claim.participant_id.to_string(),
+                claim.session_namespace,
+                claim.session_ref,
+                claim.claimed_at,
+            ],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok((true, claim))
+    }
+
+    /// Releases a wake claim; only the recorded claimant session may
+    /// release. Returns whether a claim row was removed.
+    pub fn release_wake(
+        &self,
+        delivery_id: DeliveryId,
+        session_namespace: &str,
+        session_ref: &str,
+    ) -> Result<bool, StoreError> {
+        let c = self.lock()?;
+        let n = c
+            .execute(
+                "DELETE FROM wake_claims
+                 WHERE delivery_id=?1 AND session_namespace=?2 AND session_ref=?3",
+                params![delivery_id.to_string(), session_namespace, session_ref],
+            )
+            .map_err(db_err)?;
+        Ok(n > 0)
+    }
+
+    pub fn get_wake_claim(&self, delivery_id: DeliveryId) -> Result<Option<WakeClaim>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+             FROM wake_claims WHERE delivery_id=?1",
+            params![delivery_id.to_string()],
+            Self::wake_claim_from_row,
+        )
+        .optional()
+        .map_err(db_err)
+    }
+
+    /// Lists durable wake claims, optionally scoped to one delivery.
+    pub fn list_wake_claims(
+        &self,
+        delivery_id: Option<DeliveryId>,
+    ) -> Result<Vec<WakeClaim>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = if delivery_id.is_some() {
+            c.prepare(
+                "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+                 FROM wake_claims WHERE delivery_id=?1 ORDER BY rowid",
+            )
+            .map_err(db_err)?
+        } else {
+            c.prepare(
+                "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+                 FROM wake_claims ORDER BY rowid",
+            )
+            .map_err(db_err)?
+        };
+        let rows = if let Some(id) = delivery_id {
+            stmt.query_map(params![id.to_string()], Self::wake_claim_from_row)
+        } else {
+            stmt.query_map([], Self::wake_claim_from_row)
+        }
+        .map_err(db_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
+    }
+
     // ---------- session bindings ----------
 
     /// Reserves a session binding; the partial unique index enforces
     /// exclusivity per (namespace, session_ref) while unreleased (INV-13).
+    /// At most one unreleased binding per execution is kept: a new
+    /// reservation releases any previous unreleased binding for the same
+    /// execution in the same transaction, so `active_session` never
+    /// resolves an ambiguous resume target.
     pub fn reserve_session(
         &self,
         binding_id: SessionBindingId,
         namespace: &str,
         session_ref: &str,
         execution_id: ExecutionId,
+        participant_id: Option<ParticipantId>,
         now: &str,
     ) -> Result<(), StoreError> {
         let c = self.lock()?;
-        c.execute(
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        tx.execute(
+            "UPDATE session_bindings SET released_at=?2
+             WHERE execution_id=?1 AND released_at IS NULL",
+            params![execution_id.to_string(), now],
+        )
+        .map_err(db_err)?;
+        tx.execute(
             "INSERT INTO session_bindings
-                (binding_id, session_namespace, session_ref, execution_id, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
+                (binding_id, session_namespace, session_ref, execution_id, participant_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             params![
                 binding_id.to_string(),
                 namespace,
                 session_ref,
                 execution_id.to_string(),
+                participant_id.map(|p| p.to_string()),
                 now
             ],
         )
@@ -600,7 +1074,134 @@ impl SqliteStore {
                 db_err(e)
             }
         })?;
-        Ok(())
+        tx.commit().map_err(db_err)
+    }
+
+    /// Ensures that a native harness session belongs to the declared
+    /// participant. The partial unique index makes repeated hook calls
+    /// idempotent without merging distinct native sessions into one execution.
+    pub fn auto_bind_session(
+        &self,
+        namespace: &str,
+        session_ref: &str,
+        participant_id: ParticipantId,
+        now: &str,
+    ) -> Result<(SessionBindingId, ExecutionId), StoreError> {
+        if namespace.trim().is_empty() || session_ref.trim().is_empty() {
+            return Err(StoreError::ConstraintViolation(
+                "session namespace and reference must be non-empty".into(),
+            ));
+        }
+
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let candidate_binding = SessionBindingId::new();
+        let candidate_execution = ExecutionId::new();
+        tx.execute(
+            "INSERT INTO session_bindings
+                (binding_id, session_namespace, session_ref, execution_id, participant_id, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT(session_namespace, session_ref) WHERE released_at IS NULL DO NOTHING",
+            params![
+                candidate_binding.to_string(),
+                namespace,
+                session_ref,
+                candidate_execution.to_string(),
+                participant_id.to_string(),
+                now,
+            ],
+        )
+        .map_err(db_err)?;
+
+        let existing: (String, String, Option<String>, Option<String>) = tx
+            .query_row(
+                "SELECT sb.binding_id, sb.execution_id, sb.participant_id, e.participant_id
+                 FROM session_bindings sb
+                 LEFT JOIN executions e ON e.execution_id = sb.execution_id
+                 WHERE sb.session_namespace=?1 AND sb.session_ref=?2
+                   AND sb.released_at IS NULL",
+                params![namespace, session_ref],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()
+            .map_err(db_err)?
+            .ok_or_else(|| {
+                StoreError::Unavailable("native session binding was not persisted".into())
+            })?;
+
+        let binding_id = SessionBindingId::from_str(&existing.0)
+            .map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        let execution_id =
+            ExecutionId::from_str(&existing.1).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        for stored in [existing.2.as_deref(), existing.3.as_deref()]
+            .into_iter()
+            .flatten()
+        {
+            let stored =
+                ParticipantId::from_str(stored).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            if stored != participant_id {
+                return Err(StoreError::ConstraintViolation(format!(
+                    "session {namespace}/{session_ref} is already bound to another participant"
+                )));
+            }
+        }
+        if existing.2.is_none() {
+            tx.execute(
+                "UPDATE session_bindings SET participant_id=?2
+                 WHERE binding_id=?1 AND released_at IS NULL AND participant_id IS NULL",
+                params![binding_id.to_string(), participant_id.to_string()],
+            )
+            .map_err(db_err)?;
+        }
+        // Binding (or re-binding) is itself observed activity (#395).
+        tx.execute(
+            "UPDATE session_bindings SET last_seen_at=strftime('%s','now')
+             WHERE binding_id=?1",
+            params![binding_id.to_string()],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok((binding_id, execution_id))
+    }
+
+    /// Heartbeat (#395): mark every unreleased binding owned by the
+    /// participant (directly or via its executions) as observed now.
+    /// Returns the number of bindings touched.
+    pub fn touch_participant(&self, participant_id: ParticipantId) -> Result<u64, StoreError> {
+        let c = self.lock()?;
+        let n = c
+            .execute(
+                "UPDATE session_bindings SET last_seen_at=strftime('%s','now')
+                 WHERE released_at IS NULL AND (
+                     participant_id=?1
+                     OR execution_id IN (
+                         SELECT execution_id FROM executions WHERE participant_id=?1
+                     )
+                 )",
+                params![participant_id.to_string()],
+            )
+            .map_err(db_err)?;
+        Ok(n as u64)
+    }
+
+    /// Last observed activity for an execution's active binding, in unix
+    /// seconds. Falls back to the binding's creation time when never
+    /// touched; `None` when the execution has no unreleased binding.
+    pub fn session_liveness(&self, execution_id: ExecutionId) -> Result<Option<i64>, StoreError> {
+        let c = self.lock()?;
+        let v: Option<i64> = c
+            .query_row(
+                "SELECT COALESCE(last_seen_at, CAST(strftime('%s', created_at) AS INTEGER))
+                 FROM session_bindings
+                 WHERE execution_id=?1 AND released_at IS NULL
+                 ORDER BY created_at DESC, binding_id DESC
+                 LIMIT 1",
+                params![execution_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        Ok(v)
     }
 
     pub fn release_session(&self, binding_id: SessionBindingId) -> Result<(), StoreError> {
@@ -611,6 +1212,88 @@ impl SqliteStore {
         )
         .map_err(db_err)?;
         Ok(())
+    }
+
+    /// Active (unreleased) session binding for an execution, if any.
+    /// Returns (binding_id, session_namespace, session_ref, participant_id).
+    pub fn active_session(
+        &self,
+        execution_id: ExecutionId,
+    ) -> Result<Option<ActiveSessionRow>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare(
+                "SELECT binding_id, session_namespace, session_ref, participant_id
+                 FROM session_bindings
+                 WHERE execution_id = ?1 AND released_at IS NULL
+                 ORDER BY created_at DESC, binding_id DESC",
+            )
+            .map_err(db_err)?;
+        let mut rows = stmt
+            .query(params![execution_id.to_string()])
+            .map_err(db_err)?;
+        match rows.next().map_err(db_err)? {
+            Some(r) => {
+                let binding_id: String = r.get(0).map_err(db_err)?;
+                let namespace: String = r.get(1).map_err(db_err)?;
+                let session_ref: String = r.get(2).map_err(db_err)?;
+                let participant_id: Option<String> = r.get(3).map_err(db_err)?;
+                let binding_id = SessionBindingId::from_str(&binding_id)
+                    .map_err(|e| StoreError::Corrupt(e.to_string()))?;
+                let participant_id = participant_id
+                    .map(|s| {
+                        ParticipantId::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string()))
+                    })
+                    .transpose()?;
+                Ok(Some((binding_id, namespace, session_ref, participant_id)))
+            }
+            None => Ok(None),
+        }
+    }
+
+    /// Active session bindings for a participant (#234): matched via the
+    /// denormalized `session_bindings.participant_id` or the
+    /// `executions.participant_id` join (#240).
+    /// Returns (binding_id, session_namespace, session_ref, execution_id)
+    /// newest first; released bindings are excluded.
+    pub fn sessions_for_participant(
+        &self,
+        participant_id: ParticipantId,
+    ) -> Result<Vec<(SessionBindingId, String, String, ExecutionId)>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare(
+                "SELECT sb.binding_id, sb.session_namespace, sb.session_ref, sb.execution_id
+                 FROM session_bindings sb
+                 LEFT JOIN executions e ON e.execution_id = sb.execution_id
+                 WHERE sb.released_at IS NULL
+                   AND (sb.participant_id = ?1 OR e.participant_id = ?1)
+                 ORDER BY sb.created_at DESC",
+            )
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(params![participant_id.to_string()], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, String>(3)?,
+                ))
+            })
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.into_iter()
+            .map(|(b, ns, sr, e)| {
+                Ok((
+                    SessionBindingId::from_str(&b)
+                        .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                    ns,
+                    sr,
+                    ExecutionId::from_str(&e).map_err(|e| StoreError::Corrupt(e.to_string()))?,
+                ))
+            })
+            .collect()
     }
 
     // ---------- evidence ----------
@@ -640,6 +1323,33 @@ impl SqliteStore {
         .map_err(db_err)?
         .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
         .transpose()
+    }
+
+    /// All recorded evidence for one marker. The record JSON carries
+    /// `marker_id`; filtering happens after deserialization because the
+    /// table predates a dedicated column and evidence volume per marker is
+    /// small (admin/query path, not hot).
+    pub fn list_evidence(
+        &self,
+        marker_id: MarkerId,
+    ) -> Result<Vec<VerificationResult>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM verification_evidence")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(db_err)?;
+        let mut out = Vec::new();
+        for row in rows {
+            let record = row.map_err(db_err)?;
+            let e: VerificationResult =
+                serde_json::from_str(&record).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+            if e.marker_id == marker_id {
+                out.push(e);
+            }
+        }
+        Ok(out)
     }
 
     // ---------- events / streams ----------
@@ -772,6 +1482,15 @@ impl SqliteStore {
     }
 
     // ---------- transitions (audit) ----------
+
+    /// Records a transition-log entry outside the `AuthorityStore` trait
+    /// (used by dispatch paths holding `&SqliteStore`).
+    pub fn record_transition(&self, entry: &TransitionRecord) -> Result<(), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        SqliteStore::record_transition_tx(&tx, entry)?;
+        tx.commit().map_err(db_err)
+    }
 
     pub fn record_transition_tx(
         conn: &Connection,
@@ -963,18 +1682,626 @@ mod tests {
     fn session_binding_exclusivity() {
         let store = SqliteStore::in_memory().unwrap();
         let exec = ExecutionId::new();
+        let exec2 = ExecutionId::new();
         store
-            .reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, "t0")
+            .reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, None, "t0")
             .unwrap();
-        // Second reservation of same (namespace, ref) must conflict.
+        // The same (namespace, ref) cannot be bound to a different
+        // execution while unreleased.
         assert!(matches!(
-            store.reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, "t1"),
+            store.reserve_session(SessionBindingId::new(), "acp", "sess-1", exec2, None, "t1"),
             Err(StoreError::ConstraintViolation(_))
         ));
-        // Different namespace is allowed.
+        // Rebinding the same session to the same execution replaces the
+        // previous binding; at most one unreleased binding per execution.
         store
-            .reserve_session(SessionBindingId::new(), "cli", "sess-1", exec, "t1")
+            .reserve_session(SessionBindingId::new(), "acp", "sess-1", exec, None, "t1")
             .unwrap();
+        store
+            .reserve_session(SessionBindingId::new(), "cli", "sess-2", exec, None, "t2")
+            .unwrap();
+        let active = store.active_session(exec).unwrap().unwrap();
+        assert_eq!(active.1, "cli");
+        assert_eq!(active.2, "sess-2");
+    }
+
+    fn sample_delivery(marker_id: MarkerId) -> Delivery {
+        Delivery {
+            delivery_id: DeliveryId::new(),
+            marker_id,
+            execution_id: ExecutionId::new(),
+            expected_generation: 0,
+            address: mace_core::delivery::DeliveryAddress::Marker,
+            mode: mace_core::delivery::DeliveryMode::Normal,
+            payload_ref: "test/task".into(),
+            payload_digest: format!("sha256:{}", "0".repeat(64)),
+            state: mace_core::types::DeliveryState::Pending,
+            attempt: 0,
+            originator: None,
+            reply_to: None,
+            result_ref: None,
+            result_digest: None,
+        }
+    }
+
+    #[test]
+    fn create_delivery_is_atomic_and_replay_safe() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
+        let steps = [
+            (DeliveryEvent::DispatchPersisted, Some("test")),
+            (DeliveryEvent::HostDurableReceipt, Some("test")),
+        ];
+        match store.create_delivery(&d, &steps).unwrap() {
+            DeliveryCreate::Created(rec) => {
+                assert_eq!(rec.state, mace_core::types::DeliveryState::HostAccepted)
+            }
+            DeliveryCreate::Existing(_) => panic!("first insert must create"),
+        }
+        // Replay with a fresh Pending record must not regress the stored
+        // state (concurrent/replayed submit safety).
+        match store.create_delivery(&d, &steps).unwrap() {
+            DeliveryCreate::Existing(rec) => {
+                assert_eq!(rec.state, mace_core::types::DeliveryState::HostAccepted)
+            }
+            DeliveryCreate::Created(_) => panic!("second insert must replay"),
+        }
+    }
+
+    #[test]
+    fn apply_delivery_event_is_atomic_with_audit() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = sample_delivery(m.marker_id);
+        store
+            .create_delivery(&d, &[(DeliveryEvent::DispatchPersisted, None)])
+            .unwrap();
+        let (id, state) = store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::HostDurableReceipt,
+                Some("test"),
+                None,
+                None,
+                false,
+            )
+            .unwrap();
+        assert_eq!(id, d.delivery_id);
+        assert_eq!(state, mace_core::types::DeliveryState::HostAccepted);
+        // Illegal transition from the new state is rejected and the
+        // record is unchanged.
+        assert!(matches!(
+            store.apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::DispatchPersisted,
+                None,
+                None,
+                None,
+                false,
+            ),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert_eq!(
+            store.get_delivery(d.delivery_id).unwrap().unwrap().state,
+            mace_core::types::DeliveryState::HostAccepted
+        );
+    }
+
+    /// Drives a delivery to `Consumed` through the real transition path and
+    /// returns the store plus the consumed record.
+    fn consumed_delivery(store: &SqliteStore, marker_id: MarkerId) -> Delivery {
+        let d = sample_delivery(marker_id);
+        store
+            .create_delivery(
+                &d,
+                &[
+                    (DeliveryEvent::DispatchPersisted, None),
+                    (DeliveryEvent::HostDurableReceipt, None),
+                ],
+            )
+            .unwrap();
+        for ev in [
+            DeliveryEvent::NativeAccepted,
+            DeliveryEvent::CompletionObserved,
+        ] {
+            store
+                .apply_delivery_event(d.delivery_id, &ev, None, None, None, true)
+                .unwrap();
+        }
+        store.get_delivery(d.delivery_id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn complete_attaches_result_to_consumed_delivery() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = consumed_delivery(&store, m.marker_id);
+        assert_eq!(d.state, DeliveryState::Consumed);
+        assert!(d.result_ref.is_none());
+
+        // A result-bearing completion after a result-less one records the
+        // result instead of failing on the terminal state (#368).
+        let (id, state) = store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                Some("late-completer"),
+                Some("file:.tmp/result.md"),
+                Some("sha256:abc"),
+                true,
+            )
+            .unwrap();
+        assert_eq!(id, d.delivery_id);
+        assert_eq!(state, DeliveryState::Consumed);
+        let got = store.get_delivery(d.delivery_id).unwrap().unwrap();
+        assert_eq!(got.result_ref.as_deref(), Some("file:.tmp/result.md"));
+        assert_eq!(got.result_digest.as_deref(), Some("sha256:abc"));
+
+        // Identical resubmission is an idempotent no-op.
+        store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                Some("file:.tmp/result.md"),
+                Some("sha256:abc"),
+                true,
+            )
+            .unwrap();
+        // A bare duplicate complete also succeeds without writes.
+        store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                None,
+                None,
+                true,
+            )
+            .unwrap();
+        // Conflicting result values are rejected and nothing is overwritten.
+        assert!(matches!(
+            store.apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                Some("file:.tmp/other.md"),
+                None,
+                true,
+            ),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert_eq!(
+            store
+                .get_delivery(d.delivery_id)
+                .unwrap()
+                .unwrap()
+                .result_ref
+                .as_deref(),
+            Some("file:.tmp/result.md")
+        );
+    }
+
+    #[test]
+    fn transition_keeps_strict_terminal_rejection_on_consumed() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = consumed_delivery(&store, m.marker_id);
+        // `delivery.transition` (idempotent_complete=false) still rejects any
+        // event on a consumed record, including completion_observed.
+        assert!(matches!(
+            store.apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                Some("file:.tmp/result.md"),
+                None,
+                false,
+            ),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert!(
+            store
+                .get_delivery(d.delivery_id)
+                .unwrap()
+                .unwrap()
+                .result_ref
+                .is_none()
+        );
+    }
+
+    /// Creates a non-terminal (HostAccepted) delivery for wake-claim tests.
+    fn host_accepted_delivery(store: &SqliteStore, marker_id: MarkerId) -> Delivery {
+        let d = sample_delivery(marker_id);
+        store
+            .create_delivery(
+                &d,
+                &[
+                    (DeliveryEvent::DispatchPersisted, None),
+                    (DeliveryEvent::HostDurableReceipt, None),
+                ],
+            )
+            .unwrap();
+        store.get_delivery(d.delivery_id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn wake_claim_first_wins_and_reclaim_is_idempotent() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = host_accepted_delivery(&store, m.marker_id);
+        let pid = ParticipantId::new();
+
+        // First claim wins.
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+            .unwrap();
+        assert!(claimed);
+        assert_eq!(claim.session_ref, "ses-a");
+        assert_eq!(claim.participant_id, pid);
+
+        // A different session is rejected and sees the existing claimant.
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-b")
+            .unwrap();
+        assert!(!claimed);
+        assert_eq!(claim.session_ref, "ses-a");
+
+        // The same session re-claiming is idempotent (watcher restart
+        // between claim and spawn must be able to resume).
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+            .unwrap();
+        assert!(claimed);
+        assert_eq!(claim.session_ref, "ses-a");
+    }
+
+    #[test]
+    fn wake_claim_rejects_terminal_and_missing_delivery() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let pid = ParticipantId::new();
+
+        assert!(matches!(
+            store.claim_wake(DeliveryId::new(), pid, "ns", "ref"),
+            Err(StoreError::NotFound)
+        ));
+
+        let consumed = consumed_delivery(&store, m.marker_id);
+        assert!(matches!(
+            store.claim_wake(consumed.delivery_id, pid, "ns", "ref"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+    }
+
+    #[test]
+    fn wake_claim_rejects_foreign_participant_address() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let owner = ParticipantId::new();
+        let mut d = sample_delivery(m.marker_id);
+        d.address = DeliveryAddress::Participant {
+            participant_id: owner,
+        };
+        store
+            .create_delivery(
+                &d,
+                &[
+                    (DeliveryEvent::DispatchPersisted, None),
+                    (DeliveryEvent::HostDurableReceipt, None),
+                ],
+            )
+            .unwrap();
+
+        assert!(matches!(
+            store.claim_wake(d.delivery_id, ParticipantId::new(), "ns", "ref"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        let (claimed, _) = store.claim_wake(d.delivery_id, owner, "ns", "ref").unwrap();
+        assert!(claimed);
+    }
+
+    #[test]
+    fn wake_release_is_claimant_only_and_reclaimable() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = host_accepted_delivery(&store, m.marker_id);
+        let pid = ParticipantId::new();
+        store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+            .unwrap();
+
+        // A different session cannot release the claim.
+        assert!(
+            !store
+                .release_wake(d.delivery_id, "opencode", "ses-b")
+                .unwrap()
+        );
+        assert!(store.get_wake_claim(d.delivery_id).unwrap().is_some());
+
+        // The claimant can release; a new session may then claim.
+        assert!(
+            store
+                .release_wake(d.delivery_id, "opencode", "ses-a")
+                .unwrap()
+        );
+        assert!(store.get_wake_claim(d.delivery_id).unwrap().is_none());
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-b")
+            .unwrap();
+        assert!(claimed);
+        assert_eq!(claim.session_ref, "ses-b");
+    }
+
+    #[test]
+    fn wake_claims_survive_store_reopen() {
+        let dir = std::env::temp_dir().join(format!("mace-wake-{}", DeliveryId::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let m = sample_marker();
+        let d;
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            store.insert_marker(&m).unwrap();
+            d = host_accepted_delivery(&store, m.marker_id);
+            let pid = ParticipantId::new();
+            let (claimed, _) = store
+                .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+                .unwrap();
+            assert!(claimed);
+        }
+        // Reopen simulates an authority/watcher restart: the durable claim
+        // must still block a different session and admit the same one.
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            let pid = ParticipantId::new();
+            let (claimed, claim) = store
+                .claim_wake(d.delivery_id, pid, "opencode", "ses-b")
+                .unwrap();
+            assert!(!claimed);
+            assert_eq!(claim.session_ref, "ses-a");
+            let (claimed, _) = store
+                .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+                .unwrap();
+            assert!(claimed);
+            let claims = store.list_wake_claims(Some(d.delivery_id)).unwrap();
+            assert_eq!(claims.len(), 1);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn session_rebind_replaces_active_binding() {
+        let store = SqliteStore::in_memory().unwrap();
+        let exec = ExecutionId::new();
+        store
+            .reserve_session(
+                SessionBindingId::new(),
+                "opencode",
+                "ses-old",
+                exec,
+                None,
+                "t0",
+            )
+            .unwrap();
+        store
+            .reserve_session(
+                SessionBindingId::new(),
+                "opencode",
+                "ses-new",
+                exec,
+                None,
+                "t1",
+            )
+            .unwrap();
+        let active = store.active_session(exec).unwrap().unwrap();
+        assert_eq!(active.2, "ses-new");
+        // The superseded binding no longer resolves.
+        let other = ExecutionId::new();
+        assert!(store.active_session(other).unwrap().is_none());
+    }
+
+    #[test]
+    fn create_delivery_rejects_stale_generation_and_terminal_marker() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        // A delivery pinned to a generation the marker has not reached is
+        // rejected inside the insert transaction (INV-03).
+        let mut d = sample_delivery(m.marker_id);
+        d.expected_generation = 1;
+        assert!(matches!(
+            store.create_delivery(&d, &[]),
+            Err(StoreError::CasConflict {
+                expected: 1,
+                actual: 0
+            })
+        ));
+        assert!(store.get_delivery(d.delivery_id).unwrap().is_none());
+        // A terminal marker rejects new deliveries the same way.
+        let mut closed = m.clone();
+        closed.status = MarkerStatus::Closed;
+        closed.revision += 1;
+        store.cas_update_marker(&closed, 0, 0).unwrap();
+        let d2 = sample_delivery(m.marker_id);
+        assert!(matches!(
+            store.create_delivery(&d2, &[]),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        // Replay of an existing delivery_id returns the recorded state
+        // without re-validating the marker (the existing-row check runs
+        // first inside the transaction).
+        let live = sample_marker();
+        store.insert_marker(&live).unwrap();
+        let mut d4 = sample_delivery(live.marker_id);
+        store
+            .create_delivery(&d4, &[(DeliveryEvent::DispatchPersisted, None)])
+            .unwrap();
+        d4.state = mace_core::types::DeliveryState::Pending;
+        match store.create_delivery(&d4, &[]).unwrap() {
+            DeliveryCreate::Existing(rec) => {
+                assert_eq!(rec.state, mace_core::types::DeliveryState::Dispatching)
+            }
+            DeliveryCreate::Created(_) => panic!("existing id must replay"),
+        }
+    }
+
+    #[test]
+    fn legacy_duplicate_active_bindings_collapse_on_open() {
+        let dir = std::env::temp_dir().join(format!("mace-test-dup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let exec = ExecutionId::new();
+        let old_id = SessionBindingId::new().to_string();
+        let new_id = SessionBindingId::new().to_string();
+        {
+            // Simulate a v1 database: apply only the initial schema, stamp
+            // version 1, then insert duplicate unreleased bindings that
+            // current `reserve_session` can no longer produce.
+            let conn = Connection::open(&path).unwrap();
+            conn.execute_batch(MIGRATIONS[0]).unwrap();
+            conn.execute("UPDATE schema_meta SET version=1", [])
+                .unwrap();
+            for (id, session_ref, created) in [
+                (old_id.as_str(), "ses-old", "t0"),
+                (new_id.as_str(), "ses-new", "t1"),
+            ] {
+                conn.execute(
+                    "INSERT INTO session_bindings
+                        (binding_id, session_namespace, session_ref,
+                         execution_id, created_at)
+                     VALUES (?1, 'opencode', ?2, ?3, ?4)",
+                    params![id, session_ref, exec.to_string(), created],
+                )
+                .unwrap();
+            }
+        }
+        let store = SqliteStore::open(&path).unwrap();
+        // Migration keeps the newest binding and releases the rest.
+        let active = store.active_session(exec).unwrap().unwrap();
+        assert_eq!(active.0.to_string(), new_id);
+        let c = store.conn.lock().unwrap();
+        let unreleased: i64 = c
+            .query_row(
+                "SELECT COUNT(*) FROM session_bindings
+                 WHERE execution_id=?1 AND released_at IS NULL",
+                params![exec.to_string()],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(unreleased, 1);
+        drop(c);
+        drop(store);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sessions_for_participant_resolves_and_excludes_released() {
+        let store = SqliteStore::in_memory().unwrap();
+        let pid = ParticipantId::new();
+        let other = ParticipantId::new();
+        let mk_exec = |participant_id| Execution {
+            execution_id: ExecutionId::new(),
+            marker_id: MarkerId::new(),
+            participant_id,
+            target_id: TargetId::new(),
+            native_ref: None,
+            native_invocation_ref: None,
+            initiated_generation: 0,
+            state: ExecutionState::Running,
+            connectivity: ConnectivityState::Connected,
+            current_grant_id: None,
+            last_observed_at: None,
+        };
+        let e1 = mk_exec(pid);
+        let e2 = mk_exec(pid);
+        let e_other = mk_exec(other);
+        store.upsert_execution(&e1).unwrap();
+        store.upsert_execution(&e2).unwrap();
+        store.upsert_execution(&e_other).unwrap();
+
+        let b1 = SessionBindingId::new();
+        let b2 = SessionBindingId::new();
+        let b_other = SessionBindingId::new();
+        store
+            .reserve_session(b1, "opencode", "ses-1", e1.execution_id, None, "t0")
+            .unwrap();
+        store
+            .reserve_session(b2, "cli", "sess-2", e2.execution_id, None, "t1")
+            .unwrap();
+        store
+            .reserve_session(b_other, "cli", "sess-3", e_other.execution_id, None, "t1")
+            .unwrap();
+
+        let found = store.sessions_for_participant(pid).unwrap();
+        assert_eq!(found.len(), 2);
+        assert!(
+            found
+                .iter()
+                .any(|(id, ns, sr, _)| { *id == b1 && ns == "opencode" && sr == "ses-1" })
+        );
+        assert!(
+            found
+                .iter()
+                .any(|(id, ns, sr, _)| { *id == b2 && ns == "cli" && sr == "sess-2" })
+        );
+
+        // Released bindings are excluded.
+        store.release_session(b1).unwrap();
+        let found = store.sessions_for_participant(pid).unwrap();
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].0, b2);
+
+        // Unknown participant resolves to empty.
+        assert!(
+            store
+                .sessions_for_participant(ParticipantId::new())
+                .unwrap()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn session_liveness_tracks_bind_touch_and_fallback() {
+        // #395: auto_bind stamps last_seen; touch_participant refreshes it;
+        // session_liveness falls back to created_at when never touched.
+        let store = SqliteStore::in_memory().unwrap();
+        let pid = ParticipantId::new();
+        let (_binding, exec) = store
+            .auto_bind_session("cli", "sess-live", pid, "2026-01-01T00:00:00Z")
+            .unwrap();
+        let seen = store.session_liveness(exec).unwrap();
+        assert!(seen.is_some(), "auto_bind must stamp last_seen");
+
+        // A second participant's binding is untouched by the first's touch.
+        let other = ParticipantId::new();
+        let (_b2, exec2) = store
+            .auto_bind_session("cli", "sess-other", other, "2026-01-01T00:00:00Z")
+            .unwrap();
+        let before = store.session_liveness(exec2).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let touched = store.touch_participant(pid).unwrap();
+        assert!(touched >= 1);
+        let after = store.session_liveness(exec).unwrap();
+        assert!(after.unwrap() >= seen.unwrap());
+        assert_eq!(store.session_liveness(exec2).unwrap(), before);
+
+        // Execution with no binding has no liveness.
+        assert!(
+            store
+                .session_liveness(ExecutionId::new())
+                .unwrap()
+                .is_none()
+        );
     }
 
     #[test]

@@ -8,6 +8,7 @@ use clap::Subcommand;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
+use std::time::Duration;
 
 #[derive(Subcommand)]
 pub enum PluginCmd {
@@ -73,6 +74,68 @@ const BUNDLE: &[(&str, &str)] = &[
 ];
 
 const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode/mace.ts");
+const OPENCODE_BIN_LINE: &str = "const MACE_BIN_DEFAULT = \"\" // MACE_BIN_DEFAULT";
+
+/// Render the opencode plugin with the installing binary pinned as its default
+/// Mace path. Only the first occurrence (the real declaration) is replaced;
+/// the template also references the identifier elsewhere.
+fn render_opencode_plugin(exe: &str) -> String {
+    if exe.is_empty() {
+        return OPENCODE_PLUGIN.to_string();
+    }
+    let pinned = format!(
+        "const MACE_BIN_DEFAULT = {} // MACE_BIN_DEFAULT",
+        serde_json::to_string(exe).expect("path is valid UTF-8")
+    );
+    OPENCODE_PLUGIN.replacen(OPENCODE_BIN_LINE, &pinned, 1)
+}
+
+/// Reduce an installed plugin to the template form so `doctor` can tell a
+/// stale plugin from one that differs only by the pinned binary path.
+fn normalize_opencode_plugin(contents: &str) -> String {
+    contents
+        .lines()
+        .map(|line| {
+            let trimmed = line.trim_start();
+            if trimmed.starts_with("const MACE_BIN_DEFAULT =")
+                && line.contains("// MACE_BIN_DEFAULT")
+            {
+                OPENCODE_BIN_LINE
+            } else {
+                line
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn cli_version() -> &'static str {
+    env!("CARGO_PKG_VERSION")
+}
+
+fn bundle_file(rel: &str) -> Option<&'static str> {
+    BUNDLE
+        .iter()
+        .find(|(path, _)| *path == rel)
+        .map(|(_, content)| *content)
+}
+
+fn bundle_version(rel: &str) -> Option<String> {
+    let json: Value = serde_json::from_str(bundle_file(rel)?).ok()?;
+    json.get("version")?.as_str().map(str::to_string)
+}
+
+fn skew_note(plugin_version: Option<&str>) -> String {
+    match plugin_version {
+        Some(v) if v != cli_version() => {
+            format!(
+                " (version skew: plugin bundle v{v} vs CLI v{})",
+                cli_version()
+            )
+        }
+        _ => String::new(),
+    }
+}
 
 fn harnesses(filter: Option<&str>) -> Vec<&'static str> {
     match filter {
@@ -106,11 +169,11 @@ fn dirs_home() -> PathBuf {
 }
 
 fn plugin_cache_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("MACE_STATE_DIR") {
-        return Path::new(&dir).join("plugin-bundle");
-    }
-    dirs_home()
-        .join(".local")
+    plugin_cache_dir_for(&dirs_home())
+}
+
+fn plugin_cache_dir_for(home: &Path) -> PathBuf {
+    home.join(".local")
         .join("share")
         .join("mace")
         .join("plugin-bundle")
@@ -124,12 +187,36 @@ fn opencode_plugin_path() -> PathBuf {
         .join("mace.ts")
 }
 
+const RUN_TOOL_TIMEOUT: Duration = Duration::from_secs(10);
+
 fn run_tool(cmd: &str, args: &[&str]) -> Result<String, String> {
-    let out = Command::new(cmd)
+    let mut child = Command::new(cmd)
         .args(args)
         .stdin(Stdio::null())
-        .output()
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
         .map_err(|e| format!("{cmd}: {e}"))?;
+    let deadline = std::time::Instant::now() + RUN_TOOL_TIMEOUT;
+    let out = loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break child.wait_with_output(),
+            Ok(None) if std::time::Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Ok(None) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!(
+                    "{cmd} {}: timed out after {}s",
+                    args.join(" "),
+                    RUN_TOOL_TIMEOUT.as_secs()
+                ));
+            }
+            Err(e) => return Err(format!("{cmd}: {e}")),
+        }
+    }
+    .map_err(|e| format!("{cmd}: {e}"))?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).to_string())
     } else {
@@ -294,7 +381,15 @@ fn install(harness: &str, source: Option<PathBuf>, json_out: bool) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             }
-            if let Err(e) = std::fs::write(&target, OPENCODE_PLUGIN) {
+            // Pin the installing binary as the plugin's default Mace path.
+            // The harness server may have a different PATH than the shell
+            // that ran `plugin install`, and a stale path is still overridden
+            // by MACE_BIN at runtime.
+            let exe = std::env::current_exe()
+                .map(|p| p.to_string_lossy().to_string())
+                .unwrap_or_default();
+            let plugin = render_opencode_plugin(&exe);
+            if let Err(e) = std::fs::write(&target, plugin) {
                 eprintln!("error: write {}: {e}", target.display());
                 return ExitCode::FAILURE;
             }
@@ -420,60 +515,138 @@ fn remove(harness: &str) -> ExitCode {
 
 fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
     let mut checks = Vec::new();
+    let mut skewed = false;
     for h in harnesses(harness) {
+        let plugin_version = match h {
+            "claude-code" => bundle_version("mace-claude/.claude-plugin/plugin.json"),
+            "codex" => bundle_version("mace-codex/.codex-plugin/plugin.json"),
+            _ => None,
+        };
+        let note = skew_note(plugin_version.as_deref());
+        skewed |= plugin_version
+            .as_deref()
+            .is_some_and(|v| v != cli_version());
         let (cli_present, detail) = match h {
             "claude-code" => {
                 let cli = which("claude");
-                let installed = cli
-                    && run_tool("claude", &["plugin", "list"])
-                        .map(|o| o.contains("mace"))
-                        .unwrap_or(false);
-                (
-                    cli,
-                    if installed {
-                        "plugin installed".to_string()
-                    } else {
-                        "cli present, plugin not detected".to_string()
+                let probe = run_tool("claude", &["plugin", "list"]);
+                let installed = cli && probe.as_ref().map(|o| o.contains("mace")).unwrap_or(false);
+                let state = match (cli, installed) {
+                    (true, true) => "plugin installed".to_string(),
+                    (true, false) => match &probe {
+                        Err(e) => format!("cli present, plugin probe failed: {e}"),
+                        _ => "cli present, plugin not detected".to_string(),
                     },
-                )
+                    (false, _) => "cli not found".to_string(),
+                };
+                (cli, format!("{state}{note}"))
             }
             "codex" => {
                 let cli = which("codex");
-                let installed = cli
-                    && run_tool("codex", &["plugin", "list", "--json"])
-                        .map(|o| o.contains("mace"))
-                        .unwrap_or(false);
-                (
-                    cli,
-                    if installed {
-                        "plugin installed".to_string()
-                    } else {
-                        "cli present, plugin not detected".to_string()
+                let probe = run_tool("codex", &["plugin", "list", "--json"]);
+                let installed = cli && probe.as_ref().map(|o| o.contains("mace")).unwrap_or(false);
+                let state = match (cli, installed) {
+                    (true, true) => "plugin installed".to_string(),
+                    (true, false) => match &probe {
+                        Err(e) => format!("cli present, plugin probe failed: {e}"),
+                        _ => "cli present, plugin not detected".to_string(),
                     },
-                )
+                    (false, _) => "cli not found".to_string(),
+                };
+                (cli, format!("{state}{note}"))
             }
             "opencode" => {
                 let p = opencode_plugin_path();
-                (
-                    which("opencode"),
-                    if p.exists() {
-                        format!("installed: {}", p.display())
-                    } else {
-                        "plugin file not found".to_string()
-                    },
-                )
+                let (state, stale) = match std::fs::read_to_string(&p) {
+                    Ok(installed)
+                        if normalize_opencode_plugin(&installed)
+                            == normalize_opencode_plugin(OPENCODE_PLUGIN) =>
+                    {
+                        (format!("installed: {}", p.display()), false)
+                    }
+                    Ok(_) => (
+                        format!("installed: {} (stale — reinstall to update)", p.display()),
+                        true,
+                    ),
+                    Err(_) => ("plugin file not found".to_string(), false),
+                };
+                skewed |= stale;
+                (which("opencode"), state)
             }
             _ => unreachable!(),
         };
-        checks.push(serde_json::json!({"harness": h, "cli": cli_present, "detail": detail}));
+        let mut check = serde_json::json!({"harness": h, "cli": cli_present, "detail": detail});
+        if let Some(v) = plugin_version {
+            check["plugin_version"] = Value::String(v);
+        }
+        checks.push(check);
     }
-    let v = serde_json::json!({"checks": checks});
+    let v = serde_json::json!({
+        "cli_version": cli_version(),
+        "version_skew": skewed,
+        "checks": checks,
+    });
     if json_out {
         println!("{}", serde_json::to_string_pretty(&v).unwrap());
     } else {
         for c in checks {
-            println!("{}: {} — {}", c["harness"], c["cli"], c["detail"]);
+            println!(
+                "{}: {} — {}",
+                c["harness"].as_str().unwrap_or("?"),
+                c["cli"].as_bool().unwrap_or(false),
+                c["detail"].as_str().unwrap_or("?")
+            );
         }
     }
     ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn opencode_plugin_pins_only_the_default_line() {
+        let rendered = render_opencode_plugin(r"C:\tools\mace.exe");
+        assert!(
+            rendered.contains(
+                "const MACE_BIN_DEFAULT = \"C:\\\\tools\\\\mace.exe\" // MACE_BIN_DEFAULT"
+            )
+        );
+        // The identifier is still referenced in the candidate list.
+        assert!(rendered.contains("MACE_BIN_DEFAULT,"));
+        assert!(!rendered.contains(OPENCODE_BIN_LINE));
+    }
+
+    #[test]
+    fn opencode_plugin_without_exe_is_the_template() {
+        assert_eq!(render_opencode_plugin(""), OPENCODE_PLUGIN);
+    }
+
+    #[test]
+    fn normalize_ignores_the_pinned_path() {
+        let rendered = render_opencode_plugin("/usr/local/bin/mace");
+        assert_eq!(
+            normalize_opencode_plugin(&rendered),
+            normalize_opencode_plugin(OPENCODE_PLUGIN)
+        );
+    }
+
+    #[test]
+    fn normalize_detects_a_real_edit() {
+        let mut edited = OPENCODE_PLUGIN.to_string();
+        edited.push_str("\n// local edit\n");
+        assert_ne!(
+            normalize_opencode_plugin(&edited),
+            normalize_opencode_plugin(OPENCODE_PLUGIN)
+        );
+    }
+
+    #[test]
+    fn plugin_bundle_uses_stable_home_cache_path() {
+        assert_eq!(
+            plugin_cache_dir_for(Path::new("/home/example")),
+            Path::new("/home/example/.local/share/mace/plugin-bundle")
+        );
+    }
 }
