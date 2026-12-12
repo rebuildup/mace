@@ -47,7 +47,12 @@ const HOOK_ACK_RPC_CAP: Duration = Duration::from_secs(2);
 /// `None` when unreachable or out of budget. On a connect failure the hook
 /// gets one chance to spawn the authority (`ensure`, capped at 5s) and
 /// retry, so a cold project still surfaces Mace context on first use.
-fn try_rpc(method: &str, params: Value, deadline: Instant, cap: Duration) -> Option<Value> {
+pub(crate) fn try_rpc(
+    method: &str,
+    params: Value,
+    deadline: Instant,
+    cap: Duration,
+) -> Option<Value> {
     let remaining = deadline.saturating_duration_since(Instant::now());
     if remaining.is_zero() {
         return None;
@@ -363,6 +368,12 @@ pub fn stop() {
     let deadline = Instant::now() + HOOK_BUDGET;
     if let Some((s, _)) = context(deadline, false) {
         eprintln!("[mace] {s}");
+    }
+    // Governance (#377): natural term boundary for markers this session's
+    // execution bears. Deterministic renew/reevaluate only — no advisory
+    // inference; best-effort inside the same hook budget.
+    if let Some(pid) = self_participant() {
+        crate::governance::apply_bearer_boundaries(&pid.to_string(), deadline);
     }
     println!("{{}}");
 }

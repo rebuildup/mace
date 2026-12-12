@@ -464,6 +464,10 @@ pub struct AdminMarkerGetResult {
 pub struct AdminMarkerListParams {
     #[serde(default)]
     pub status: Option<MarkerStatus>,
+    /// Optional bearer execution filter (#377): markers whose
+    /// `bearer_execution_id` matches.
+    #[serde(default)]
+    pub bearer_execution_id: Option<ExecutionId>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

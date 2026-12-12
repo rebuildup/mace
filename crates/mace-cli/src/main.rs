@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 mod daemon;
+mod governance;
 mod hook;
 mod launch;
 mod plugin;
