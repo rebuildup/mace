@@ -636,6 +636,12 @@ impl SqliteStore {
     /// audit row in a single transaction, so a stale reader cannot
     /// overwrite a concurrently completed delivery and the audit row
     /// cannot be lost after the record write.
+    ///
+    /// `idempotent_complete` selects `delivery.complete` semantics (#368):
+    /// a `CompletionObserved` event on an already-`Consumed` record does not
+    /// fail. Result fields the stored record lacks are attached, identical
+    /// resubmissions succeed unchanged, and conflicting result values are
+    /// rejected. `delivery.transition` keeps strict terminal rejection.
     pub fn apply_delivery_event(
         &self,
         delivery_id: DeliveryId,
@@ -643,6 +649,7 @@ impl SqliteStore {
         actor: Option<&str>,
         result_ref: Option<&str>,
         result_digest: Option<&str>,
+        idempotent_complete: bool,
     ) -> Result<(DeliveryId, DeliveryState), StoreError> {
         let c = self.lock()?;
         let tx = c.unchecked_transaction().map_err(db_err)?;
@@ -659,6 +666,12 @@ impl SqliteStore {
             .transpose()?
             .ok_or(StoreError::NotFound)?;
         let from = d.state;
+        if idempotent_complete
+            && from == DeliveryState::Consumed
+            && matches!(event, DeliveryEvent::CompletionObserved)
+        {
+            return Self::attach_result_to_consumed(tx, d, actor, result_ref, result_digest);
+        }
         d.state = apply_delivery(from, event)
             .map_err(|e| StoreError::ConstraintViolation(e.to_string()))?;
         if result_ref.is_some() || result_digest.is_some() {
@@ -683,6 +696,69 @@ impl SqliteStore {
                 detail: serde_json::json!({
                     "event": serde_json::to_value(event).unwrap_or(serde_json::Value::Null),
                     "actor": actor,
+                }),
+            },
+        )?;
+        tx.commit().map_err(db_err)?;
+        Ok((d.delivery_id, d.state))
+    }
+
+    /// `delivery.complete` on an already-`Consumed` record (#368): the state
+    /// stays terminal, but result fields the winning completion did not carry
+    /// can still be attached exactly once. Identical resubmissions are
+    /// idempotent no-ops; conflicting values are rejected so a late caller
+    /// cannot silently rewrite recorded results.
+    fn attach_result_to_consumed(
+        tx: rusqlite::Transaction<'_>,
+        mut d: Delivery,
+        actor: Option<&str>,
+        result_ref: Option<&str>,
+        result_digest: Option<&str>,
+    ) -> Result<(DeliveryId, DeliveryState), StoreError> {
+        for (stored, supplied) in [
+            (&d.result_ref, result_ref),
+            (&d.result_digest, result_digest),
+        ] {
+            if let (Some(old), Some(new)) = (stored, supplied) {
+                if old.as_str() != new {
+                    return Err(StoreError::ConstraintViolation(
+                        "conflicting result on consumed delivery".into(),
+                    ));
+                }
+            }
+        }
+        let mut changed = false;
+        if d.result_ref.is_none() && result_ref.is_some() {
+            d.result_ref = result_ref.map(str::to_string);
+            changed = true;
+        }
+        if d.result_digest.is_none() && result_digest.is_some() {
+            d.result_digest = result_digest.map(str::to_string);
+            changed = true;
+        }
+        if !changed {
+            tx.commit().map_err(db_err)?;
+            return Ok((d.delivery_id, d.state));
+        }
+        let record = serde_json::to_string(&d).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "UPDATE deliveries SET record=?2 WHERE delivery_id=?1",
+            params![d.delivery_id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Self::record_transition_tx(
+            &tx,
+            &TransitionRecord {
+                marker_id: Some(d.marker_id),
+                entity: "delivery".into(),
+                entity_id: d.delivery_id.to_string(),
+                from_state: Some(format!("{:?}", DeliveryState::Consumed)),
+                to_state: format!("{:?}", d.state),
+                at: Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()),
+                detail: serde_json::json!({
+                    "event": {"event": "completion_observed"},
+                    "actor": actor,
+                    "result_attach": true,
                 }),
             },
         )?;
@@ -1392,6 +1468,7 @@ mod tests {
                 Some("test"),
                 None,
                 None,
+                false,
             )
             .unwrap();
         assert_eq!(id, d.delivery_id);
@@ -1405,12 +1482,138 @@ mod tests {
                 None,
                 None,
                 None,
+                false,
             ),
             Err(StoreError::ConstraintViolation(_))
         ));
         assert_eq!(
             store.get_delivery(d.delivery_id).unwrap().unwrap().state,
             mace_core::types::DeliveryState::HostAccepted
+        );
+    }
+
+    /// Drives a delivery to `Consumed` through the real transition path and
+    /// returns the store plus the consumed record.
+    fn consumed_delivery(store: &SqliteStore, marker_id: MarkerId) -> Delivery {
+        let d = sample_delivery(marker_id);
+        store
+            .create_delivery(
+                &d,
+                &[
+                    (DeliveryEvent::DispatchPersisted, None),
+                    (DeliveryEvent::HostDurableReceipt, None),
+                ],
+            )
+            .unwrap();
+        for ev in [
+            DeliveryEvent::NativeAccepted,
+            DeliveryEvent::CompletionObserved,
+        ] {
+            store
+                .apply_delivery_event(d.delivery_id, &ev, None, None, None, true)
+                .unwrap();
+        }
+        store.get_delivery(d.delivery_id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn complete_attaches_result_to_consumed_delivery() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = consumed_delivery(&store, m.marker_id);
+        assert_eq!(d.state, DeliveryState::Consumed);
+        assert!(d.result_ref.is_none());
+
+        // A result-bearing completion after a result-less one records the
+        // result instead of failing on the terminal state (#368).
+        let (id, state) = store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                Some("late-completer"),
+                Some("file:.tmp/result.md"),
+                Some("sha256:abc"),
+                true,
+            )
+            .unwrap();
+        assert_eq!(id, d.delivery_id);
+        assert_eq!(state, DeliveryState::Consumed);
+        let got = store.get_delivery(d.delivery_id).unwrap().unwrap();
+        assert_eq!(got.result_ref.as_deref(), Some("file:.tmp/result.md"));
+        assert_eq!(got.result_digest.as_deref(), Some("sha256:abc"));
+
+        // Identical resubmission is an idempotent no-op.
+        store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                Some("file:.tmp/result.md"),
+                Some("sha256:abc"),
+                true,
+            )
+            .unwrap();
+        // A bare duplicate complete also succeeds without writes.
+        store
+            .apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                None,
+                None,
+                true,
+            )
+            .unwrap();
+        // Conflicting result values are rejected and nothing is overwritten.
+        assert!(matches!(
+            store.apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                Some("file:.tmp/other.md"),
+                None,
+                true,
+            ),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert_eq!(
+            store
+                .get_delivery(d.delivery_id)
+                .unwrap()
+                .unwrap()
+                .result_ref
+                .as_deref(),
+            Some("file:.tmp/result.md")
+        );
+    }
+
+    #[test]
+    fn transition_keeps_strict_terminal_rejection_on_consumed() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = consumed_delivery(&store, m.marker_id);
+        // `delivery.transition` (idempotent_complete=false) still rejects any
+        // event on a consumed record, including completion_observed.
+        assert!(matches!(
+            store.apply_delivery_event(
+                d.delivery_id,
+                &DeliveryEvent::CompletionObserved,
+                None,
+                Some("file:.tmp/result.md"),
+                None,
+                false,
+            ),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        assert!(
+            store
+                .get_delivery(d.delivery_id)
+                .unwrap()
+                .unwrap()
+                .result_ref
+                .is_none()
         );
     }
 

@@ -131,6 +131,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 p.actor.as_deref(),
                 None,
                 None,
+                false,
             )?;
             Ok(serde_json::to_value(DeliveryTransitionResult {
                 delivery_id: id,
@@ -147,6 +148,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 p.actor.as_deref(),
                 p.result_ref.as_deref(),
                 p.result_digest.as_deref(),
+                true,
             )?;
             Ok(serde_json::to_value(DeliveryCompleteResult {
                 delivery_id: id,
@@ -553,9 +555,17 @@ fn transition_delivery(
     actor: Option<&str>,
     result_ref: Option<&str>,
     result_digest: Option<&str>,
+    idempotent_complete: bool,
 ) -> Result<(DeliveryId, DeliveryState), JsonRpcError> {
     store
-        .apply_delivery_event(delivery_id, &event, actor, result_ref, result_digest)
+        .apply_delivery_event(
+            delivery_id,
+            &event,
+            actor,
+            result_ref,
+            result_digest,
+            idempotent_complete,
+        )
         .map_err(store_err)
 }
 
