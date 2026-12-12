@@ -17,6 +17,7 @@ use std::sync::Arc;
 
 mod daemon;
 mod hook;
+mod launch;
 mod plugin;
 mod service;
 mod watch;
@@ -121,6 +122,30 @@ enum Command {
     Goal {
         #[command(subcommand)]
         cmd: GoalCmd,
+    },
+    /// Launch a participant session via a configured command template (#376).
+    Launch {
+        /// Participant UUID the new session joins (auto-registered if absent).
+        #[arg(long)]
+        participant: String,
+        /// Command template; {participant_id}, {marker_id}, {prompt} placeholders.
+        #[arg(long)]
+        command: String,
+        /// Task prompt substituted into {prompt}.
+        #[arg(long)]
+        prompt: Option<String>,
+        /// Prompt file (alternative to --prompt).
+        #[arg(long)]
+        prompt_file: Option<PathBuf>,
+        /// Marker UUID for {marker_id} substitution and the launch record.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Working directory for the spawned session (default: current dir).
+        #[arg(long)]
+        cwd: Option<PathBuf>,
+        /// Log label (default: participant id prefix).
+        #[arg(long)]
+        label: Option<String>,
     },
 }
 
@@ -1052,6 +1077,43 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Command::Goal { cmd } => goal_cmd(&ep, json_out, cmd),
+        Command::Launch {
+            participant,
+            command,
+            prompt,
+            prompt_file,
+            marker,
+            cwd,
+            label,
+        } => {
+            let prompt_text = match (prompt, prompt_file) {
+                (Some(p), None) => Some(p),
+                (None, Some(f)) => match std::fs::read_to_string(&f) {
+                    Ok(t) => Some(t),
+                    Err(e) => {
+                        eprintln!("error: cannot read --prompt-file {}: {e}", f.display());
+                        return ExitCode::FAILURE;
+                    }
+                },
+                (Some(_), Some(_)) => {
+                    eprintln!("error: --prompt and --prompt-file are mutually exclusive");
+                    return ExitCode::from(2);
+                }
+                (None, None) => None,
+            };
+            launch::run(
+                &ep,
+                json_out,
+                launch::LaunchSpec {
+                    participant_id: participant,
+                    marker_id: marker,
+                    command,
+                    prompt: prompt_text,
+                    cwd: cwd.unwrap_or_else(|| PathBuf::from(".")),
+                    label,
+                },
+            )
+        }
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
         Command::Watch {
             binds,
