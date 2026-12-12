@@ -399,12 +399,14 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .map_err(store_err)?
                 .map(
                     |(binding_id, session_namespace, session_ref, participant_id)| {
+                        let last_seen_at = store.session_liveness(p.execution_id).ok().flatten();
                         SessionBindingInfo {
                             binding_id,
                             session_namespace,
                             session_ref,
                             execution_id: p.execution_id,
                             participant_id,
+                            last_seen_at,
                         }
                     },
                 );
@@ -418,17 +420,26 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .into_iter()
                 .map(
                     |(binding_id, session_namespace, session_ref, execution_id)| {
+                        let last_seen_at = store.session_liveness(execution_id).ok().flatten();
                         SessionBindingInfo {
                             binding_id,
                             session_namespace,
                             session_ref,
                             execution_id,
                             participant_id: Some(p.participant_id),
+                            last_seen_at,
                         }
                     },
                 )
                 .collect();
             Ok(serde_json::to_value(AdminSessionFindResult { bindings }).unwrap())
+        }
+        methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT => {
+            let p: AdminSessionTouchParticipantParams = parse(params)?;
+            let touched = store
+                .touch_participant(p.participant_id)
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(AdminSessionTouchParticipantResult { touched }).unwrap())
         }
         other => Err(err(
             ErrorCode::MethodNotFound,
@@ -1391,6 +1402,60 @@ mod tests {
                 .len(),
             2
         );
+    }
+
+    #[test]
+    fn touch_participant_refreshes_liveness() {
+        // #395: auto_bind stamps last_seen_at; touch_participant bumps it;
+        // session.get surfaces it for bearer-stale checks.
+        let (store, _mid) = store_with_marker();
+        let pid = ParticipantId::new();
+        let bound = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-tick",
+                "participant_id": pid,
+            }),
+        )
+        .unwrap();
+        let exec = bound["execution_id"].as_str().unwrap().to_string();
+
+        let got = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": exec}),
+        )
+        .unwrap();
+        let first_seen = got["binding"]["last_seen_at"].as_i64();
+        assert!(first_seen.is_some(), "auto_bind must stamp last_seen_at");
+
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let touched = call(
+            &store,
+            methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+            serde_json::json!({"participant_id": pid}),
+        )
+        .unwrap();
+        assert!(touched["touched"].as_u64().unwrap() >= 1);
+
+        let got2 = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": exec}),
+        )
+        .unwrap();
+        assert!(got2["binding"]["last_seen_at"].as_i64().unwrap() > first_seen.unwrap());
+
+        // Unknown participant touches nothing.
+        let none = call(
+            &store,
+            methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+            serde_json::json!({"participant_id": ParticipantId::new()}),
+        )
+        .unwrap();
+        assert_eq!(none["touched"].as_u64().unwrap(), 0);
     }
 
     /// `admin.session.find` resolves a participant's active session

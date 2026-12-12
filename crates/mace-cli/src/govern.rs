@@ -48,6 +48,11 @@ pub struct TickSpec {
     /// concurrent drivers are safe because `transfer::run` re-checks
     /// Evaluating and in-flight transfers are only reported.
     pub interval_secs: Option<u64>,
+    /// When set (>0), an Active marker whose bearer binding has shown no
+    /// coordination activity for this many seconds is treated as stalled
+    /// and driven to `reevaluation_required` even below the term cap
+    /// (#395 bearer liveness). Requires hook-bound bearer sessions.
+    pub bearer_stale_secs: Option<u64>,
 }
 
 const BIND_POLL: Duration = Duration::from_secs(2);
@@ -108,9 +113,16 @@ fn participant_of_execution(ep: &Path, execution_id: &str) -> Option<String> {
 }
 
 /// Deterministic candidate selection: registered participants with an
-/// active session binding, bearer participant excluded, participant_id
-/// order. Returns (participant_id, execution_id).
-fn select_candidate(ep: &Path, bearer_execution_id: Option<&str>) -> Option<(String, String)> {
+/// active session binding, bearer participant excluded. When
+/// `stale_secs` is set, candidates whose binding shows no coordination
+/// activity within the window are skipped — a dead worker session must
+/// not win transfer over a live one (#395). Returns (participant_id,
+/// execution_id) in deterministic participant_id order.
+fn select_candidate(
+    ep: &Path,
+    bearer_execution_id: Option<&str>,
+    stale_secs: Option<u64>,
+) -> Option<(String, String)> {
     let bearer_pid = bearer_execution_id.and_then(|e| participant_of_execution(ep, e));
     let participants = rpc(ep, methods::method::ADMIN_PARTICIPANT_LIST, json!({}))
         .ok()?
@@ -122,11 +134,27 @@ fn select_candidate(ep: &Path, bearer_execution_id: Option<&str>) -> Option<(Str
         .filter_map(|p| p["participant_id"].as_str().map(str::to_string))
         .collect();
     ids.sort();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
     for pid in ids {
         if Some(&pid) == bearer_pid.as_ref() {
             continue;
         }
         if let Some(exec) = session_find(ep, &pid).into_iter().next() {
+            if let Some(secs) = stale_secs {
+                let seen = rpc(
+                    ep,
+                    methods::method::ADMIN_SESSION_GET,
+                    json!({"execution_id": exec}),
+                )
+                .ok()
+                .and_then(|r| r["binding"]["last_seen_at"].as_i64());
+                if bearer_stale(seen, now, secs) {
+                    continue;
+                }
+            }
             return Some((pid, exec));
         }
     }
@@ -203,6 +231,29 @@ fn launch_worker(
     }
 }
 
+/// Bearer liveness decision (#395): `last_seen` is unix seconds of the
+/// bearer's last coordination RPC (or binding creation). `None` means the
+/// bearer execution has no unreleased session binding at all — also
+/// stale, since a bearer without a live session cannot coordinate.
+/// Future timestamps (clock skew) are treated as fresh.
+pub fn bearer_stale(last_seen: Option<i64>, now: i64, stale_secs: u64) -> bool {
+    match last_seen {
+        None => true,
+        Some(t) => now.saturating_sub(t) > stale_secs as i64,
+    }
+}
+
+fn bearer_last_seen(ep: &Path, bearer_execution_id: Option<&str>) -> Option<Option<i64>> {
+    let exec = bearer_execution_id?;
+    rpc(
+        ep,
+        methods::method::ADMIN_SESSION_GET,
+        json!({"execution_id": exec}),
+    )
+    .ok()
+    .map(|r| r["binding"]["last_seen_at"].as_i64())
+}
+
 fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
     let Ok(got) = marker_get(ep, marker_id) else {
         return json!({"marker_id": marker_id, "action": "error", "detail": "marker get failed"});
@@ -216,12 +267,39 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
     let bearer_exec = marker["bearer_execution_id"].as_str().map(str::to_string);
 
     match status {
-        "active" if consecutive >= max_terms => {
+        "active" => {
+            let stale = spec
+                .bearer_stale_secs
+                .filter(|s| *s > 0)
+                .map(|secs| {
+                    bearer_last_seen(ep, bearer_exec.as_deref())
+                        .map(|seen| {
+                            bearer_stale(
+                                seen,
+                                std::time::SystemTime::now()
+                                    .duration_since(std::time::UNIX_EPOCH)
+                                    .map(|d| d.as_secs() as i64)
+                                    .unwrap_or(0),
+                                secs,
+                            )
+                        })
+                        .unwrap_or(false)
+                })
+                .unwrap_or(false);
+            if !(consecutive >= max_terms || stale) {
+                return json!({"marker_id": marker_id, "action": "skip", "status": status});
+            }
             if spec.dry_run {
-                return json!({"marker_id": marker_id, "action": "would_reevaluate"});
+                return json!({
+                    "marker_id": marker_id,
+                    "action": if stale && consecutive < max_terms { "would_reevaluate_stale_bearer" } else { "would_reevaluate" },
+                });
             }
             match marker_event(ep, marker_id, json!({"event": "reevaluation_required"})) {
-                Ok(_) => json!({"marker_id": marker_id, "action": "reevaluated"}),
+                Ok(_) => json!({
+                    "marker_id": marker_id,
+                    "action": if stale && consecutive < max_terms { "reevaluated_stale_bearer" } else { "reevaluated" },
+                }),
                 Err(_) => {
                     json!({"marker_id": marker_id, "action": "error", "detail": "reevaluation_required rejected"})
                 }
@@ -235,7 +313,11 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
                 return json!({"marker_id": marker_id, "action": "awaiting_activation_reconcile"});
             }
             // Candidate: existing bound participant first, launch fallback.
-            let candidate = select_candidate(ep, bearer_exec.as_deref());
+            let candidate = select_candidate(
+                ep,
+                bearer_exec.as_deref(),
+                spec.bearer_stale_secs.filter(|s| *s > 0),
+            );
             let (pid, exec) = match candidate {
                 Some(c) => c,
                 None if !spec.dry_run => match launch_worker(ep, spec, marker_id) {
@@ -297,6 +379,94 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
     }
 }
 
+/// `mace govern tick --detach` (#395): respawn this governance driver
+/// detached (own process group, like `watch --detach`) and return
+/// immediately. `MACE_PARTICIPANT_ID` is scrubbed from the child so the
+/// driver's own coordination RPCs cannot refresh a bearer's liveness
+/// heartbeat and mask bearer death.
+pub fn detach(endpoint: &Path, json_out: bool) -> std::process::ExitCode {
+    use std::process::ExitCode;
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("error: cannot resolve own executable: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let args: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| a != "--detach")
+        .collect();
+    let dir = endpoint
+        .parent()
+        .map(Path::to_path_buf)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from("."));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        eprintln!("error: cannot create {}: {e}", dir.display());
+        return ExitCode::FAILURE;
+    }
+    let label = args
+        .iter()
+        .position(|a| a == "--marker")
+        .and_then(|i| args.get(i + 1))
+        .map(|m| m.chars().take(8).collect::<String>())
+        .unwrap_or_else(|| "all".to_string());
+    let log_path = dir.join(format!("govern-{label}.log"));
+    let log_err = match std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: cannot open {}: {e}", log_path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    #[cfg(unix)]
+    let spawned = {
+        use std::process::Stdio;
+        let mut cmd = std::process::Command::new("nohup");
+        cmd.arg(&exe)
+            .args(&args)
+            .env_remove("MACE_PARTICIPANT_ID")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(log_err));
+        crate::daemon::detach_process_group(&mut cmd);
+        cmd.spawn().map(|c| c.id())
+    };
+    #[cfg(not(unix))]
+    let spawned = {
+        use std::process::Stdio;
+        let mut cmd = std::process::Command::new(&exe);
+        cmd.args(&args)
+            .env_remove("MACE_PARTICIPANT_ID")
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(log_err));
+        cmd.spawn().map(|c| c.id())
+    };
+    match spawned {
+        Ok(pid) => emit(
+            json_out,
+            &json!({"pid": pid, "log": log_path.display().to_string()}),
+            |v| {
+                format!(
+                    "govern detached: pid={} log={}",
+                    v["pid"],
+                    v["log"].as_str().unwrap_or("?")
+                )
+            },
+        ),
+        Err(e) => {
+            eprintln!("error: govern detach spawn failed: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 pub fn tick(ep: &Path, json_out: bool, spec: TickSpec) -> ExitCode {
     if let Some(interval) = spec.interval_secs.filter(|s| *s > 0) {
         // Unattended driver mode: one deterministic pass per interval.
@@ -330,4 +500,28 @@ fn tick_once(ep: &Path, json_out: bool, spec: &TickSpec) -> ExitCode {
         let n = v["markers"].as_array().map_or(0, Vec::len);
         format!("govern tick: {n} marker(s) processed")
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bearer_stale;
+
+    #[test]
+    fn stale_requires_observed_gap_over_threshold() {
+        let now = 1_000_000i64;
+        assert!(bearer_stale(Some(now - 301), now, 300));
+        assert!(!bearer_stale(Some(now - 300), now, 300));
+        assert!(!bearer_stale(Some(now - 10), now, 300));
+    }
+
+    #[test]
+    fn stale_treats_missing_binding_as_stale() {
+        assert!(bearer_stale(None, 1_000_000, 300));
+    }
+
+    #[test]
+    fn stale_treats_future_timestamp_as_fresh() {
+        // Clock skew must not instantly stale a live bearer.
+        assert!(!bearer_stale(Some(1_000_500), 1_000_000, 300));
+    }
 }
