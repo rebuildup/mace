@@ -108,6 +108,43 @@ pub fn wake_decision(woken: &HashSet<String>, d: &Value) -> Option<String> {
     Some(did)
 }
 
+/// Durable wake claim (#371): asks the authority for exclusive wake-dispatch
+/// rights on a delivery. `Ok(true)` means this binding owns the dispatch;
+/// `Ok(false)` means another session already claimed it.
+fn claim_wake(endpoint: &Path, b: &WatchBinding, delivery_id: &str) -> Result<bool, RpcError> {
+    let res = net::rpc_timeout(
+        endpoint,
+        &JsonRpcRequest::new(
+            methods::method::DELIVERY_WAKE_CLAIM,
+            json!({
+                "delivery_id": delivery_id,
+                "participant_id": b.participant_id,
+                "session_namespace": b.session_namespace,
+                "session_ref": b.session_ref,
+            }),
+        ),
+        Duration::from_secs(10),
+    )?;
+    Ok(res.get("claimed").and_then(Value::as_bool) == Some(true))
+}
+
+/// Releases a wake claim after a failed spawn so another binding can pick
+/// the delivery up. Best-effort: claim state stays durable either way.
+fn release_wake(endpoint: &Path, b: &WatchBinding, delivery_id: &str) {
+    let _ = net::rpc_timeout(
+        endpoint,
+        &JsonRpcRequest::new(
+            methods::method::DELIVERY_WAKE_RELEASE,
+            json!({
+                "delivery_id": delivery_id,
+                "session_namespace": b.session_namespace,
+                "session_ref": b.session_ref,
+            }),
+        ),
+        Duration::from_secs(5),
+    );
+}
+
 /// One await→wake cycle for a binding. Returns the number of wakes fired.
 /// `once` mode performs a single await; otherwise loops until await errors
 /// are exhausted by the caller's retry policy (connect errors re-poll after
@@ -152,6 +189,28 @@ fn watch_binding(
                     }
                     continue;
                 };
+                // Durable exactly-once dispatch (#371): the authority claim
+                // survives watcher restarts and arbitrates between sibling
+                // sessions bound to the same participant.
+                match claim_wake(endpoint, &b, &did) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        woken.insert(did.clone());
+                        eprintln!("[mace-watch] delivery={did} already claimed; skipping");
+                        if once {
+                            return;
+                        }
+                        continue;
+                    }
+                    Err(e) => {
+                        eprintln!("[mace-watch] wake claim failed delivery={did}: {e}; retrying");
+                        if once {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_secs(1));
+                        continue;
+                    }
+                }
                 woken.insert(did.clone());
                 let cmd = render_wake_command(template, &b, d);
                 eprintln!(
@@ -180,7 +239,10 @@ fn watch_binding(
                             .unwrap_or_else(|| "signal".into()),
                         did
                     ),
-                    Err(e) => eprintln!("[mace-watch] wake spawn failed delivery={did}: {e}"),
+                    Err(e) => {
+                        eprintln!("[mace-watch] wake spawn failed delivery={did}: {e}");
+                        release_wake(endpoint, &b, &did);
+                    }
                 }
                 if once {
                     return;
