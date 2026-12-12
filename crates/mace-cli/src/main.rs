@@ -120,6 +120,10 @@ enum Command {
         /// Run a single await cycle per binding and exit (smoke/test mode).
         #[arg(long)]
         once: bool,
+        /// Spawn the watcher detached (own session) and return immediately
+        /// (#390). For agent harnesses that reap the calling process group.
+        #[arg(long)]
+        detach: bool,
     },
     /// Goal lifecycle: normal-session entry that bootstraps a Marker (#375).
     Goal {
@@ -1261,7 +1265,11 @@ fn main() -> ExitCode {
             wake_command,
             await_timeout_ms,
             once,
+            detach,
         } => {
+            if detach {
+                return watch::detach(&ep, json_out);
+            }
             if binds.is_empty() && auto_binds.is_empty() {
                 eprintln!("error: at least one of --bind or --auto-bind is required");
                 return ExitCode::from(2);
