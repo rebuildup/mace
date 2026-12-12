@@ -576,20 +576,35 @@ fn liveness_touch_denied(method: &str) -> bool {
     )
 }
 
+/// `delivery await --participant <id>` is a self-serve receive: the
+/// awaiting process acts as that participant, so the parameter also proves
+/// liveness when the harness strips MACE_PARTICIPANT_ID from tool-call
+/// environments (e.g. `codex exec` shell tools, #397).
+fn liveness_participant_fallback(method: &str, params: &Value) -> Option<String> {
+    if method != methods::method::DELIVERY_AWAIT {
+        return None;
+    }
+    params
+        .get("participant_id")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
 /// Best-effort bearer/participant heartbeat (#395): any successful
 /// coordination RPC from a session carrying MACE_PARTICIPANT_ID marks its
 /// bindings as observed. Detached governance drivers scrub the variable
 /// so they cannot impersonate liveness.
-fn touch_liveness(ep: &Path, method: &str) {
+fn touch_liveness(ep: &Path, method: &str, params: &Value) {
     if liveness_touch_denied(method) {
         return;
     }
-    let Ok(pid) = std::env::var("MACE_PARTICIPANT_ID") else {
+    let pid = std::env::var("MACE_PARTICIPANT_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| liveness_participant_fallback(method, params));
+    let Some(pid) = pid else {
         return;
     };
-    if pid.trim().is_empty() {
-        return;
-    }
     let req = JsonRpcRequest::new(
         methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
         json!({"participant_id": pid}),
@@ -614,7 +629,7 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
     };
     match net::rpc_timeout(ep, &req, read_timeout) {
         Ok(v) => {
-            touch_liveness(ep, method);
+            touch_liveness(ep, method, &params);
             Ok(v)
         }
         Err(e) => {
@@ -622,7 +637,7 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
             if matches!(&e, net::RpcError::Connect(_)) && !daemon::autostart_disabled() {
                 let _ = daemon::ensure(ep, daemon::READY_TIMEOUT);
                 if let Ok(v) = net::rpc_timeout(ep, &req, read_timeout) {
-                    touch_liveness(ep, method);
+                    touch_liveness(ep, method, &params);
                     return Ok(v);
                 }
             }
