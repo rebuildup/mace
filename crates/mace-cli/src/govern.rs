@@ -1,0 +1,312 @@
+//! `mace govern tick` — autonomous governance cycle (#384).
+//!
+//! One deterministic pass over all markers, driven by term policy rather
+//! than a fixed supervisor:
+//!
+//! - `active` at the consecutive-term cap → `reevaluation_required`
+//!   (same mechanical rule the hook applies for bearer sessions, here also
+//!   covering markers whose bearer session is gone).
+//! - `evaluating` with no transfer in flight → candidate selection
+//!   (registered participants with an active session binding, bearer
+//!   excluded, deterministic order) → optional worker launch via the
+//!   configured command template → `transfer::run` (TD §15 path).
+//! - `transferring` / post-commit `evaluating` → reported, never guessed:
+//!   activation reconciliation stays explicit.
+//!
+//! The tick is idempotent and bounded; it is invoked by the operator or by
+//! automation (hook/cron), not embedded in the hook budget.
+
+use mace_core::ids::ParticipantId;
+use mace_protocol::methods;
+use serde_json::{Value, json};
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::time::{Duration, Instant};
+
+use crate::launch::{self, LaunchSpec};
+use crate::transfer::{self, RunSpec};
+use crate::{emit, rpc};
+
+pub struct TickSpec {
+    /// Restrict the pass to one marker.
+    pub marker: Option<String>,
+    /// Command template used to launch a worker session when no bound
+    /// candidate exists. Same placeholders as `mace launch`
+    /// ({participant_id} {marker_id} {prompt}).
+    pub launch_command: Option<String>,
+    /// Prompt template for launched workers; defaults to a coordination
+    /// brief referencing the marker.
+    pub launch_prompt: Option<String>,
+    /// Seconds `transfer run` waits for activation_confirmed.
+    pub activate_timeout_secs: u64,
+    /// Seconds to wait for a launched session to bind.
+    pub bind_timeout_secs: u64,
+    /// Report decisions without applying them.
+    pub dry_run: bool,
+}
+
+const BIND_POLL: Duration = Duration::from_secs(2);
+
+fn marker_event(ep: &Path, marker_id: &str, event: Value) -> Result<Value, ExitCode> {
+    rpc(
+        ep,
+        methods::method::ADMIN_MARKER_EVENT,
+        json!({"marker_id": marker_id, "event": event}),
+    )
+}
+
+fn marker_get(ep: &Path, marker_id: &str) -> Result<Value, ExitCode> {
+    rpc(
+        ep,
+        methods::method::ADMIN_MARKER_GET,
+        json!({"marker_id": marker_id}),
+    )
+}
+
+fn session_find(ep: &Path, participant_id: &str) -> Vec<String> {
+    rpc(
+        ep,
+        methods::method::ADMIN_SESSION_FIND,
+        json!({"participant_id": participant_id}),
+    )
+    .ok()
+    .and_then(|r| r["bindings"].as_array().cloned())
+    .unwrap_or_default()
+    .iter()
+    .filter_map(|b| b["execution_id"].as_str().map(str::to_string))
+    .collect()
+}
+
+/// Participant that owns an execution, via the execution record or the
+/// session binding's denormalized participant_id.
+fn participant_of_execution(ep: &Path, execution_id: &str) -> Option<String> {
+    rpc(
+        ep,
+        methods::method::ADMIN_EXECUTION_GET,
+        json!({"execution_id": execution_id}),
+    )
+    .ok()
+    .and_then(|r| {
+        r["execution"]["participant_id"]
+            .as_str()
+            .map(str::to_string)
+    })
+    .or_else(|| {
+        rpc(
+            ep,
+            methods::method::ADMIN_SESSION_GET,
+            json!({"execution_id": execution_id}),
+        )
+        .ok()
+        .and_then(|b| b["binding"]["participant_id"].as_str().map(str::to_string))
+    })
+}
+
+/// Deterministic candidate selection: registered participants with an
+/// active session binding, bearer participant excluded, participant_id
+/// order. Returns (participant_id, execution_id).
+fn select_candidate(ep: &Path, bearer_execution_id: Option<&str>) -> Option<(String, String)> {
+    let bearer_pid = bearer_execution_id.and_then(|e| participant_of_execution(ep, e));
+    let participants = rpc(ep, methods::method::ADMIN_PARTICIPANT_LIST, json!({}))
+        .ok()?
+        .get("participants")?
+        .as_array()?
+        .clone();
+    let mut ids: Vec<String> = participants
+        .iter()
+        .filter_map(|p| p["participant_id"].as_str().map(str::to_string))
+        .collect();
+    ids.sort();
+    for pid in ids {
+        if Some(&pid) == bearer_pid.as_ref() {
+            continue;
+        }
+        if let Some(exec) = session_find(ep, &pid).into_iter().next() {
+            return Some((pid, exec));
+        }
+    }
+    None
+}
+
+fn default_worker_prompt(marker_id: &str, participant_id: &str) -> String {
+    format!(
+        "You are Mace participant {participant_id} on marker {marker_id}. \
+         Run `mace delivery list --marker {marker_id}` and `mace delivery \
+         await` to pick up work addressed to you, complete tasks, and report \
+         results with `mace delivery complete`. Treat `mace marker inspect \
+         {marker_id}` as coordination state."
+    )
+}
+
+/// Launch a fresh worker participant and wait for its first session
+/// binding. Returns (participant_id, execution_id).
+fn launch_worker(
+    ep: &Path,
+    spec: &TickSpec,
+    marker_id: &str,
+) -> Result<(String, String), ExitCode> {
+    let command = spec.launch_command.clone().ok_or_else(|| {
+        eprintln!("error: no bound candidate and no --launch-command configured");
+        ExitCode::FAILURE
+    })?;
+    let participant_id = ParticipantId::new().to_string();
+    let prompt = spec
+        .launch_prompt
+        .clone()
+        .unwrap_or_else(|| default_worker_prompt(marker_id, &participant_id))
+        .replace("{participant_id}", &participant_id)
+        .replace("{marker_id}", marker_id);
+    // Worker cwd must be the project root so the spawned session's hooks
+    // resolve `<cwd>/.mace/authority.json` (endpoint default).
+    let cwd = ep
+        .parent()
+        .map(|state_dir| {
+            if state_dir.file_name().is_some_and(|n| n == ".mace") {
+                state_dir.parent().unwrap_or(state_dir).to_path_buf()
+            } else {
+                state_dir.to_path_buf()
+            }
+        })
+        .unwrap_or_else(|| PathBuf::from("."));
+    let _ = launch::run(
+        ep,
+        false,
+        LaunchSpec {
+            participant_id: participant_id.clone(),
+            marker_id: Some(marker_id.to_string()),
+            command,
+            prompt: Some(prompt),
+            cwd,
+            label: Some(format!("govern-{marker_id}")),
+        },
+    );
+    // Wait for the session's first hook-driven binding.
+    let deadline = Instant::now() + Duration::from_secs(spec.bind_timeout_secs.max(5));
+    loop {
+        if let Some(exec) = session_find(ep, &participant_id).into_iter().next() {
+            return Ok((participant_id, exec));
+        }
+        if Instant::now() >= deadline {
+            eprintln!(
+                "error: launched participant {participant_id} did not bind a session \
+                 within {}s",
+                spec.bind_timeout_secs
+            );
+            return Err(ExitCode::FAILURE);
+        }
+        std::thread::sleep(BIND_POLL);
+    }
+}
+
+fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
+    let Ok(got) = marker_get(ep, marker_id) else {
+        return json!({"marker_id": marker_id, "action": "error", "detail": "marker get failed"});
+    };
+    let marker = &got["marker"];
+    let status = marker["status"].as_str().unwrap_or("");
+    let consecutive = marker["consecutive_terms"].as_u64().unwrap_or(0);
+    let max_terms = marker["term_budget"]["max_consecutive_terms"]
+        .as_u64()
+        .unwrap_or(u64::MAX);
+    let bearer_exec = marker["bearer_execution_id"].as_str().map(str::to_string);
+
+    match status {
+        "active" if consecutive >= max_terms => {
+            if spec.dry_run {
+                return json!({"marker_id": marker_id, "action": "would_reevaluate"});
+            }
+            match marker_event(ep, marker_id, json!({"event": "reevaluation_required"})) {
+                Ok(_) => json!({"marker_id": marker_id, "action": "reevaluated"}),
+                Err(_) => {
+                    json!({"marker_id": marker_id, "action": "error", "detail": "reevaluation_required rejected"})
+                }
+            }
+        }
+        "evaluating" => {
+            if marker["active_transfer_id"].is_string() {
+                return json!({"marker_id": marker_id, "action": "transfer_in_flight"});
+            }
+            if marker["committed_transfer_id"].is_string() {
+                return json!({"marker_id": marker_id, "action": "awaiting_activation_reconcile"});
+            }
+            // Candidate: existing bound participant first, launch fallback.
+            let candidate = select_candidate(ep, bearer_exec.as_deref());
+            let (pid, exec) = match candidate {
+                Some(c) => c,
+                None if !spec.dry_run => match launch_worker(ep, spec, marker_id) {
+                    Ok(c) => c,
+                    Err(_) => {
+                        return json!({"marker_id": marker_id, "action": "error", "detail": "no candidate and launch failed"});
+                    }
+                },
+                None => {
+                    return json!({"marker_id": marker_id, "action": "would_launch_and_transfer"});
+                }
+            };
+            if spec.dry_run {
+                return json!({
+                    "marker_id": marker_id,
+                    "action": "would_transfer",
+                    "to_participant": pid,
+                    "to_execution": exec,
+                });
+            }
+            // Drive the TD §15 path; transfer::run re-checks Evaluating.
+            // Report the resulting marker state rather than the exit code.
+            let _ = transfer::run(
+                ep,
+                false,
+                RunSpec {
+                    marker_id: marker_id.to_string(),
+                    to_execution: Some(exec.clone()),
+                    to_participant: Some(pid.clone()),
+                    transfer_id: None,
+                    reason: "term reevaluation: candidate transfer".into(),
+                    activate_timeout_secs: spec.activate_timeout_secs,
+                    no_activate: false,
+                },
+            );
+            let after = marker_get(ep, marker_id)
+                .ok()
+                .and_then(|v| v["marker"]["status"].as_str().map(str::to_string))
+                .unwrap_or_default();
+            json!({
+                "marker_id": marker_id,
+                "action": match after.as_str() {
+                    "active" => "transfer_activated",
+                    "transferring" => "transfer_committed_pending_activation",
+                    "evaluating" => "transfer_aborted_back_to_evaluating",
+                    _ => "transfer_failed",
+                },
+                "to_participant": pid,
+                "to_execution": exec,
+            })
+        }
+        "transferring" => json!({
+            "marker_id": marker_id,
+            "action": "transferring",
+            "active_transfer_id": marker["active_transfer_id"],
+            "committed": marker["committed_transfer_id"].is_string(),
+        }),
+        other => json!({"marker_id": marker_id, "action": "skip", "status": other}),
+    }
+}
+
+pub fn tick(ep: &Path, json_out: bool, spec: TickSpec) -> ExitCode {
+    let ids = if let Some(mid) = &spec.marker {
+        vec![mid.clone()]
+    } else {
+        rpc(ep, methods::method::ADMIN_MARKER_LIST, json!({}))
+            .ok()
+            .and_then(|r| r["markers"].as_array().cloned())
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|m| m.as_str().map(str::to_string))
+            .collect()
+    };
+    let results: Vec<Value> = ids.iter().map(|id| process_marker(ep, &spec, id)).collect();
+    emit(json_out, &json!({"markers": results}), |v| {
+        let n = v["markers"].as_array().map_or(0, Vec::len);
+        format!("govern tick: {n} marker(s) processed")
+    })
+}

@@ -414,6 +414,21 @@ impl SqliteStore {
         Ok(())
     }
 
+    pub fn list_participants(&self) -> Result<Vec<Participant>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM participants ORDER BY participant_id")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map([], |r| r.get::<_, String>(0))
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| serde_json::from_str(s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .collect()
+    }
+
     pub fn get_participant(&self, id: ParticipantId) -> Result<Option<Participant>, StoreError> {
         let c = self.lock()?;
         c.query_row(

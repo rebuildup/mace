@@ -39,6 +39,7 @@ pub mod method {
     pub const ADMIN_PARTICIPANT_REGISTER: &str = "admin.participant.register";
     pub const ADMIN_TARGET_REGISTER: &str = "admin.target.register";
     pub const ADMIN_PARTICIPANT_GET: &str = "admin.participant.get";
+    pub const ADMIN_PARTICIPANT_LIST: &str = "admin.participant.list";
     pub const ADMIN_TARGET_GET: &str = "admin.target.get";
     pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
     pub const ADMIN_SESSION_AUTO_BIND: &str = "admin.session.auto_bind";
@@ -508,6 +509,13 @@ pub struct AdminParticipantGetParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminParticipantGetResult {
     pub participant: Option<Participant>,
+}
+
+/// `admin.participant.list` — enumerate registered participants for
+/// governance candidate selection (#384).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminParticipantListResult {
+    pub participants: Vec<Participant>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

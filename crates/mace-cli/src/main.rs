@@ -16,6 +16,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 
 mod daemon;
+mod govern;
 mod governance;
 mod hook;
 mod launch;
@@ -153,6 +154,37 @@ enum Command {
     Transfer {
         #[command(subcommand)]
         cmd: TransferCmd,
+    },
+    /// Governance tick: mechanical term-boundary + candidate transfer drive (#384).
+    Govern {
+        #[command(subcommand)]
+        cmd: GovernCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum GovernCmd {
+    /// Run one governance pass over markers (or --marker only).
+    Tick {
+        /// Restrict to one marker UUID.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Command template for launching a worker when no bound candidate
+        /// exists ({participant_id} {marker_id} {prompt} placeholders).
+        #[arg(long)]
+        launch_command: Option<String>,
+        /// Prompt template for launched workers.
+        #[arg(long)]
+        launch_prompt: Option<String>,
+        /// Seconds to wait for activation_confirmed per transfer.
+        #[arg(long, default_value_t = 120)]
+        activate_timeout_secs: u64,
+        /// Seconds to wait for a launched session to bind.
+        #[arg(long, default_value_t = 60)]
+        bind_timeout_secs: u64,
+        /// Report decisions without applying them.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -305,6 +337,8 @@ enum ParticipantCmd {
     Register { file: PathBuf },
     /// Inspect a participant.
     Inspect { participant_id: String },
+    /// List registered participants.
+    List,
 }
 
 #[derive(Subcommand)]
@@ -566,6 +600,15 @@ fn main() -> ExitCode {
                     json!({"participant": v}),
                 ) {
                     Ok(r) => emit(json_out, &r, |_| "participant registered".into()),
+                    Err(c) => c,
+                }
+            }
+            ParticipantCmd::List => {
+                match rpc(&ep, methods::method::ADMIN_PARTICIPANT_LIST, json!({})) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        let n = v["participants"].as_array().map_or(0, Vec::len);
+                        format!("{n} participant(s)")
+                    }),
                     Err(c) => c,
                 }
             }
@@ -1175,6 +1218,27 @@ fn main() -> ExitCode {
                     reason,
                     activate_timeout_secs,
                     no_activate,
+                },
+            ),
+        },
+        Command::Govern { cmd } => match cmd {
+            GovernCmd::Tick {
+                marker,
+                launch_command,
+                launch_prompt,
+                activate_timeout_secs,
+                bind_timeout_secs,
+                dry_run,
+            } => govern::tick(
+                &ep,
+                json_out,
+                govern::TickSpec {
+                    marker,
+                    launch_command,
+                    launch_prompt,
+                    activate_timeout_secs,
+                    bind_timeout_secs,
+                    dry_run,
                 },
             ),
         },
