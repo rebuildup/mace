@@ -3,7 +3,8 @@
 #
 # Runs the real CLI against a throwaway project authority:
 #   ensure -> negative cases (no participant / no session binding) ->
-#   session bind -> goal start -> marker active + bearer + brief delivery.
+#   session bind -> goal start -> marker active + bearer + brief delivery ->
+#   goal finish: awaiting without evidence, closed with passing evidence (#386).
 #
 # Usage: scripts/smoke-goal.sh <path-to-mace-binary>
 set -euo pipefail
@@ -109,4 +110,40 @@ step "participant auto-registered"
 jq -e '.participant.status == "registered"' participant.json >/dev/null \
   || fail "participant not registered: $(cat participant.json)"
 
-echo "SMOKE PASS: goal entry bootstrap (marker=$MARKER)"
+step "goal finish without evidence parks in awaiting (#386)"
+FINISH_OUT="$("$MACE" --json goal finish "$MARKER")" || fail "goal finish"
+echo "$FINISH_OUT" > finish1.json
+jq -e '.action == "awaiting_evidence"' finish1.json >/dev/null \
+  || fail "expected awaiting_evidence: $(cat finish1.json)"
+jq -e '.missing_refs | length == 1' finish1.json >/dev/null \
+  || fail "expected the one acceptance ref missing: $(cat finish1.json)"
+"$MACE" --json marker inspect "$MARKER" > marker2.json || fail "marker inspect"
+jq -e '.marker.status == "awaiting"' marker2.json >/dev/null \
+  || fail "marker not awaiting: $(cat marker2.json)"
+
+step "goal finish closes with passing evidence"
+cat > evidence.json <<EOF
+{
+  "evidence_id": "00000000-0000-4000-8000-000000000001",
+  "marker_id": "$MARKER",
+  "objective_revision": "1",
+  "acceptance_ref": "file:.tmp/goal-proof.txt exists",
+  "artifact_ref": "file:$WORK/.tmp/goal-proof.txt",
+  "verification_run_id": "smoke-run-1",
+  "verifier_id": "smoke-verifier",
+  "outcome": "pass",
+  "summary_ref": "file:$WORK/verify.txt",
+  "verified_at": "2026-01-01T00:00:00Z"
+}
+EOF
+"$MACE" --json evidence record evidence.json > evidence-out.json \
+  || fail "evidence record: $(cat evidence-out.json 2>/dev/null)"
+FINISH2="$("$MACE" --json goal finish "$MARKER")" || fail "goal finish (verified)"
+echo "$FINISH2" > finish2.json
+jq -e '.action == "closed"' finish2.json >/dev/null \
+  || fail "expected closed: $(cat finish2.json)"
+"$MACE" --json marker inspect "$MARKER" > marker3.json || fail "marker inspect"
+jq -e '.marker.status == "closed"' marker3.json >/dev/null \
+  || fail "marker not closed: $(cat marker3.json)"
+
+echo "SMOKE PASS: goal entry bootstrap + verified finish (marker=$MARKER)"

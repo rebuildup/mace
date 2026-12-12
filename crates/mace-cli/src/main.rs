@@ -242,6 +242,12 @@ enum GoalCmd {
         #[arg(long)]
         no_brief: bool,
     },
+    /// Finish a goal: drive the marker through Evaluating and close it when
+    /// every mandatory acceptance ref has current passing evidence (#386).
+    Finish {
+        /// Marker UUID to finish.
+        marker: String,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1654,6 +1660,7 @@ fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
                 no_brief,
             },
         ),
+        GoalCmd::Finish { marker } => goal_finish(ep, json_out, marker),
     }
 }
 
@@ -1818,7 +1825,10 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
              {marker_id} --participant <uuid> --payload-ref <ref>`, collect \
              results with `mace delivery await` / `mace delivery list`, record \
              verification with `mace evidence record --file <json>`, and treat \
-             `mace marker inspect {marker_id}` as the coordination state.\n",
+             `mace marker inspect {marker_id}` as the coordination state. When \
+             every acceptance ref has passing evidence, close the goal with \
+             `mace goal finish {marker_id}` (never `marker stop` for a \
+             verified finish).\n",
             acceptances
                 .iter()
                 .map(|a| format!("`{a}`"))
@@ -1878,6 +1888,122 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
             v["brief_path"].as_str().unwrap_or("none")
         )
     })
+}
+
+/// `mace goal finish` (#386): the verified-finish entry point the domain
+/// table requires — `finish_verified` is only legal from Evaluating, so
+/// this drives Active/Awaiting → Evaluating first, then closes the marker
+/// when every mandatory acceptance ref has current passing evidence, or
+/// parks it in Awaiting (`wait_accepted`) while evidence is missing.
+fn goal_finish(ep: &Path, json_out: bool, marker_id: String) -> ExitCode {
+    let got = match rpc(
+        ep,
+        methods::method::ADMIN_MARKER_GET,
+        json!({"marker_id": marker_id}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    let marker = &got["marker"];
+    let status = marker["status"].as_str().unwrap_or("").to_string();
+    match status.as_str() {
+        "closed" => {
+            return emit(
+                json_out,
+                &json!({"marker_id": marker_id, "status": "closed", "action": "already_closed"}),
+                |_| "goal already closed".to_string(),
+            );
+        }
+        "transferring" => {
+            eprintln!("error: marker {marker_id} is mid-transfer; retry after activation settles");
+            return ExitCode::FAILURE;
+        }
+        "blocked" | "unowned" => {
+            eprintln!("error: marker {marker_id} is {status}; reconcile before finishing");
+            return ExitCode::FAILURE;
+        }
+        _ => {}
+    }
+    if status != "evaluating" {
+        // Active and Awaiting both accept reevaluation_required (TD 8.2).
+        if let Err(c) = rpc(
+            ep,
+            methods::method::ADMIN_MARKER_EVENT,
+            json!({
+                "marker_id": marker_id,
+                "event": {"event": "reevaluation_required"},
+            }),
+        ) {
+            return c;
+        }
+    }
+
+    let anchor = &marker["objective_anchor"];
+    let revision = anchor["revision"].as_str().unwrap_or("").to_string();
+    let refs: Vec<String> = anchor["acceptance_refs"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|r| r.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let listed = match rpc(
+        ep,
+        methods::method::ADMIN_EVIDENCE_LIST,
+        json!({"marker_id": marker_id}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    let evidence = listed["evidence"].as_array().cloned().unwrap_or_default();
+    let satisfied = |r: &str| {
+        evidence.iter().any(|e| {
+            e["acceptance_ref"].as_str() == Some(r)
+                && e["outcome"].as_str() == Some("pass")
+                && e["objective_revision"].as_str() == Some(revision.as_str())
+        })
+    };
+    let missing: Vec<String> = refs.iter().filter(|r| !satisfied(r)).cloned().collect();
+
+    let event = if missing.is_empty() {
+        "finish_verified"
+    } else {
+        "wait_accepted"
+    };
+    if let Err(c) = rpc(
+        ep,
+        methods::method::ADMIN_MARKER_EVENT,
+        json!({
+            "marker_id": marker_id,
+            "event": {"event": event},
+        }),
+    ) {
+        return c;
+    }
+    emit(
+        json_out,
+        &json!({
+            "marker_id": marker_id,
+            "action": if missing.is_empty() { "closed" } else { "awaiting_evidence" },
+            "acceptance_refs": refs,
+            "missing_refs": missing,
+        }),
+        |v| {
+            if v["action"].as_str() == Some("closed") {
+                format!(
+                    "goal {} closed: all acceptance refs verified",
+                    v["marker_id"].as_str().unwrap_or("?")
+                )
+            } else {
+                format!(
+                    "goal {} awaiting evidence: missing {}",
+                    v["marker_id"].as_str().unwrap_or("?"),
+                    v["missing_refs"].as_array().map(|a| a.len()).unwrap_or(0)
+                )
+            }
+        },
+    )
 }
 
 struct Check {

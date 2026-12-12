@@ -31,6 +31,7 @@ pub mod method {
     pub const EVENTS_ACK: &str = "events.ack";
     pub const STREAMS_LIST: &str = "streams.list";
     pub const EVIDENCE_RECORD: &str = "evidence.record";
+    pub const ADMIN_EVIDENCE_LIST: &str = "admin.evidence.list";
     // Provisional v0.0.1 admin surface (pending M1-06 full contract).
     pub const ADMIN_MARKER_CREATE: &str = "admin.marker.create";
     pub const ADMIN_MARKER_GET: &str = "admin.marker.get";
@@ -427,6 +428,16 @@ pub struct EvidenceRecordResult {
     pub evidence_id: EvidenceId,
     /// True when identical content was already recorded (idempotent).
     pub replayed: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminEvidenceListParams {
+    pub marker_id: MarkerId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminEvidenceListResult {
+    pub evidence: Vec<WireVerificationResult>,
 }
 
 // ---------- admin.* (provisional v0.0.1) ----------

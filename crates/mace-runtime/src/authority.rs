@@ -267,6 +267,16 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             })
             .unwrap())
         }
+        methods::method::ADMIN_EVIDENCE_LIST => {
+            let p: AdminEvidenceListParams = parse(params)?;
+            let evidence = store
+                .list_evidence(p.marker_id)
+                .map_err(store_err)?
+                .into_iter()
+                .map(verification_to_wire)
+                .collect();
+            Ok(serde_json::to_value(AdminEvidenceListResult { evidence }).unwrap())
+        }
         methods::method::ADMIN_MARKER_CREATE => {
             let p: AdminMarkerCreateParams = parse(params)?;
             create_marker(store, p)
@@ -666,6 +676,29 @@ fn wire_to_verification(w: WireVerificationResult) -> Result<VerificationResult,
         summary_ref: w.summary_ref,
         verified_at: Timestamp(verified_at.unix_timestamp()),
     })
+}
+
+fn verification_to_wire(e: VerificationResult) -> WireVerificationResult {
+    let verified_at = time::OffsetDateTime::from_unix_timestamp(e.verified_at.0)
+        .ok()
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
+        .unwrap_or_default();
+    WireVerificationResult {
+        evidence_id: e.evidence_id,
+        marker_id: e.marker_id,
+        objective_revision: e.objective_revision,
+        acceptance_ref: e.acceptance_ref,
+        artifact_ref: e.artifact_ref,
+        commit_oid: e.commit_oid,
+        verification_run_id: e.verification_run_id,
+        verifier_id: e.verifier_id,
+        outcome: e.outcome,
+        summary_ref: e.summary_ref,
+        verified_at,
+    }
 }
 
 fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Value, JsonRpcError> {
@@ -1463,6 +1496,75 @@ mod tests {
             got["marker"]["bearer_execution_id"].as_str().unwrap(),
             bearer_b.to_string()
         );
+    }
+
+    #[test]
+    fn evidence_list_filters_by_marker() {
+        let (store, mid) = store_with_marker();
+        let other: MarkerId = serde_json::from_value(
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_CREATE,
+                serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+            )
+            .unwrap()["marker_id"]
+                .clone(),
+        )
+        .unwrap();
+        let evidence = |mid: MarkerId, run: &str| {
+            serde_json::json!({"evidence": {
+                "evidence_id": EvidenceId::new(),
+                "marker_id": mid,
+                "objective_revision": "1",
+                "acceptance_ref": "task:x",
+                "verification_run_id": run,
+                "verifier_id": "verifier-1",
+                "outcome": "pass",
+                "summary_ref": "file:summary",
+                "verified_at": "2026-01-01T00:00:00Z",
+            }})
+        };
+        call(
+            &store,
+            methods::method::EVIDENCE_RECORD,
+            evidence(mid, "run-a"),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::EVIDENCE_RECORD,
+            evidence(mid, "run-b"),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::EVIDENCE_RECORD,
+            evidence(other, "run-other"),
+        )
+        .unwrap();
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_EVIDENCE_LIST,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        let list = res["evidence"].as_array().unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(list.iter().all(|e| e["marker_id"] == mid.to_string()));
+        assert!(list.iter().all(|e| e["outcome"] == "pass"));
+        assert!(
+            list.iter()
+                .all(|e| e["verified_at"] == "2026-01-01T00:00:00Z")
+        );
+
+        let empty = call(
+            &store,
+            methods::method::ADMIN_EVIDENCE_LIST,
+            serde_json::json!({"marker_id": MarkerId::new()}),
+        )
+        .unwrap();
+        assert_eq!(empty["evidence"].as_array().unwrap().len(), 0);
     }
 
     /// `admin.marker.list` with `bearer_execution_id` returns only markers
