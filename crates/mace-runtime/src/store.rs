@@ -187,6 +187,9 @@ const MIGRATIONS: &[&str] = &[
 ];
 
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
+/// Row shape returned by `SqliteStore::active_session`.
+pub type ActiveSessionRow = (SessionBindingId, String, String, Option<ParticipantId>);
+
 pub struct SqliteStore {
     conn: Mutex<Connection>,
 }
@@ -1149,7 +1152,7 @@ impl SqliteStore {
     pub fn active_session(
         &self,
         execution_id: ExecutionId,
-    ) -> Result<Option<(SessionBindingId, String, String, Option<ParticipantId>)>, StoreError> {
+    ) -> Result<Option<ActiveSessionRow>, StoreError> {
         let c = self.lock()?;
         let mut stmt = c
             .prepare(
