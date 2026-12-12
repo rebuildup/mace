@@ -1806,6 +1806,30 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         }
     };
 
+    // The caller's own session-start hook stamps last_seen_at moments
+    // before this command runs, so a binding whose liveness is old (or
+    // unknown) belongs to a different, likely dead session — the typical
+    // mis-selection when a harness strips MACE_PARTICIPANT_ID and the
+    // operator guesses a participant id (#399). Warn loudly; the marker
+    // would otherwise be born with a stale bearer.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let seen = bindings
+        .first()
+        .and_then(|b| b["last_seen_at"].as_i64());
+    match seen {
+        Some(t) if now.saturating_sub(t) > 300 => eprintln!(
+            "warning: participant {pid} binding last seen {}s ago — this may be a dead session, not yours. If you are inside a live harness session, pass its own participant id instead",
+            now.saturating_sub(t)
+        ),
+        None => eprintln!(
+            "warning: participant {pid} binding has no liveness timestamp — cannot confirm it is your live session"
+        ),
+        _ => {}
+    }
+
     // The bearer must be a registered participant for delivery
     // attribution; register it idempotently when absent.
     let existing = rpc(
