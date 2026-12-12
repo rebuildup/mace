@@ -43,6 +43,11 @@ pub struct TickSpec {
     pub bind_timeout_secs: u64,
     /// Report decisions without applying them.
     pub dry_run: bool,
+    /// When set (>0), repeat the pass every N seconds as an unattended
+    /// governance driver (#388). Decisions stay deterministic per pass;
+    /// concurrent drivers are safe because `transfer::run` re-checks
+    /// Evaluating and in-flight transfers are only reported.
+    pub interval_secs: Option<u64>,
 }
 
 const BIND_POLL: Duration = Duration::from_secs(2);
@@ -293,6 +298,22 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
 }
 
 pub fn tick(ep: &Path, json_out: bool, spec: TickSpec) -> ExitCode {
+    if let Some(interval) = spec.interval_secs.filter(|s| *s > 0) {
+        // Unattended driver mode: one deterministic pass per interval.
+        // A failed pass is reported but does not kill the loop — transient
+        // authority/launch errors should not permanently stop governance.
+        loop {
+            let code = tick_once(ep, json_out, &spec);
+            if code != ExitCode::SUCCESS {
+                eprintln!("[mace-govern] pass failed; continuing after interval");
+            }
+            std::thread::sleep(Duration::from_secs(interval));
+        }
+    }
+    tick_once(ep, json_out, &spec)
+}
+
+fn tick_once(ep: &Path, json_out: bool, spec: &TickSpec) -> ExitCode {
     let ids = if let Some(mid) = &spec.marker {
         vec![mid.clone()]
     } else {
@@ -304,7 +325,7 @@ pub fn tick(ep: &Path, json_out: bool, spec: TickSpec) -> ExitCode {
             .filter_map(|m| m.as_str().map(str::to_string))
             .collect()
     };
-    let results: Vec<Value> = ids.iter().map(|id| process_marker(ep, &spec, id)).collect();
+    let results: Vec<Value> = ids.iter().map(|id| process_marker(ep, spec, id)).collect();
     emit(json_out, &json!({"markers": results}), |v| {
         let n = v["markers"].as_array().map_or(0, Vec::len);
         format!("govern tick: {n} marker(s) processed")
