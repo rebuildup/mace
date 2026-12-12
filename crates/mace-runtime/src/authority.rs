@@ -307,6 +307,10 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             let participant = store.get_participant(p.participant_id).map_err(store_err)?;
             Ok(serde_json::to_value(AdminParticipantGetResult { participant }).unwrap())
         }
+        methods::method::ADMIN_PARTICIPANT_LIST => {
+            let participants = store.list_participants().map_err(store_err)?;
+            Ok(serde_json::to_value(AdminParticipantListResult { participants }).unwrap())
+        }
         methods::method::ADMIN_TARGET_GET => {
             let p: AdminTargetGetParams = parse(params)?;
             let target = store.get_target(p.target_id).map_err(store_err)?;
@@ -1506,6 +1510,37 @@ mod tests {
         )
         .unwrap();
         assert_eq!(all["markers"].as_array().unwrap().len(), 2);
+    }
+
+    /// `admin.participant.list` enumerates registered participants (#384).
+    #[test]
+    fn participant_list_returns_registered() {
+        let (store, _mid) = store_with_marker();
+        let pid = ParticipantId::new();
+        call(
+            &store,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+            serde_json::json!({"participant": {
+                "participant_id": pid,
+                "binding_kinds": ["cli"],
+                "wait_refs": [],
+                "capability_profile_ref": "default",
+                "status": "registered",
+            }}),
+        )
+        .unwrap();
+        let res = call(
+            &store,
+            methods::method::ADMIN_PARTICIPANT_LIST,
+            serde_json::json!({}),
+        )
+        .unwrap();
+        let participants = res["participants"].as_array().unwrap();
+        assert_eq!(participants.len(), 1);
+        assert_eq!(
+            participants[0]["participant_id"].as_str().unwrap(),
+            pid.to_string()
+        );
     }
 
     /// `admin.execution.get` resolves a stored execution record (#378).
