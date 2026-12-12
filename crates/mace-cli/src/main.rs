@@ -117,6 +117,37 @@ enum Command {
         #[arg(long)]
         once: bool,
     },
+    /// Goal lifecycle: normal-session entry that bootstraps a Marker (#375).
+    Goal {
+        #[command(subcommand)]
+        cmd: GoalCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum GoalCmd {
+    /// Start a goal: create the Marker + ObjectiveAnchor, acquire ownership
+    /// for the caller's bound session (bearer), and deliver the goal brief.
+    Start {
+        /// Goal text given in the normal development session.
+        #[arg(long)]
+        goal: String,
+        /// Policy reference.
+        #[arg(long, default_value = "default")]
+        policy: String,
+        /// Bearer participant UUID (default: $MACE_PARTICIPANT_ID).
+        #[arg(long)]
+        participant: Option<String>,
+        /// Acceptance reference (repeatable).
+        #[arg(long = "acceptance")]
+        acceptances: Vec<String>,
+        /// Explicit objective anchor JSON (overrides the derived anchor).
+        #[arg(long)]
+        anchor: Option<String>,
+        /// Skip the initial goal-brief delivery to the bearer.
+        #[arg(long)]
+        no_brief: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1020,6 +1051,7 @@ fn main() -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        Command::Goal { cmd } => goal_cmd(&ep, json_out, cmd),
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
         Command::Watch {
             binds,
@@ -1400,6 +1432,262 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
             }
         }
     }
+}
+
+struct GoalStartArgs {
+    goal: String,
+    policy: String,
+    participant: Option<String>,
+    acceptances: Vec<String>,
+    anchor: Option<String>,
+    no_brief: bool,
+}
+
+fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
+    match cmd {
+        GoalCmd::Start {
+            goal,
+            policy,
+            participant,
+            acceptances,
+            anchor,
+            no_brief,
+        } => goal_start(
+            ep,
+            json_out,
+            GoalStartArgs {
+                goal,
+                policy,
+                participant,
+                acceptances,
+                anchor,
+                no_brief,
+            },
+        ),
+    }
+}
+
+/// `mace goal start` (#375): the normal-session entry point. Creates the
+/// Marker with a derived ObjectiveAnchor, acquires ownership for the
+/// caller's bound session as bearer, and delivers the goal brief so the
+/// bearer picks it up through the ordinary delivery path.
+fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
+    let GoalStartArgs {
+        goal,
+        policy,
+        participant,
+        acceptances,
+        anchor,
+        no_brief,
+    } = args;
+    if goal.trim().is_empty() {
+        eprintln!("error: --goal must be non-empty");
+        return ExitCode::from(2);
+    }
+    let pid_str = participant
+        .or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok())
+        .unwrap_or_default();
+    let pid: mace_core::ids::ParticipantId = match pid_str.parse() {
+        Ok(p) => p,
+        Err(_) => {
+            eprintln!(
+                "error: bearer participant required — pass --participant <uuid> or set MACE_PARTICIPANT_ID"
+            );
+            return ExitCode::from(2);
+        }
+    };
+    // Resolve the caller's active native session binding to an execution;
+    // the bearer must be a real bound session, not a bare participant id.
+    let found = match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_FIND,
+        json!({"participant_id": pid}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    let bindings = found["bindings"].as_array().cloned().unwrap_or_default();
+    let execution_id: ExecutionId = match bindings
+        .first()
+        .and_then(|b| b["execution_id"].as_str())
+        .and_then(|s| s.parse().ok())
+    {
+        Some(id) => id,
+        None => {
+            eprintln!(
+                "error: participant {pid} has no active session binding; run inside a bound harness session (plugin hooks auto-bind)"
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // The bearer must be a registered participant for delivery
+    // attribution; register it idempotently when absent.
+    let existing = rpc(
+        ep,
+        methods::method::ADMIN_PARTICIPANT_GET,
+        json!({"participant_id": pid}),
+    );
+    let registered = existing
+        .as_ref()
+        .ok()
+        .and_then(|r| r["participant"].as_object().cloned());
+    if registered.is_none() {
+        let binding_kinds: Vec<String> = bindings
+            .iter()
+            .filter_map(|b| b["session_namespace"].as_str().map(str::to_string))
+            .collect();
+        if let Err(c) = rpc(
+            ep,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+            json!({"participant": {
+                "participant_id": pid,
+                "binding_kinds": binding_kinds,
+                "wait_refs": [],
+                "capability_profile_ref": "default",
+                "status": "registered",
+            }}),
+        ) {
+            return c;
+        }
+    }
+
+    let goal_hex = {
+        let h = Sha256::digest(goal.as_bytes());
+        h.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    let anchor_json: Value = match anchor {
+        Some(a) => match serde_json::from_str(&a) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: invalid --anchor JSON: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => json!({
+            "source_kind": "goal",
+            "source_ref": format!("goal:{}", &goal_hex[..16]),
+            "revision": "1",
+            "content_digest": format!("sha256:{goal_hex}"),
+            "acceptance_refs": acceptances.clone(),
+        }),
+    };
+    let created = match rpc(
+        ep,
+        methods::method::ADMIN_MARKER_CREATE,
+        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    let marker_id = created["marker_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if marker_id.is_empty() {
+        eprintln!("error: marker create returned no marker_id");
+        return ExitCode::FAILURE;
+    }
+    // Acquire ownership for the bound session: Unowned -> Active.
+    if let Err(c) = rpc(
+        ep,
+        methods::method::ADMIN_MARKER_EVENT,
+        json!({
+            "marker_id": marker_id,
+            "event": {"event": "ownership_acquired", "bearer_execution_id": execution_id},
+        }),
+    ) {
+        return c;
+    }
+
+    let mut result = json!({
+        "marker_id": marker_id,
+        "bearer_participant_id": pid,
+        "bearer_execution_id": execution_id,
+        "policy_ref": policy,
+    });
+
+    if !no_brief {
+        // Persist the goal brief next to the authority state and deliver it
+        // to the bearer participant through the ordinary delivery path.
+        let dir = ep
+            .parent()
+            .map(Path::to_path_buf)
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let brief_path = dir.join(format!("goal-{marker_id}.md"));
+        let brief = format!(
+            "# Mace Goal {marker_id}\n\n\
+             - marker_id: {marker_id}\n\
+             - objective: {goal}\n\
+             - policy_ref: {policy}\n\
+             - acceptance_refs: {}\n\
+             - bearer_execution_id: {execution_id}\n\n\
+             You are the bearer of this marker. Coordinate the goal through \
+             Mace deliveries: decompose work with `mace delivery send --marker \
+             {marker_id} --participant <uuid> --payload-ref <ref>`, collect \
+             results with `mace delivery await` / `mace delivery list`, record \
+             verification with `mace evidence record --file <json>`, and treat \
+             `mace marker inspect {marker_id}` as the coordination state.\n",
+            acceptances
+                .iter()
+                .map(|a| format!("`{a}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        if let Err(e) = std::fs::write(&brief_path, &brief) {
+            eprintln!(
+                "error: cannot write goal brief {}: {e}",
+                brief_path.display()
+            );
+            return ExitCode::FAILURE;
+        }
+        let generation = match rpc(
+            ep,
+            methods::method::ADMIN_MARKER_GET,
+            json!({"marker_id": marker_id}),
+        ) {
+            Ok(r) => r["marker"]["current_generation"].as_u64().unwrap_or(0),
+            Err(c) => return c,
+        };
+        let digest = {
+            let h = Sha256::digest(brief.as_bytes());
+            format!(
+                "sha256:{}",
+                h.iter().map(|b| format!("{b:02x}")).collect::<String>()
+            )
+        };
+        match rpc(
+            ep,
+            methods::method::DELIVERY_SUBMIT,
+            json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": marker_id,
+                "execution_id": execution_id,
+                "expected_generation": generation,
+                "address": {"kind": "participant", "participant_id": pid},
+                "mode": "normal",
+                "payload_ref": format!("file:{}", brief_path.display()),
+                "payload_digest": digest,
+                "originator": pid,
+            }}),
+        ) {
+            Ok(r) => {
+                result["brief_path"] = json!(brief_path.display().to_string());
+                result["delivery_id"] = r["delivery_id"].clone();
+                result["delivery_state"] = r["state"].clone();
+            }
+            Err(c) => return c,
+        }
+    }
+    emit(json_out, &result, |v| {
+        format!(
+            "goal started: marker {} (bearer {}, brief {})",
+            v["marker_id"].as_str().unwrap_or("?"),
+            v["bearer_participant_id"].as_str().unwrap_or("?"),
+            v["brief_path"].as_str().unwrap_or("none")
+        )
+    })
 }
 
 struct Check {
