@@ -1217,6 +1217,10 @@ Codex CLI は未導入だった。
   回収した。`watch --auto-bind` の wake は exit 0。proof 用 watcher は停止し、on-demand
   authority serve（PID 175494）は通常稼働として残した。SSH 越しの非対話実行であり、
   OS 再起動・login cycle は行っていない。
+- 先行 delivery `9d7e9089-76a0-4eda-93fd-2ab08abe9b1e` の result-ref 欠落は、result なしの
+  `delivery.complete` が先に `Consumed` を確定した terminal race と `transition_log` で確定し、
+  #368 / PR #369 で冪等 result attach を実装した（`docs/release/v0.0.3-verification.md`
+  「追加 follow-up」参照）。
 
 ### 残る確認（2026-12-12 時点）
 
