@@ -138,7 +138,10 @@ pub(crate) fn detach_process_group(cmd: &mut Command) {
     cmd.process_group(0);
 }
 
+// Only referenced from cfg(unix) call sites; Windows detaches via
+// DETACHED_PROCESS instead.
 #[cfg(not(unix))]
+#[allow(dead_code)]
 pub(crate) fn detach_process_group(_cmd: &mut Command) {}
 
 #[cfg(unix)]
