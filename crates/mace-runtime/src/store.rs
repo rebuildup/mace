@@ -6,7 +6,7 @@
 //! is a CAS on (revision, generation) with the audit record in the same
 //! transaction (INV-11).
 
-use mace_core::delivery::{Delivery, DeliveryEvent, apply_delivery};
+use mace_core::delivery::{Delivery, DeliveryAddress, DeliveryEvent, WakeClaim, apply_delivery};
 use mace_core::ids::*;
 use mace_core::time::Timestamp;
 use mace_core::traits::{AuthorityStore, StoreError, TransitionRecord};
@@ -16,7 +16,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 3;
+const SCHEMA_VERSION: i64 = 4;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -171,6 +171,18 @@ const MIGRATIONS: &[&str] = &[
     // not exist yet (executions are only populated by M1 paths, #240).
     "
     ALTER TABLE session_bindings ADD COLUMN participant_id TEXT;
+    ",
+    // v4: durable wake-dispatch claims (#371). One row per delivery; the
+    // first claim wins and survives watcher restarts so a delivery is
+    // never wake-dispatched to two sessions.
+    "
+    CREATE TABLE IF NOT EXISTS wake_claims (
+        delivery_id TEXT PRIMARY KEY,
+        participant_id TEXT NOT NULL,
+        session_namespace TEXT NOT NULL,
+        session_ref TEXT NOT NULL,
+        claimed_at TEXT NOT NULL
+    );
     ",
 ];
 
@@ -808,6 +820,171 @@ impl SqliteStore {
             .into_iter()
             .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
             .collect()
+    }
+
+    // ---------- wake claims (#371) ----------
+
+    fn wake_claim_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<WakeClaim> {
+        fn id<T: FromStr>(s: String) -> rusqlite::Result<T> {
+            s.parse().map_err(|_| rusqlite::Error::InvalidQuery)
+        }
+        Ok(WakeClaim {
+            delivery_id: id(row.get(0)?)?,
+            participant_id: id(row.get(1)?)?,
+            session_namespace: row.get(2)?,
+            session_ref: row.get(3)?,
+            claimed_at: row.get(4)?,
+        })
+    }
+
+    fn get_wake_claim_tx(
+        tx: &rusqlite::Transaction<'_>,
+        delivery_id: DeliveryId,
+    ) -> Result<Option<WakeClaim>, StoreError> {
+        tx.query_row(
+            "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+             FROM wake_claims WHERE delivery_id=?1",
+            params![delivery_id.to_string()],
+            Self::wake_claim_from_row,
+        )
+        .optional()
+        .map_err(db_err)
+    }
+
+    /// Claims wake-dispatch rights for a delivery (#371). The first claim
+    /// wins; a re-claim by the same session (namespace + session_ref) is
+    /// idempotent so a watcher that crashes between claim and spawn can
+    /// resume safely, while a different session receives the existing
+    /// claimant with `claimed: false`. The delivery must exist and be
+    /// non-terminal — a consumed/failed delivery needs no wake.
+    pub fn claim_wake(
+        &self,
+        delivery_id: DeliveryId,
+        participant_id: ParticipantId,
+        session_namespace: &str,
+        session_ref: &str,
+    ) -> Result<(bool, WakeClaim), StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let d: Option<String> = tx
+            .query_row(
+                "SELECT record FROM deliveries WHERE delivery_id=?1",
+                params![delivery_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let d: Delivery = d
+            .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .transpose()?
+            .ok_or(StoreError::NotFound)?;
+        if d.state.is_terminal() {
+            return Err(StoreError::ConstraintViolation(
+                "cannot claim wake for terminal delivery".into(),
+            ));
+        }
+        // A participant-addressed delivery can only be wake-claimed by that
+        // participant's sessions; marker/invocation addresses accept any
+        // registered binding participant.
+        if let DeliveryAddress::Participant {
+            participant_id: addr_pid,
+        } = &d.address
+        {
+            if *addr_pid != participant_id {
+                return Err(StoreError::ConstraintViolation(
+                    "claim participant does not match delivery address".into(),
+                ));
+            }
+        }
+        if let Some(existing) = Self::get_wake_claim_tx(&tx, delivery_id)? {
+            tx.commit().map_err(db_err)?;
+            let same_session = existing.session_namespace == session_namespace
+                && existing.session_ref == session_ref;
+            return Ok((same_session, existing));
+        }
+        let claim = WakeClaim {
+            delivery_id,
+            participant_id,
+            session_namespace: session_namespace.to_string(),
+            session_ref: session_ref.to_string(),
+            claimed_at: time::OffsetDateTime::now_utc()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_else(|_| "unknown".into()),
+        };
+        tx.execute(
+            "INSERT INTO wake_claims
+                (delivery_id, participant_id, session_namespace, session_ref, claimed_at)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                claim.delivery_id.to_string(),
+                claim.participant_id.to_string(),
+                claim.session_namespace,
+                claim.session_ref,
+                claim.claimed_at,
+            ],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok((true, claim))
+    }
+
+    /// Releases a wake claim; only the recorded claimant session may
+    /// release. Returns whether a claim row was removed.
+    pub fn release_wake(
+        &self,
+        delivery_id: DeliveryId,
+        session_namespace: &str,
+        session_ref: &str,
+    ) -> Result<bool, StoreError> {
+        let c = self.lock()?;
+        let n = c
+            .execute(
+                "DELETE FROM wake_claims
+                 WHERE delivery_id=?1 AND session_namespace=?2 AND session_ref=?3",
+                params![delivery_id.to_string(), session_namespace, session_ref],
+            )
+            .map_err(db_err)?;
+        Ok(n > 0)
+    }
+
+    pub fn get_wake_claim(&self, delivery_id: DeliveryId) -> Result<Option<WakeClaim>, StoreError> {
+        let c = self.lock()?;
+        c.query_row(
+            "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+             FROM wake_claims WHERE delivery_id=?1",
+            params![delivery_id.to_string()],
+            Self::wake_claim_from_row,
+        )
+        .optional()
+        .map_err(db_err)
+    }
+
+    /// Lists durable wake claims, optionally scoped to one delivery.
+    pub fn list_wake_claims(
+        &self,
+        delivery_id: Option<DeliveryId>,
+    ) -> Result<Vec<WakeClaim>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = if delivery_id.is_some() {
+            c.prepare(
+                "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+                 FROM wake_claims WHERE delivery_id=?1 ORDER BY rowid",
+            )
+            .map_err(db_err)?
+        } else {
+            c.prepare(
+                "SELECT delivery_id, participant_id, session_namespace, session_ref, claimed_at
+                 FROM wake_claims ORDER BY rowid",
+            )
+            .map_err(db_err)?
+        };
+        let rows = if let Some(id) = delivery_id {
+            stmt.query_map(params![id.to_string()], Self::wake_claim_from_row)
+        } else {
+            stmt.query_map([], Self::wake_claim_from_row)
+        }
+        .map_err(db_err)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(db_err)
     }
 
     // ---------- session bindings ----------
@@ -1615,6 +1792,170 @@ mod tests {
                 .result_ref
                 .is_none()
         );
+    }
+
+    /// Creates a non-terminal (HostAccepted) delivery for wake-claim tests.
+    fn host_accepted_delivery(store: &SqliteStore, marker_id: MarkerId) -> Delivery {
+        let d = sample_delivery(marker_id);
+        store
+            .create_delivery(
+                &d,
+                &[
+                    (DeliveryEvent::DispatchPersisted, None),
+                    (DeliveryEvent::HostDurableReceipt, None),
+                ],
+            )
+            .unwrap();
+        store.get_delivery(d.delivery_id).unwrap().unwrap()
+    }
+
+    #[test]
+    fn wake_claim_first_wins_and_reclaim_is_idempotent() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = host_accepted_delivery(&store, m.marker_id);
+        let pid = ParticipantId::new();
+
+        // First claim wins.
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+            .unwrap();
+        assert!(claimed);
+        assert_eq!(claim.session_ref, "ses-a");
+        assert_eq!(claim.participant_id, pid);
+
+        // A different session is rejected and sees the existing claimant.
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-b")
+            .unwrap();
+        assert!(!claimed);
+        assert_eq!(claim.session_ref, "ses-a");
+
+        // The same session re-claiming is idempotent (watcher restart
+        // between claim and spawn must be able to resume).
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+            .unwrap();
+        assert!(claimed);
+        assert_eq!(claim.session_ref, "ses-a");
+    }
+
+    #[test]
+    fn wake_claim_rejects_terminal_and_missing_delivery() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let pid = ParticipantId::new();
+
+        assert!(matches!(
+            store.claim_wake(DeliveryId::new(), pid, "ns", "ref"),
+            Err(StoreError::NotFound)
+        ));
+
+        let consumed = consumed_delivery(&store, m.marker_id);
+        assert!(matches!(
+            store.claim_wake(consumed.delivery_id, pid, "ns", "ref"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+    }
+
+    #[test]
+    fn wake_claim_rejects_foreign_participant_address() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let owner = ParticipantId::new();
+        let mut d = sample_delivery(m.marker_id);
+        d.address = DeliveryAddress::Participant {
+            participant_id: owner,
+        };
+        store
+            .create_delivery(
+                &d,
+                &[
+                    (DeliveryEvent::DispatchPersisted, None),
+                    (DeliveryEvent::HostDurableReceipt, None),
+                ],
+            )
+            .unwrap();
+
+        assert!(matches!(
+            store.claim_wake(d.delivery_id, ParticipantId::new(), "ns", "ref"),
+            Err(StoreError::ConstraintViolation(_))
+        ));
+        let (claimed, _) = store.claim_wake(d.delivery_id, owner, "ns", "ref").unwrap();
+        assert!(claimed);
+    }
+
+    #[test]
+    fn wake_release_is_claimant_only_and_reclaimable() {
+        let store = SqliteStore::in_memory().unwrap();
+        let m = sample_marker();
+        store.insert_marker(&m).unwrap();
+        let d = host_accepted_delivery(&store, m.marker_id);
+        let pid = ParticipantId::new();
+        store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+            .unwrap();
+
+        // A different session cannot release the claim.
+        assert!(
+            !store
+                .release_wake(d.delivery_id, "opencode", "ses-b")
+                .unwrap()
+        );
+        assert!(store.get_wake_claim(d.delivery_id).unwrap().is_some());
+
+        // The claimant can release; a new session may then claim.
+        assert!(
+            store
+                .release_wake(d.delivery_id, "opencode", "ses-a")
+                .unwrap()
+        );
+        assert!(store.get_wake_claim(d.delivery_id).unwrap().is_none());
+        let (claimed, claim) = store
+            .claim_wake(d.delivery_id, pid, "opencode", "ses-b")
+            .unwrap();
+        assert!(claimed);
+        assert_eq!(claim.session_ref, "ses-b");
+    }
+
+    #[test]
+    fn wake_claims_survive_store_reopen() {
+        let dir = std::env::temp_dir().join(format!("mace-wake-{}", DeliveryId::new()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("authority.db");
+        let m = sample_marker();
+        let d;
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            store.insert_marker(&m).unwrap();
+            d = host_accepted_delivery(&store, m.marker_id);
+            let pid = ParticipantId::new();
+            let (claimed, _) = store
+                .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+                .unwrap();
+            assert!(claimed);
+        }
+        // Reopen simulates an authority/watcher restart: the durable claim
+        // must still block a different session and admit the same one.
+        {
+            let store = SqliteStore::open(&path).unwrap();
+            let pid = ParticipantId::new();
+            let (claimed, claim) = store
+                .claim_wake(d.delivery_id, pid, "opencode", "ses-b")
+                .unwrap();
+            assert!(!claimed);
+            assert_eq!(claim.session_ref, "ses-a");
+            let (claimed, _) = store
+                .claim_wake(d.delivery_id, pid, "opencode", "ses-a")
+                .unwrap();
+            assert!(claimed);
+            let claims = store.list_wake_claims(Some(d.delivery_id)).unwrap();
+            assert_eq!(claims.len(), 1);
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

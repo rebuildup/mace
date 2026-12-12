@@ -4,7 +4,7 @@
 //! the full §12.3 surface (execution.*/invocation.*/advisory.*/artifact.*)
 //! is fixed by M1-06 for v0.0.1's product line and is not claimed here.
 
-use mace_core::delivery::Delivery;
+use mace_core::delivery::{Delivery, WakeClaim};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::types::*;
@@ -23,6 +23,9 @@ pub mod method {
     pub const DELIVERY_AWAIT: &str = "delivery.await";
     pub const DELIVERY_TRANSITION: &str = "delivery.transition";
     pub const DELIVERY_COMPLETE: &str = "delivery.complete";
+    pub const DELIVERY_WAKE_CLAIM: &str = "delivery.wake_claim";
+    pub const DELIVERY_WAKE_RELEASE: &str = "delivery.wake_release";
+    pub const DELIVERY_WAKE_CLAIMS: &str = "delivery.wake_claims";
     pub const EVENTS_AVAILABLE: &str = "events.available";
     pub const EVENTS_READ: &str = "events.read";
     pub const EVENTS_ACK: &str = "events.ack";
@@ -157,6 +160,9 @@ pub struct DeliveryInspectResult {
     pub state: DeliveryState,
     pub last_error: Option<String>,
     pub attempts: u32,
+    /// Durable wake-dispatch claim for this delivery (#371).
+    #[serde(default)]
+    pub wake_claim: Option<WakeClaim>,
 }
 
 /// `delivery.list` — receiver-side discovery of durable deliveries.
@@ -179,6 +185,9 @@ pub struct DeliveryListParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryListResult {
     pub deliveries: Vec<Delivery>,
+    /// Wake claims for the returned deliveries (#371).
+    #[serde(default)]
+    pub wake_claims: Vec<WakeClaim>,
 }
 
 /// `delivery.get` — full durable record including result fields.
@@ -190,6 +199,9 @@ pub struct DeliveryGetParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryGetResult {
     pub delivery: Delivery,
+    /// Durable wake-dispatch claim for this delivery (#371).
+    #[serde(default)]
+    pub wake_claim: Option<WakeClaim>,
 }
 
 /// `delivery.await` — server-side long-poll for a matching delivery.
@@ -226,6 +238,9 @@ pub struct DeliveryAwaitParams {
 pub struct DeliveryAwaitResult {
     pub delivery: Option<Delivery>,
     pub timed_out: bool,
+    /// Wake claim for the returned delivery, when present (#371).
+    #[serde(default)]
+    pub wake_claim: Option<WakeClaim>,
 }
 
 /// `delivery.transition` — host/binding reports a delivery state-machine
@@ -265,6 +280,54 @@ pub struct DeliveryCompleteParams {
 pub struct DeliveryCompleteResult {
     pub delivery_id: DeliveryId,
     pub state: DeliveryState,
+}
+
+/// `delivery.wake_claim` — binding-side watcher claims the right to dispatch
+/// a wake for a delivery. First claim wins; the same session re-claiming is
+/// idempotent (`claimed: true`) and a different session gets
+/// `claimed: false` plus the existing claimant (#371).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimParams {
+    pub delivery_id: DeliveryId,
+    pub participant_id: ParticipantId,
+    pub session_namespace: String,
+    pub session_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimResult {
+    pub delivery_id: DeliveryId,
+    /// True when this caller owns (or re-owns) the wake dispatch.
+    pub claimed: bool,
+    pub claimant: Option<WakeClaim>,
+}
+
+/// `delivery.wake_release` — the claiming session releases its wake dispatch
+/// right (e.g. the wake command failed to spawn) so another binding can
+/// claim. Only the recorded claimant can release.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeReleaseParams {
+    pub delivery_id: DeliveryId,
+    pub session_namespace: String,
+    pub session_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeReleaseResult {
+    pub released: bool,
+}
+
+/// `delivery.wake_claims` — lists durable wake claims, optionally scoped to
+/// one delivery. Exposes the delivery → dispatch-session correspondence.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimsParams {
+    #[serde(default)]
+    pub delivery_id: Option<DeliveryId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimsResult {
+    pub claims: Vec<WakeClaim>,
 }
 
 // ---------- events.* / streams.* ----------

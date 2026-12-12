@@ -49,6 +49,9 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                     "delivery.await".into(),
                     "delivery.transition".into(),
                     "delivery.complete".into(),
+                    "delivery.wake_claim".into(),
+                    "delivery.wake_release".into(),
+                    "delivery.wake_claims".into(),
                     "events.read".into(),
                     "events.ack".into(),
                     "streams.list".into(),
@@ -81,17 +84,19 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .get_delivery(p.delivery_id)
                 .map_err(store_err)?
                 .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
+            let wake_claim = store.get_wake_claim(d.delivery_id).map_err(store_err)?;
             Ok(serde_json::to_value(DeliveryInspectResult {
                 delivery_id: d.delivery_id,
                 state: d.state,
                 last_error: None,
                 attempts: d.attempt,
+                wake_claim,
             })
             .unwrap())
         }
         methods::method::DELIVERY_LIST => {
             let p: DeliveryListParams = parse(params)?;
-            let deliveries = store
+            let deliveries: Vec<Delivery> = store
                 .list_deliveries(p.marker_id)
                 .map_err(store_err)?
                 .into_iter()
@@ -108,7 +113,19 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 })
                 .take(p.limit.unwrap_or(u32::MAX) as usize)
                 .collect();
-            Ok(serde_json::to_value(DeliveryListResult { deliveries }).unwrap())
+            let ids: std::collections::HashSet<DeliveryId> =
+                deliveries.iter().map(|d| d.delivery_id).collect();
+            let wake_claims = store
+                .list_wake_claims(None)
+                .map_err(store_err)?
+                .into_iter()
+                .filter(|c| ids.contains(&c.delivery_id))
+                .collect();
+            Ok(serde_json::to_value(DeliveryListResult {
+                deliveries,
+                wake_claims,
+            })
+            .unwrap())
         }
         methods::method::DELIVERY_GET => {
             let p: DeliveryGetParams = parse(params)?;
@@ -116,7 +133,12 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .get_delivery(p.delivery_id)
                 .map_err(store_err)?
                 .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
-            Ok(serde_json::to_value(DeliveryGetResult { delivery: d }).unwrap())
+            let wake_claim = store.get_wake_claim(d.delivery_id).map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryGetResult {
+                delivery: d,
+                wake_claim,
+            })
+            .unwrap())
         }
         methods::method::DELIVERY_AWAIT => {
             let p: DeliveryAwaitParams = parse(params)?;
@@ -155,6 +177,35 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 state,
             })
             .unwrap())
+        }
+        methods::method::DELIVERY_WAKE_CLAIM => {
+            let p: DeliveryWakeClaimParams = parse(params)?;
+            let (claimed, claimant) = store
+                .claim_wake(
+                    p.delivery_id,
+                    p.participant_id,
+                    &p.session_namespace,
+                    &p.session_ref,
+                )
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryWakeClaimResult {
+                delivery_id: p.delivery_id,
+                claimed,
+                claimant: Some(claimant),
+            })
+            .unwrap())
+        }
+        methods::method::DELIVERY_WAKE_RELEASE => {
+            let p: DeliveryWakeReleaseParams = parse(params)?;
+            let released = store
+                .release_wake(p.delivery_id, &p.session_namespace, &p.session_ref)
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryWakeReleaseResult { released }).unwrap())
+        }
+        methods::method::DELIVERY_WAKE_CLAIMS => {
+            let p: DeliveryWakeClaimsParams = parse(params)?;
+            let claims = store.list_wake_claims(p.delivery_id).map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryWakeClaimsResult { claims }).unwrap())
         }
         methods::method::EVENTS_READ => {
             let p: EventsReadParams = parse(params)?;
@@ -527,9 +578,11 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
                     && states.contains(&d.state)
             });
         if let Some(d) = found {
+            let wake_claim = store.get_wake_claim(d.delivery_id).map_err(store_err)?;
             return Ok(serde_json::to_value(DeliveryAwaitResult {
                 delivery: Some(d),
                 timed_out: false,
+                wake_claim,
             })
             .unwrap());
         }
@@ -537,6 +590,7 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
             return Ok(serde_json::to_value(DeliveryAwaitResult {
                 delivery: None,
                 timed_out: true,
+                wake_claim: None,
             })
             .unwrap());
         }
