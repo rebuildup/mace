@@ -281,7 +281,9 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
         }
         methods::method::ADMIN_MARKER_LIST => {
             let p: AdminMarkerListParams = parse(params)?;
-            let markers = store.list_markers(p.status).map_err(store_err)?;
+            let markers = store
+                .list_markers(p.status, p.bearer_execution_id)
+                .map_err(store_err)?;
             Ok(serde_json::to_value(AdminMarkerListResult { markers }).unwrap())
         }
         methods::method::ADMIN_MARKER_STOP => {
@@ -1439,6 +1441,53 @@ mod tests {
             got["marker"]["bearer_execution_id"].as_str().unwrap(),
             bearer_b.to_string()
         );
+    }
+
+    /// `admin.marker.list` with `bearer_execution_id` returns only markers
+    /// borne by that execution (#377 governance lookup).
+    #[test]
+    fn marker_list_filters_by_bearer_execution() {
+        let (store, mid_a) = store_with_marker();
+        let res = call(
+            &store,
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+        )
+        .unwrap();
+        let mid_b: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        for (mid, bearer) in [(mid_a, bearer_a), (mid_b, bearer_b)] {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
+                }),
+            )
+            .unwrap();
+        }
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({"bearer_execution_id": bearer_a}),
+        )
+        .unwrap();
+        let markers = res["markers"].as_array().unwrap();
+        assert_eq!(markers.len(), 1);
+        assert_eq!(markers[0].as_str().unwrap(), mid_a.to_string());
+
+        // Unfiltered list still returns both.
+        let all = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({}),
+        )
+        .unwrap();
+        assert_eq!(all["markers"].as_array().unwrap().len(), 2);
     }
 
     fn submit_raw(store: &SqliteStore, marker_id: MarkerId, delivery_id: DeliveryId) -> Value {

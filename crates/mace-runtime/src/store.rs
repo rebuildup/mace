@@ -351,27 +351,44 @@ impl SqliteStore {
     // markers.record is kept in sync via insert_marker_tx; we store the full
     // marker JSON in `record` for simple reads and keep indexed columns for CAS.
 
-    pub fn list_markers(&self, status: Option<MarkerStatus>) -> Result<Vec<MarkerId>, StoreError> {
+    pub fn list_markers(
+        &self,
+        status: Option<MarkerStatus>,
+        bearer_execution_id: Option<ExecutionId>,
+    ) -> Result<Vec<MarkerId>, StoreError> {
         let c = self.lock()?;
-        let mut stmt = if status.is_some() {
-            c.prepare("SELECT marker_id FROM markers WHERE status=?1 ORDER BY marker_id")
-                .map_err(db_err)?
-        } else {
-            c.prepare("SELECT marker_id FROM markers ORDER BY marker_id")
-                .map_err(db_err)?
-        };
-        let rows = if let Some(s) = status {
-            let s = serde_json::to_string(&s).map_err(|e| StoreError::Corrupt(e.to_string()))?;
-            stmt.query_map(params![s], |r| r.get::<_, String>(0))
-                .map_err(db_err)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(db_err)?
-        } else {
-            stmt.query_map([], |r| r.get::<_, String>(0))
-                .map_err(db_err)?
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(db_err)?
-        };
+        let mut sql = String::from("SELECT marker_id FROM markers");
+        let mut conds = Vec::new();
+        if status.is_some() {
+            conds.push("status=?");
+        }
+        if bearer_execution_id.is_some() {
+            conds.push("bearer_execution_id=?");
+        }
+        if !conds.is_empty() {
+            sql.push_str(" WHERE ");
+            sql.push_str(&conds.join(" AND "));
+        }
+        sql.push_str(" ORDER BY marker_id");
+        let mut stmt = c.prepare(&sql).map_err(db_err)?;
+        let status_json = status
+            .map(|s| serde_json::to_string(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+            .transpose()?;
+        let bearer = bearer_execution_id.map(|b| b.to_string());
+        let mut params: Vec<&dyn rusqlite::ToSql> = Vec::new();
+        if let Some(s) = &status_json {
+            params.push(s);
+        }
+        if let Some(b) = &bearer {
+            params.push(b);
+        }
+        let rows = stmt
+            .query_map(rusqlite::params_from_iter(params), |r| {
+                r.get::<_, String>(0)
+            })
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
         rows.iter()
             .map(|s| {
                 s.parse::<MarkerId>()
