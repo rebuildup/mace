@@ -46,6 +46,7 @@ pub mod method {
     pub const ADMIN_SESSION_AUTO_BIND: &str = "admin.session.auto_bind";
     pub const ADMIN_SESSION_GET: &str = "admin.session.get";
     pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
+    pub const ADMIN_SESSION_TOUCH_PARTICIPANT: &str = "admin.session.touch_participant";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
     pub const ADMIN_EXECUTION_GET: &str = "admin.execution.get";
@@ -594,6 +595,20 @@ pub struct AdminSessionFindResult {
     pub bindings: Vec<SessionBindingInfo>,
 }
 
+/// `admin.session.touch_participant` — heartbeat: mark the participant's
+/// unreleased session bindings as observed now (#395). Called best-effort
+/// by the CLI on coordination RPCs so bearer liveness is measured by real
+/// agent activity, not dedicated heartbeat traffic.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionTouchParticipantParams {
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionTouchParticipantResult {
+    pub touched: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionBindingInfo {
     pub binding_id: SessionBindingId,
@@ -604,6 +619,10 @@ pub struct SessionBindingInfo {
     /// the executions join (#378 transfer participant resolution).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub participant_id: Option<ParticipantId>,
+    /// Unix seconds of the last observed activity on this binding
+    /// (auto-bind or touch), falling back to bind time (#395).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

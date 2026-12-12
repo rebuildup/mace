@@ -16,7 +16,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 4;
+const SCHEMA_VERSION: i64 = 5;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -183,6 +183,11 @@ const MIGRATIONS: &[&str] = &[
         session_ref TEXT NOT NULL,
         claimed_at TEXT NOT NULL
     );
+    ",
+    // v5: bearer/participant liveness heartbeat (#395). Unix seconds of the
+    // last observed activity; NULL falls back to created_at at read time.
+    "
+    ALTER TABLE session_bindings ADD COLUMN last_seen_at INTEGER;
     ",
 ];
 
@@ -1148,8 +1153,55 @@ impl SqliteStore {
             )
             .map_err(db_err)?;
         }
+        // Binding (or re-binding) is itself observed activity (#395).
+        tx.execute(
+            "UPDATE session_bindings SET last_seen_at=strftime('%s','now')
+             WHERE binding_id=?1",
+            params![binding_id.to_string()],
+        )
+        .map_err(db_err)?;
         tx.commit().map_err(db_err)?;
         Ok((binding_id, execution_id))
+    }
+
+    /// Heartbeat (#395): mark every unreleased binding owned by the
+    /// participant (directly or via its executions) as observed now.
+    /// Returns the number of bindings touched.
+    pub fn touch_participant(&self, participant_id: ParticipantId) -> Result<u64, StoreError> {
+        let c = self.lock()?;
+        let n = c
+            .execute(
+                "UPDATE session_bindings SET last_seen_at=strftime('%s','now')
+                 WHERE released_at IS NULL AND (
+                     participant_id=?1
+                     OR execution_id IN (
+                         SELECT execution_id FROM executions WHERE participant_id=?1
+                     )
+                 )",
+                params![participant_id.to_string()],
+            )
+            .map_err(db_err)?;
+        Ok(n as u64)
+    }
+
+    /// Last observed activity for an execution's active binding, in unix
+    /// seconds. Falls back to the binding's creation time when never
+    /// touched; `None` when the execution has no unreleased binding.
+    pub fn session_liveness(&self, execution_id: ExecutionId) -> Result<Option<i64>, StoreError> {
+        let c = self.lock()?;
+        let v: Option<i64> = c
+            .query_row(
+                "SELECT COALESCE(last_seen_at, CAST(strftime('%s', created_at) AS INTEGER))
+                 FROM session_bindings
+                 WHERE execution_id=?1 AND released_at IS NULL
+                 ORDER BY created_at DESC, binding_id DESC
+                 LIMIT 1",
+                params![execution_id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        Ok(v)
     }
 
     pub fn release_session(&self, binding_id: SessionBindingId) -> Result<(), StoreError> {
@@ -2215,6 +2267,40 @@ mod tests {
                 .sessions_for_participant(ParticipantId::new())
                 .unwrap()
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn session_liveness_tracks_bind_touch_and_fallback() {
+        // #395: auto_bind stamps last_seen; touch_participant refreshes it;
+        // session_liveness falls back to created_at when never touched.
+        let store = SqliteStore::in_memory().unwrap();
+        let pid = ParticipantId::new();
+        let (_binding, exec) = store
+            .auto_bind_session("cli", "sess-live", pid, "2026-01-01T00:00:00Z")
+            .unwrap();
+        let seen = store.session_liveness(exec).unwrap();
+        assert!(seen.is_some(), "auto_bind must stamp last_seen");
+
+        // A second participant's binding is untouched by the first's touch.
+        let other = ParticipantId::new();
+        let (_b2, exec2) = store
+            .auto_bind_session("cli", "sess-other", other, "2026-01-01T00:00:00Z")
+            .unwrap();
+        let before = store.session_liveness(exec2).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let touched = store.touch_participant(pid).unwrap();
+        assert!(touched >= 1);
+        let after = store.session_liveness(exec).unwrap();
+        assert!(after.unwrap() >= seen.unwrap());
+        assert_eq!(store.session_liveness(exec2).unwrap(), before);
+
+        // Execution with no binding has no liveness.
+        assert!(
+            store
+                .session_liveness(ExecutionId::new())
+                .unwrap()
+                .is_none()
         );
     }
 

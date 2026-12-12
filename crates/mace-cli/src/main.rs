@@ -193,6 +193,14 @@ enum GovernCmd {
         /// (unattended governance driver, #388). 0 = single pass.
         #[arg(long)]
         interval_secs: Option<u64>,
+        /// Seconds without bearer coordination activity before an Active
+        /// marker is driven to reevaluation (#395). 0 = disabled.
+        #[arg(long, default_value_t = 0)]
+        bearer_stale_secs: u64,
+        /// Spawn the governance driver detached (own process group,
+        /// MACE_PARTICIPANT_ID scrubbed) and return immediately (#395).
+        #[arg(long)]
+        detach: bool,
     },
 }
 
@@ -552,6 +560,45 @@ pub(crate) fn emit(
     ExitCode::SUCCESS
 }
 
+/// Methods that must NOT refresh participant liveness (#395): wake-claim
+/// calls are watcher-internal machinery (watchers bypass `crate::rpc`
+/// entirely, but denylisting keeps a future CLI surface safe), and a
+/// surviving detached watcher must not mask its bearer's death. Agent
+/// `delivery await` DOES count — a bearer blocked in await is alive.
+fn liveness_touch_denied(method: &str) -> bool {
+    matches!(
+        method,
+        m if m == methods::method::DELIVERY_WAKE_CLAIM
+            || m == methods::method::DELIVERY_WAKE_RELEASE
+            || m == methods::method::DELIVERY_WAKE_CLAIMS
+            || m == methods::method::HOST_STATUS
+            || m == methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT
+    )
+}
+
+/// Best-effort bearer/participant heartbeat (#395): any successful
+/// coordination RPC from a session carrying MACE_PARTICIPANT_ID marks its
+/// bindings as observed. Detached governance drivers scrub the variable
+/// so they cannot impersonate liveness.
+fn touch_liveness(ep: &Path, method: &str) {
+    if liveness_touch_denied(method) {
+        return;
+    }
+    let Ok(pid) = std::env::var("MACE_PARTICIPANT_ID") else {
+        return;
+    };
+    if pid.trim().is_empty() {
+        return;
+    }
+    let req = JsonRpcRequest::new(
+        methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+        json!({"participant_id": pid}),
+    );
+    // Fire-and-forget with a short cap; liveness must never slow or fail
+    // the caller's actual command.
+    let _ = net::rpc_timeout(ep, &req, std::time::Duration::from_millis(1500));
+}
+
 pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     let req = JsonRpcRequest::new(method, params.clone());
     // Long-poll methods need a client read timeout beyond the server wait.
@@ -566,12 +613,16 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
         std::time::Duration::from_secs(30)
     };
     match net::rpc_timeout(ep, &req, read_timeout) {
-        Ok(v) => Ok(v),
+        Ok(v) => {
+            touch_liveness(ep, method);
+            Ok(v)
+        }
         Err(e) => {
             // Authority not running: try one on-demand spawn, then retry.
             if matches!(&e, net::RpcError::Connect(_)) && !daemon::autostart_disabled() {
                 let _ = daemon::ensure(ep, daemon::READY_TIMEOUT);
                 if let Ok(v) = net::rpc_timeout(ep, &req, read_timeout) {
+                    touch_liveness(ep, method);
                     return Ok(v);
                 }
             }
@@ -1244,19 +1295,27 @@ fn main() -> ExitCode {
                 bind_timeout_secs,
                 dry_run,
                 interval_secs,
-            } => govern::tick(
-                &ep,
-                json_out,
-                govern::TickSpec {
-                    marker,
-                    launch_command,
-                    launch_prompt,
-                    activate_timeout_secs,
-                    bind_timeout_secs,
-                    dry_run,
-                    interval_secs,
-                },
-            ),
+                bearer_stale_secs,
+                detach,
+            } => {
+                if detach {
+                    return govern::detach(&ep, json_out);
+                }
+                govern::tick(
+                    &ep,
+                    json_out,
+                    govern::TickSpec {
+                        marker,
+                        launch_command,
+                        launch_prompt,
+                        activate_timeout_secs,
+                        bind_timeout_secs,
+                        dry_run,
+                        interval_secs,
+                        bearer_stale_secs: (bearer_stale_secs > 0).then_some(bearer_stale_secs),
+                    },
+                )
+            }
         },
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
         Command::Watch {
@@ -1842,7 +1901,24 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
              `mace marker inspect {marker_id}` as the coordination state. When \
              every acceptance ref has passing evidence, close the goal with \
              `mace goal finish {marker_id}` (never `marker stop` for a \
-             verified finish).\n",
+             verified finish).\n\n\
+             Autonomous coordination loop (run these yourself via the mace \
+             CLI — no external scripts):\n\
+             1. Launch workers with `mace launch --participant <uuid> --marker \
+             {marker_id} --command '<agent-cli invocation whose prompt tells \
+             the worker to self-serve deliveries via `mace delivery await` \
+             and complete them with `mace delivery complete`>'`. The launch \
+             command must be self-contained: the worker prompt carries the \
+             task-discovery procedure, not an external harness script.\n\
+             2. Start the governance driver once: `mace govern tick --detach \
+             --interval-secs 30 --bearer-stale-secs 300 --marker {marker_id}`. \
+             It drives term reevaluation, bearer-stall detection, candidate \
+             selection, and TD §15 transfer without further input from you.\n\
+             3. If governance transfers bearership to you (activation \
+             delivery/brief), continue the same loop: inspect the marker, \
+             collect worker results, record evidence, and finish the goal. \
+             The previous bearer may be gone; the marker and deliveries are \
+             the durable state.\n",
             acceptances
                 .iter()
                 .map(|a| format!("`{a}`"))
