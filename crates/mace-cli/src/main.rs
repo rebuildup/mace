@@ -1926,10 +1926,18 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
              command must be self-contained: the worker prompt carries the \
              task-discovery procedure, not an external harness script.\n\
              2. Start the governance driver once: `mace govern tick --detach \
-             --interval-secs 30 --bearer-stale-secs 300 --marker {marker_id}`. \
+             --interval-secs 30 --bearer-stale-secs 900 --marker {marker_id}`. \
              It drives term reevaluation, bearer-stall detection, candidate \
-             selection, and TD §15 transfer without further input from you.\n\
-             3. If governance transfers bearership to you (activation \
+             selection, and TD §15 transfer without further input from you. \
+             Set --bearer-stale-secs well above your longest single work \
+             stretch: agent turns (generation, verification, evidence \
+             recording) can run 5–15 minutes without any coordination RPC, \
+             and a too-small threshold causes false-stale transfers.\n\
+             3. Keep your liveness fresh during long work: between major \
+             steps run `mace delivery await --participant <your participant \
+             id> --marker {marker_id} --timeout-ms 1000` — the await itself \
+             is the heartbeat and also surfaces any inbound deliveries.\n\
+             4. If governance transfers bearership to you (activation \
              delivery/brief), continue the same loop: inspect the marker, \
              collect worker results, record evidence, and finish the goal. \
              The previous bearer may be gone; the marker and deliveries are \
