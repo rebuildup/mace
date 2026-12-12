@@ -185,6 +185,10 @@ enum GovernCmd {
         /// Report decisions without applying them.
         #[arg(long)]
         dry_run: bool,
+        /// Repeat the pass every N seconds instead of running once
+        /// (unattended governance driver, #388). 0 = single pass.
+        #[arg(long)]
+        interval_secs: Option<u64>,
     },
 }
 
@@ -1235,6 +1239,7 @@ fn main() -> ExitCode {
                 activate_timeout_secs,
                 bind_timeout_secs,
                 dry_run,
+                interval_secs,
             } => govern::tick(
                 &ep,
                 json_out,
@@ -1245,6 +1250,7 @@ fn main() -> ExitCode {
                     activate_timeout_secs,
                     bind_timeout_secs,
                     dry_run,
+                    interval_secs,
                 },
             ),
         },
