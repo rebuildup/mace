@@ -163,7 +163,7 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
         }
         methods::method::DELIVERY_COMPLETE => {
             let p: DeliveryCompleteParams = parse(params)?;
-            let (id, state) = transition_delivery(
+            let completed = transition_delivery(
                 store,
                 p.delivery_id,
                 mace_core::delivery::DeliveryEvent::CompletionObserved,
@@ -171,7 +171,28 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 p.result_ref.as_deref(),
                 p.result_digest.as_deref(),
                 true,
-            )?;
+            );
+            let (id, state) = match completed {
+                Ok(v) => v,
+                Err(e) => {
+                    // #392: a bare illegal-transition leaves agents guessing.
+                    // When the record is still HostAccepted, name the exact
+                    // recovery (native_accepted first) in the error itself.
+                    if let Ok(Some(d)) = store.get_delivery(p.delivery_id) {
+                        if d.state == DeliveryState::HostAccepted {
+                            let code = e.mace_code.unwrap_or(ErrorCode::PreconditionFailed);
+                            return Err(err(
+                                code,
+                                format!(
+                                    "{}; delivery is host_accepted — run `mace delivery transition {} --event native_accepted` first (session hooks normally do this automatically)",
+                                    e.message, p.delivery_id
+                                ),
+                            ));
+                        }
+                    }
+                    return Err(e);
+                }
+            };
             Ok(serde_json::to_value(DeliveryCompleteResult {
                 delivery_id: id,
                 state,
@@ -1014,6 +1035,27 @@ mod tests {
         .unwrap();
         assert_eq!(got["delivery"]["result_ref"], "reply:42");
         assert_eq!(got["delivery"]["state"], "consumed");
+    }
+
+    #[test]
+    fn complete_on_host_accepted_names_recovery() {
+        // #392: agents that reach `delivery complete` while the record is
+        // still host_accepted must get the exact recovery command, not a
+        // bare illegal-transition.
+        let (store, mid) = store_with_marker();
+        let did = submit(&store, mid, &ParticipantId::new().to_string());
+        let err = call(
+            &store,
+            methods::method::DELIVERY_COMPLETE,
+            serde_json::json!({"delivery_id": did, "result_ref": "reply:42"}),
+        )
+        .unwrap_err();
+        assert!(
+            err.message.contains("native_accepted"),
+            "unexpected message: {}",
+            err.message
+        );
+        assert!(err.message.contains(&did.to_string()));
     }
 
     #[test]
