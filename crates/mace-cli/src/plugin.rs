@@ -772,6 +772,24 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                 } else {
                     format!("{state}; /mace-goal command: missing (reinstall)")
                 };
+                // The plugin uses the opencode v2 plugin API (`@opencode/plugin`
+                // + `ctx.tool.transform`); on v1 the file installs but no tools
+                // register, so surface the version here (#426).
+                let detail = match run_tool("opencode", &["--version"]) {
+                    Ok(v) => match v.split_whitespace().find_map(|t| {
+                        t.trim_start_matches('v')
+                            .split('.')
+                            .next()?
+                            .parse::<u32>()
+                            .ok()
+                    }) {
+                        Some(maj) if maj < 2 => format!(
+                            "{detail}; opencode v{maj} detected — plugin requires opencode v2 (run `opencode upgrade --major`)"
+                        ),
+                        _ => detail,
+                    },
+                    Err(_) => detail,
+                };
                 skewed |= stale;
                 (which("opencode"), detail)
             }
