@@ -806,33 +806,80 @@ enum PointerResolution {
 }
 
 /// Resolve which recorded session the calling process belongs to. Proof
-/// is process ancestry, never recency: the hook subprocess and the
-/// caller's `mace` invocation share the harness process as a common
-/// ancestor, so `resolve_caller` picks the pointer with the strongest
-/// overlap and refuses ties (#432). Timestamps, binding order and
-/// "first seen" are not identity.
+/// is descent from the recorded session host process (pid + start
+/// timestamp), never recency or ancestor counting: shared server/root
+/// pids are infrastructure and cannot identify a session (#432).
+/// Timestamps, binding order and "first seen" are not identity.
 fn resolve_session_pointer(ep: &Path) -> PointerResolution {
     let pointers = hook::session_pointer::scan(ep);
     if pointers.is_empty() {
         return PointerResolution::NoPointers;
     }
-    match hook::session_pointer::resolve_caller(&pointers, &hook::session_pointer::ancestor_pids())
-    {
-        hook::session_pointer::CallerMatch::NoMatch => PointerResolution::Unmatched,
-        hook::session_pointer::CallerMatch::Unique(i) => {
-            let p = &pointers[i];
-            PointerResolution::Unique(p.session_namespace.clone(), p.session_ref.clone())
+    let matched =
+        hook::session_pointer::resolve_caller(&pointers, &hook::session_pointer::ancestor_procs());
+    // Collapse pointers that describe the SAME session: identical
+    // session host + native session ref under different namespace
+    // labels (e.g. codex and claude-code plugins both enabled). Those
+    // are one session, not an ambiguity; coords are disambiguated by
+    // which namespace actually holds a binding.
+    let winners: Vec<usize> = match matched {
+        hook::session_pointer::CallerMatch::NoMatch => return PointerResolution::Unmatched,
+        hook::session_pointer::CallerMatch::Unique(i) => vec![i],
+        hook::session_pointer::CallerMatch::Ambiguous(idxs) => idxs,
+    };
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    'outer: for i in winners {
+        let p = &pointers[i];
+        for g in groups.iter_mut() {
+            let q = &pointers[g[0]];
+            if q.session_pid == p.session_pid
+                && q.session_started == p.session_started
+                && q.session_ref == p.session_ref
+            {
+                g.push(i);
+                continue 'outer;
+            }
         }
-        hook::session_pointer::CallerMatch::Ambiguous(idxs) => PointerResolution::Ambiguous(
-            idxs.iter()
-                .map(|i| {
-                    (
-                        pointers[*i].session_namespace.clone(),
-                        pointers[*i].session_ref.clone(),
-                    )
+        groups.push(vec![i]);
+    }
+    if groups.len() > 1 {
+        return PointerResolution::Ambiguous(
+            groups
+                .iter()
+                .map(|g| {
+                    let p = &pointers[g[0]];
+                    (p.session_namespace.clone(), p.session_ref.clone())
                 })
                 .collect(),
-        ),
+        );
+    }
+    // Prefer coords whose namespace already holds a binding; fall back
+    // to the first recorded coords so auto_bind can establish one.
+    let mut fallback = None;
+    let mut bound: Vec<(String, String)> = Vec::new();
+    for &i in &groups[0] {
+        let p = &pointers[i];
+        let coords = (p.session_namespace.clone(), p.session_ref.clone());
+        if fallback.is_none() {
+            fallback = Some(coords.clone());
+        }
+        let resolved = rpc(
+            ep,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            json!({
+                "session_namespace": coords.0,
+                "session_ref": coords.1,
+            }),
+        )
+        .ok()
+        .filter(|r| r["binding"]["participant_id"].is_string());
+        if resolved.is_some() {
+            bound.push(coords);
+        }
+    }
+    match bound.first().or(fallback.as_ref()) {
+        Some((ns, sr)) => PointerResolution::Unique(ns.clone(), sr.clone()),
+        None => PointerResolution::Unmatched,
     }
 }
 
