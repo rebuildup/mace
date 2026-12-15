@@ -2160,7 +2160,7 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
 /// when every mandatory acceptance ref has current passing evidence, or
 /// parks it in Awaiting (`wait_accepted`) while evidence is missing.
 fn goal_finish(ep: &Path, json_out: bool, marker_id: String) -> ExitCode {
-    let got = match rpc(
+    let mut got = match rpc(
         ep,
         methods::method::ADMIN_MARKER_GET,
         json!({"marker_id": marker_id}),
@@ -2168,6 +2168,25 @@ fn goal_finish(ep: &Path, json_out: bool, marker_id: String) -> ExitCode {
         Ok(r) => r,
         Err(c) => return c,
     };
+    // A finish racing an in-flight transfer used to fail instantly
+    // (#399). Transfers settle quickly once activation completes, so wait
+    // bounded — up to the TD activation budget — and re-read the marker.
+    let settle_deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while got["marker"]["status"].as_str() == Some("transferring") {
+        if std::time::Instant::now() >= settle_deadline {
+            eprintln!("error: marker {marker_id} is mid-transfer; retry after activation settles");
+            return ExitCode::FAILURE;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        match rpc(
+            ep,
+            methods::method::ADMIN_MARKER_GET,
+            json!({"marker_id": marker_id}),
+        ) {
+            Ok(r) => got = r,
+            Err(c) => return c,
+        }
+    }
     let marker = &got["marker"];
     let status = marker["status"].as_str().unwrap_or("").to_string();
     match status.as_str() {
@@ -2177,10 +2196,6 @@ fn goal_finish(ep: &Path, json_out: bool, marker_id: String) -> ExitCode {
                 &json!({"marker_id": marker_id, "status": "closed", "action": "already_closed"}),
                 |_| "goal already closed".to_string(),
             );
-        }
-        "transferring" => {
-            eprintln!("error: marker {marker_id} is mid-transfer; retry after activation settles");
-            return ExitCode::FAILURE;
         }
         "blocked" | "unowned" => {
             eprintln!("error: marker {marker_id} is {status}; reconcile before finishing");
