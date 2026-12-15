@@ -132,6 +132,17 @@ fn verify_candidate(ep: &Path, exec: ExecutionId) -> Result<(), ExitCode> {
     Ok(())
 }
 
+/// TD 15 quiesce decision (#378): commit may proceed only when the old
+/// bearer is absent/terminal or still reachable. A recorded live but
+/// unreachable bearer cannot be confirmed quiesced — its safe boundary
+/// is unproven, so the transfer must not commit.
+pub fn quiesce_commit_allowed(execution_state: Option<&str>, connectivity: Option<&str>) -> bool {
+    match execution_state {
+        Some(state) if TERMINAL_EXEC_STATES.contains(&state) => true,
+        _ => connectivity != Some("unreachable"),
+    }
+}
+
 /// TD 15 quiesce & freeze (local): the old bearer's safe boundary is
 /// confirmed when its execution is already terminal/gone or still
 /// connected — the Transferring hold then freezes new owner operations.
@@ -144,10 +155,7 @@ fn verify_quiesce(ep: &Path, old_bearer: Option<ExecutionId>) -> Result<(), Exit
     // Otherwise the Transferring hold (`normal_delivery_held`) is the safe
     // boundary for the mailbox plane until activation confirms.
     if let Some(e) = execution_get(ep, &old.to_string())? {
-        let state = e["state"].as_str().unwrap_or("");
-        if !TERMINAL_EXEC_STATES.contains(&state)
-            && e["connectivity"].as_str() == Some("unreachable")
-        {
+        if !quiesce_commit_allowed(e["state"].as_str(), e["connectivity"].as_str()) {
             eprintln!("error: old bearer {old} is unreachable; safe boundary cannot be confirmed");
             return Err(ExitCode::FAILURE);
         }
@@ -484,4 +492,37 @@ pub fn run(ep: &Path, json_out: bool, spec: RunSpec) -> ExitCode {
             )
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::quiesce_commit_allowed;
+
+    /// #378 contract: commit is refused while the old bearer's safe
+    /// boundary is unconfirmed (live but unreachable). Terminal or
+    /// reachable executions, and a missing state field treated as
+    /// non-terminal, follow the same rule as before the extraction.
+    #[test]
+    fn quiesce_refuses_unreachable_live_bearer() {
+        assert!(!quiesce_commit_allowed(
+            Some("running"),
+            Some("unreachable")
+        ));
+        assert!(!quiesce_commit_allowed(
+            Some("spawned"),
+            Some("unreachable")
+        ));
+        assert!(!quiesce_commit_allowed(None, Some("unreachable")));
+    }
+
+    #[test]
+    fn quiesce_allows_terminal_or_reachable() {
+        for state in ["completed", "failed", "cancelled"] {
+            assert!(quiesce_commit_allowed(Some(state), Some("unreachable")));
+            assert!(quiesce_commit_allowed(Some(state), Some("connected")));
+        }
+        assert!(quiesce_commit_allowed(Some("running"), Some("connected")));
+        assert!(quiesce_commit_allowed(Some("running"), Some("unknown")));
+        assert!(quiesce_commit_allowed(Some("running"), None));
+    }
 }
