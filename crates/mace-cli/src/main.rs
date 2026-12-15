@@ -794,6 +794,88 @@ fn participant_current(
     }
 }
 
+/// Bearer participant for `goal start` when neither `--participant` nor
+/// `MACE_PARTICIPANT_ID` is present (#346 audit): resolve the caller's
+/// hook-written session pointer. A bound session reuses its participant;
+/// an unbound session auto-binds a fresh participant id, so normal goal
+/// entry needs no manual identity step. Returns the participant and the
+/// session coordinates for binding disambiguation.
+fn bearer_from_session_pointer(
+    ep: &Path,
+) -> Result<(mace_core::ids::ParticipantId, Option<(String, String)>), ExitCode> {
+    let pointers = hook::session_pointer::scan(ep);
+    let (namespace, session_ref) = match pointers.len() {
+        0 => {
+            eprintln!(
+                "error: bearer participant required — pass --participant <uuid>, set MACE_PARTICIPANT_ID, or run inside a hooked harness session"
+            );
+            return Err(ExitCode::from(2));
+        }
+        1 => (
+            pointers[0].session_namespace.clone(),
+            pointers[0].session_ref.clone(),
+        ),
+        _ => {
+            // Stale pointers accumulate across sessions in the same
+            // project, so "multiple" is the common case rather than true
+            // ambiguity: the caller's context hook rewrites its pointer on
+            // every model dispatch, making it the freshest entry. Pick it
+            // and say so, instead of forcing a manual --session dance.
+            let newest = pointers
+                .iter()
+                .max_by_key(|p| p.updated_at)
+                .expect("non-empty");
+            eprintln!(
+                "warning: {} mace sessions recorded; using most recently active {}:{}",
+                pointers.len(),
+                newest.session_namespace,
+                newest.session_ref
+            );
+            (newest.session_namespace.clone(), newest.session_ref.clone())
+        }
+    };
+    let coords = Some((namespace.clone(), session_ref.clone()));
+    match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_RESOLVE,
+        json!({
+            "session_namespace": namespace.clone(),
+            "session_ref": session_ref.clone(),
+        }),
+    ) {
+        Ok(r) => {
+            let binding = &r["binding"];
+            if binding.is_null() {
+                let pid = mace_core::ids::ParticipantId::new();
+                rpc(
+                    ep,
+                    methods::method::ADMIN_SESSION_AUTO_BIND,
+                    json!({
+                        "session_namespace": namespace,
+                        "session_ref": session_ref,
+                        "participant_id": pid,
+                    }),
+                )?;
+                Ok((pid, coords))
+            } else {
+                match binding["participant_id"]
+                    .as_str()
+                    .and_then(|s| s.parse().ok())
+                {
+                    Some(pid) => Ok((pid, coords)),
+                    None => {
+                        eprintln!(
+                            "error: session is bound but its participant is unknown; pass --participant <uuid>"
+                        );
+                        Err(ExitCode::FAILURE)
+                    }
+                }
+            }
+        }
+        Err(c) => Err(c),
+    }
+}
+
 /// `mace session touch` (#399): explicit liveness heartbeat. Identity
 /// resolution mirrors `participant current`: MACE_PARTICIPANT_ID first,
 /// then the single hook-written session pointer (the sanitized-harness
@@ -1990,17 +2072,27 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         eprintln!("error: --goal must be non-empty");
         return ExitCode::from(2);
     }
-    let pid_str = participant
+    // Bearer identity: explicit --participant / MACE_PARTICIPANT_ID first;
+    // otherwise resolve the caller's hook-written session pointer so a
+    // normal goal entry needs no manual identity step (#346 audit). A
+    // bound session reuses its participant; an unbound session auto-binds
+    // a fresh participant id. The pointer coordinates also disambiguate
+    // which of the participant's bindings is this session.
+    let (pid, caller_coords) = match participant
         .or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok())
-        .unwrap_or_default();
-    let pid: mace_core::ids::ParticipantId = match pid_str.parse() {
-        Ok(p) => p,
-        Err(_) => {
-            eprintln!(
-                "error: bearer participant required — pass --participant <uuid> or set MACE_PARTICIPANT_ID"
-            );
-            return ExitCode::from(2);
-        }
+        .filter(|s| !s.trim().is_empty())
+    {
+        Some(s) => match s.parse() {
+            Ok(p) => (p, None),
+            Err(_) => {
+                eprintln!("error: invalid bearer participant UUID: {s}");
+                return ExitCode::from(2);
+            }
+        },
+        None => match bearer_from_session_pointer(ep) {
+            Ok(r) => r,
+            Err(c) => return c,
+        },
     };
     // Resolve the caller's active native session binding to an execution;
     // the bearer must be a real bound session, not a bare participant id.
@@ -2013,8 +2105,14 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         Err(c) => return c,
     };
     let bindings = found["bindings"].as_array().cloned().unwrap_or_default();
-    let execution_id: ExecutionId = match bindings
-        .first()
+    let chosen = caller_coords.as_ref().and_then(|(ns, sr)| {
+        bindings.iter().find(|b| {
+            b["session_namespace"].as_str() == Some(ns.as_str())
+                && b["session_ref"].as_str() == Some(sr.as_str())
+        })
+    });
+    let execution_id: ExecutionId = match chosen
+        .or_else(|| bindings.first())
         .and_then(|b| b["execution_id"].as_str())
         .and_then(|s| s.parse().ok())
     {
@@ -2037,7 +2135,9 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    let seen = bindings.first().and_then(|b| b["last_seen_at"].as_i64());
+    let seen = chosen
+        .or_else(|| bindings.first())
+        .and_then(|b| b["last_seen_at"].as_i64());
     match seen {
         Some(t) if now.saturating_sub(t) > 300 => eprintln!(
             "warning: participant {pid} binding last seen {}s ago — this may be a dead session, not yours. If you are inside a live harness session, pass its own participant id instead",
