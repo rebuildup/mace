@@ -1662,3 +1662,58 @@ repo: `/Users/rebui/work/vec-513`、branch `513`、release-0-3-1 線。
 - **残る製品 gap**: #438（sandbox と endpoint probe）、#439
   （committed transfer の dead-target 自動 reconcile なし）は
   本 proof で顕在化した実課題として issue 化済み。
+
+## 28. #438/#439 修正込みの自律協調 proof やり直し（2026-12-15, marker `44b69098` closed gen 16）
+
+release-0-0-3 head（#441/#442 merge 後）で vec#515 を対象に実施。
+
+- **Goal 投入**: bearer が `session bind` + `goal start` で marker
+  `44b69098` を active 化（acceptance 4 件 = 成果物 4 ファイル）。
+  task delivery 3 件を codex exec / opencode run / devin -p の
+  3 worker participant へ送信。decoy participant（死んだ execution
+  の binding のみ）も登録。
+- **#439 fix の live 実測**: `govern tick --detach --interval-secs 10
+  --bearer-stale-secs 30 --activate-timeout-secs 20` が bearer stale
+  検出 → 評価 → transfer commit を開始。activation 未確認の
+  committed transfer が timeout を超えるたびに
+  `activation_failed_or_unknown` → Evaluating → fresh candidate
+  selection が自律で回り、**gen 1→16 まで bearer が交代し続けた**
+  （私→codex→…→devin worker→私→rescue devin worker→私→…）。
+  §27 で手動介入が必要だった wedge が完全に自動復旧した。
+- **起動失敗・途中死の連鎖と復旧**: codex exec は disk full
+  （os error 28、ホストの容量逼迫）で panic 死、devin worker は
+  成果物作成後に exit、opencode run は launch prompt 内の backtick
+  が shell 展開されて protocol 手順が欠損（後述）。dead decoy・
+  stale binding は candidate freshness filter で自然に除外され、
+  live な rescue worker（devin -p、brief file 方式の prompt）が
+  bearer に選ばれ続けた。
+- **worker 側の実作業**: codex exec が spec-criteria.md、devin
+  worker が index.md/gap-notes.md、rescue devin worker が
+  coverage-matrix.md を作成し index.md を整合更新。全 5 成果物が
+  `docs/verification/2026-12-12-mace-autonomy-proof/` に揃った。
+- **rescue worker の bearer 完遂**: commit `483df17` → push →
+  PR rebuildup/video-editor-concept#524 merge（`b133f64`）→
+  evidence 4 件記録 → vec#515 close → `goal finish` で marker
+  closed（私が最終 activation_confirmed を補足した時点で既に
+  worker が finish 済みだった）。
+- **運用上の知見（正直な記録）**:
+  - `activate_timeout_secs=20` / `bearer_stale_secs=30` は検証用に
+    意図的に短くしたが、実作業の合間（ファイル読み書き数分）に
+    bearer が stale 判定され bearer が往復する churn が発生した。
+    実運用では stale 閾値を最長作業区間より十分大きく取る必要が
+    ある（既定 120s は妥当）。activation_confirmed の応答窓も
+    bearer の反応速度に依存するため、短すぎる値は live bearer の
+    transfer を無駄に失敗させる。
+  - `mace launch --command '... "{prompt}"'` の prompt に backtick
+    を含めると spawn shell が先に展開してしまい、worker の指示が
+    破壊される。prompt は file に書き出して短い参照文にするか、
+    backtick/`$`/`"` を含まないこと。これは launch の prompt
+    sanitization 課題として残る。
+  - ディスク full は authority・worker・govern を同時に殺す。
+    resource-efficiency 的には sessions.db（32GB）等の大きな
+    local state の棚卸しが別途必要。
+- **caveat**: task delivery の worker-side complete は codex 死亡・
+  opencode prompt 破壊により最終的に rescue bearer の回収で
+  `consumed` になった。異種ハーネスの「起動→失敗→自動復旧→
+  別 harness への bearer 移譲→成果達成」は完全に実測できたが、
+  全 worker が protocol を完遂する健全系の一発通しは未実施。
