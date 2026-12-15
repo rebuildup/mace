@@ -88,15 +88,27 @@ fn serve_stream(stream: TcpStream, host: Arc<Host>) -> std::io::Result<()> {
 /// (reader half wrapped by caller in BufReader).
 pub fn connect(endpoint_path: &Path) -> Result<TcpStream, ConnectError> {
     let info = read_endpoint(endpoint_path)?;
-    // Stale endpoint check: pid alive?
-    if !pid_alive(info.pid) {
-        return Err(ConnectError::StaleEndpoint(format!(
-            "endpoint pid {} is not running",
-            info.pid
-        )));
-    }
     let addr = format!("127.0.0.1:{}", info.port);
-    TcpStream::connect(&addr).map_err(|e| ConnectError::Unreachable(format!("{addr}: {e}")))
+    // Connect first: the pid probe shells out to `kill -0`, which sandboxed
+    // agent shells can deny — a false "stale endpoint" while the authority
+    // is healthy (#399). The TCP connect is the authoritative check; the
+    // pid probe only classifies a refused connection as stale vs
+    // unreachable.
+    match TcpStream::connect(&addr) {
+        Ok(stream) => {
+            stream.set_nodelay(true)?;
+            Ok(stream)
+        }
+        Err(e) => {
+            if !pid_alive(info.pid) {
+                return Err(ConnectError::StaleEndpoint(format!(
+                    "endpoint pid {} is not running",
+                    info.pid
+                )));
+            }
+            Err(ConnectError::Unreachable(format!("{addr}: {e}")))
+        }
+    }
 }
 
 #[derive(Debug)]
