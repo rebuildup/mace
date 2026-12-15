@@ -86,6 +86,7 @@ const BUNDLE: &[(&str, &str)] = &[
 ];
 
 const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode.ts");
+const OPENCODE_GOAL_COMMAND: &str = include_str!("../assets/bundle/opencode-goal-command.md");
 
 /// Devin plugin bundle: the packed directory IS the plugin root
 /// (`.devin-plugin/plugin.json` + `hooks.json` + `skills/`).
@@ -227,6 +228,14 @@ fn opencode_plugin_path() -> PathBuf {
         .join("opencode")
         .join("plugins")
         .join("mace.ts")
+}
+
+fn opencode_goal_command_path() -> PathBuf {
+    dirs_home()
+        .join(".config")
+        .join("opencode")
+        .join("commands")
+        .join("mace-goal.md")
 }
 
 const RUN_TOOL_TIMEOUT: Duration = Duration::from_secs(10);
@@ -450,16 +459,33 @@ fn install(harness: &str, source: Option<PathBuf>, json_out: bool) -> ExitCode {
                 eprintln!("error: write {}: {e}", target.display());
                 return ExitCode::FAILURE;
             }
+            // Slash-command entry (#412): opencode discovers user commands
+            // from ~/.config/opencode/commands/*.md.
+            let cmd_path = opencode_goal_command_path();
+            if let Some(parent) = cmd_path.parent() {
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    eprintln!("error: cannot create {}: {e}", parent.display());
+                    return ExitCode::FAILURE;
+                }
+            }
+            if let Err(e) = std::fs::write(&cmd_path, OPENCODE_GOAL_COMMAND) {
+                eprintln!("error: write {}: {e}", cmd_path.display());
+                return ExitCode::FAILURE;
+            }
             if json_out {
                 println!(
                     "{}",
                     serde_json::to_string_pretty(
-                        &serde_json::json!({"installed": "opencode/mace", "path": target})
+                        &serde_json::json!({"installed": "opencode/mace", "path": target, "command": cmd_path})
                     )
                     .unwrap()
                 );
             } else {
-                println!("installed opencode plugin at {}", target.display());
+                println!(
+                    "installed opencode plugin at {} and /mace-goal command at {}",
+                    target.display(),
+                    cmd_path.display()
+                );
             }
             ExitCode::SUCCESS
         }
@@ -635,7 +661,15 @@ fn remove(harness: &str) -> ExitCode {
                 }
                 println!("removed {}", p.display());
             } else {
-                println!("not installed");
+                println!("plugin not installed");
+            }
+            let cmd = opencode_goal_command_path();
+            if cmd.exists() {
+                if let Err(e) = std::fs::remove_file(&cmd) {
+                    eprintln!("error: remove {}: {e}", cmd.display());
+                    return ExitCode::FAILURE;
+                }
+                println!("removed {}", cmd.display());
             }
         }
         "devin" => {
@@ -732,8 +766,14 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                     ),
                     Err(_) => ("plugin file not found".to_string(), false),
                 };
+                let cmd = opencode_goal_command_path();
+                let detail = if cmd.exists() {
+                    format!("{state}; /mace-goal command: {}", cmd.display())
+                } else {
+                    format!("{state}; /mace-goal command: missing (reinstall)")
+                };
                 skewed |= stale;
-                (which("opencode"), state)
+                (which("opencode"), detail)
             }
             "devin" => {
                 let cli = which("devin");
