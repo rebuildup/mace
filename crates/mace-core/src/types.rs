@@ -85,6 +85,12 @@ pub struct Marker {
     /// replayed commit idempotent instead of double-bumping the generation.
     #[serde(default)]
     pub committed_transfer_id: Option<TransferId>,
+    /// When the in-flight `active_transfer_id` was selected. Bounds how
+    /// long an uncommitted Transferring state may persist before
+    /// governance treats the driver as dead (#436). Cleared together with
+    /// `active_transfer_id`.
+    #[serde(default)]
+    pub transfer_started_at: Option<Timestamp>,
     /// Snapshot of the current term including its soft/hard deadlines.
     /// Persisted inside the marker record so deadline enforcement survives
     /// restarts without a separate terms table (TD section 17).

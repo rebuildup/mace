@@ -831,6 +831,7 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
         }),
         active_transfer_id: None,
         committed_transfer_id: None,
+        transfer_started_at: None,
         current_term: None,
         revision: 0,
     };
