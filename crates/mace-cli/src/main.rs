@@ -570,6 +570,11 @@ enum SessionCmd {
         #[arg(long)]
         participant: String,
     },
+    /// Record a liveness heartbeat for this session's participant (#399).
+    /// Resolves caller identity from MACE_PARTICIPANT_ID or the single
+    /// hook-written session pointer, so sanitized harness shells can
+    /// heartbeat during long generation bursts without a coordination RPC.
+    Touch,
 }
 
 fn endpoint(cli: &Cli) -> PathBuf {
@@ -779,6 +784,50 @@ fn participant_current(
                 }
             }
         }
+        Err(c) => c,
+    }
+}
+
+/// `mace session touch` (#399): explicit liveness heartbeat. Identity
+/// resolution mirrors `participant current`: MACE_PARTICIPANT_ID first,
+/// then the single hook-written session pointer (the sanitized-harness
+/// path). Touching via the pointer keeps working mid-generation when no
+/// coordination RPC is flowing.
+fn session_touch(ep: &Path, json_out: bool) -> ExitCode {
+    let pid = std::env::var("MACE_PARTICIPANT_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| {
+            let pointers = hook::session_pointer::scan(ep);
+            if pointers.len() != 1 {
+                return None;
+            }
+            let p = &pointers[0];
+            rpc(
+                ep,
+                methods::method::ADMIN_SESSION_RESOLVE,
+                json!({
+                    "session_namespace": p.session_namespace,
+                    "session_ref": p.session_ref,
+                }),
+            )
+            .ok()
+            .and_then(|r| r["binding"]["participant_id"].as_str().map(str::to_string))
+        });
+    let Some(pid) = pid else {
+        eprintln!(
+            "error: cannot resolve caller participant; run inside a hooked session or set MACE_PARTICIPANT_ID"
+        );
+        return ExitCode::from(2);
+    };
+    match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+        json!({"participant_id": pid}),
+    ) {
+        Ok(r) => emit(json_out, &r, |_| {
+            format!("heartbeat recorded for participant {pid}")
+        }),
         Err(c) => c,
     }
 }
@@ -1367,6 +1416,7 @@ fn main() -> ExitCode {
                 }),
                 Err(c) => c,
             },
+            SessionCmd::Touch => session_touch(&ep, json_out),
         },
         Command::Doctor => doctor(&ep, json_out),
         Command::Hook { cmd } => {

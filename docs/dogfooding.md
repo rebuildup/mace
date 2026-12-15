@@ -382,6 +382,14 @@ agent の shell から `MACE_PARTICIPANT_ID` が見えない環境（env を san
 - hook context（SessionStart / UserPromptSubmit）には
   `Mace session <ns>/<ref>` の identity 行が注入され、env が無い場合は
   `--participant` での bind 手順を案内する。
+- `mace session touch`（#399）は明示的 heartbeat。`MACE_PARTICIPANT_ID`
+  が無い shell では pointer file から participant を逆引きし、
+  `admin.session.touch_participant` で `last_seen_at` を更新する。
+  長い生成・build の合間に coordination RPC が無い bearer が
+  `bearer_stale_secs` 超過で不要な交代を起こさないための経路。
+  通常の coordination RPC 成功時にも `touch_liveness` が同じ更新を
+  行うため、`session touch` は「RPC を発行しない待機区間」専用と
+  考える。
 
 ### 既知制約の集約
 
