@@ -1251,6 +1251,53 @@ impl SqliteStore {
         }
     }
 
+    /// Active (unreleased) session binding for native coordinates
+    /// (#399 `admin.session.resolve`): the reverse lookup of
+    /// `sessions_for_participant`. Returns (binding_id, execution_id,
+    /// participant_id) where participant_id falls back to the executions
+    /// join when the binding row itself does not carry it.
+    pub fn active_session_by_ref(
+        &self,
+        namespace: &str,
+        session_ref: &str,
+    ) -> Result<Option<(SessionBindingId, ExecutionId, Option<ParticipantId>)>, StoreError> {
+        let c = self.lock()?;
+        let row = c
+            .query_row(
+                "SELECT sb.binding_id, sb.execution_id, sb.participant_id, e.participant_id
+                 FROM session_bindings sb
+                 LEFT JOIN executions e ON e.execution_id = sb.execution_id
+                 WHERE sb.session_namespace=?1 AND sb.session_ref=?2
+                   AND sb.released_at IS NULL
+                 ORDER BY sb.created_at DESC, sb.binding_id DESC
+                 LIMIT 1",
+                params![namespace, session_ref],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?,
+                        r.get::<_, Option<String>>(3)?,
+                    ))
+                },
+            )
+            .optional()
+            .map_err(db_err)?;
+        let Some((binding_id, execution_id, own, joined)) = row else {
+            return Ok(None);
+        };
+        let parse_pid = |s: Option<String>| {
+            s.map(|v| ParticipantId::from_str(&v).map_err(|e| StoreError::Corrupt(e.to_string())))
+                .transpose()
+        };
+        Ok(Some((
+            SessionBindingId::from_str(&binding_id)
+                .map_err(|e| StoreError::Corrupt(e.to_string()))?,
+            ExecutionId::from_str(&execution_id).map_err(|e| StoreError::Corrupt(e.to_string()))?,
+            parse_pid(own)?.or(parse_pid(joined)?),
+        )))
+    }
+
     /// Active session bindings for a participant (#234): matched via the
     /// denormalized `session_bindings.participant_id` or the
     /// `executions.participant_id` join (#240).

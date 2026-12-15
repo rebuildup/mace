@@ -434,6 +434,24 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
                 .collect();
             Ok(serde_json::to_value(AdminSessionFindResult { bindings }).unwrap())
         }
+        methods::method::ADMIN_SESSION_RESOLVE => {
+            let p: AdminSessionResolveParams = parse(params)?;
+            let binding = store
+                .active_session_by_ref(&p.session_namespace, &p.session_ref)
+                .map_err(store_err)?
+                .map(|(binding_id, execution_id, participant_id)| {
+                    let last_seen_at = store.session_liveness(execution_id).ok().flatten();
+                    SessionBindingInfo {
+                        binding_id,
+                        session_namespace: p.session_namespace.clone(),
+                        session_ref: p.session_ref.clone(),
+                        execution_id,
+                        participant_id,
+                        last_seen_at,
+                    }
+                });
+            Ok(serde_json::to_value(AdminSessionResolveResult { binding }).unwrap())
+        }
         methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT => {
             let p: AdminSessionTouchParticipantParams = parse(params)?;
             let touched = store
@@ -1530,6 +1548,64 @@ mod tests {
         )
         .unwrap();
         assert_eq!(empty["bindings"].as_array().unwrap().len(), 0);
+    }
+
+    /// `admin.session.resolve` reverses session.find: native coordinates
+    /// resolve to the active binding and its participant (#399).
+    #[test]
+    fn session_resolve_by_ref_returns_binding_and_participant() {
+        let (store, _mid) = store_with_marker();
+        let pid = ParticipantId::new();
+
+        // No binding yet.
+        let none = call(
+            &store,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-x",
+            }),
+        )
+        .unwrap();
+        assert!(none["binding"].is_null());
+
+        call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-x",
+                "participant_id": pid,
+            }),
+        )
+        .unwrap();
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-x",
+            }),
+        )
+        .unwrap();
+        assert_eq!(res["binding"]["session_ref"], "sess-x");
+        assert_eq!(
+            res["binding"]["participant_id"].as_str().unwrap(),
+            pid.to_string()
+        );
+
+        // Wrong coordinates do not resolve.
+        let miss = call(
+            &store,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-y",
+            }),
+        )
+        .unwrap();
+        assert!(miss["binding"].is_null());
     }
 
     #[test]

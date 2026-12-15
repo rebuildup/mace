@@ -46,6 +46,10 @@ pub mod method {
     pub const ADMIN_SESSION_AUTO_BIND: &str = "admin.session.auto_bind";
     pub const ADMIN_SESSION_GET: &str = "admin.session.get";
     pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
+    /// Resolve the active session binding for native coordinates
+    /// (namespace + session_ref), the reverse of `admin.session.find`
+    /// (#399 participant self-identification).
+    pub const ADMIN_SESSION_RESOLVE: &str = "admin.session.resolve";
     pub const ADMIN_SESSION_TOUCH_PARTICIPANT: &str = "admin.session.touch_participant";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
@@ -593,6 +597,20 @@ pub struct AdminSessionFindParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminSessionFindResult {
     pub bindings: Vec<SessionBindingInfo>,
+}
+
+/// `admin.session.resolve` — resolve the active session binding for native
+/// session coordinates. Used by `mace participant current` to identify the
+/// caller's participant from hook-recorded session pointers (#399).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionResolveParams {
+    pub session_namespace: String,
+    pub session_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionResolveResult {
+    pub binding: Option<SessionBindingInfo>,
 }
 
 /// `admin.session.touch_participant` — heartbeat: mark the participant's

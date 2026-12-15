@@ -275,9 +275,17 @@ enum HookCmd {
         namespace: Option<String>,
     },
     /// UserPromptSubmit hook.
-    PromptSubmit,
+    PromptSubmit {
+        /// Harness namespace used for session coordinate reporting.
+        #[arg(long)]
+        namespace: Option<String>,
+    },
     /// Stop hook.
-    Stop,
+    Stop {
+        /// Harness namespace used for session coordinate reporting.
+        #[arg(long)]
+        namespace: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -361,6 +369,21 @@ enum ParticipantCmd {
     Inspect { participant_id: String },
     /// List registered participants.
     List,
+    /// Identify the participant this session serves (#399). Resolves the
+    /// caller's session coordinates from hook-written pointer files (or
+    /// --session) and looks up the active session binding. When the
+    /// session is not yet bound, --participant binds it via
+    /// admin.session.auto_bind — the path for harnesses that sanitize
+    /// MACE_PARTICIPANT_ID out of the agent's shell.
+    Current {
+        /// Session coordinates as <namespace>:<session_ref>. Auto-detected
+        /// from hook pointer files when exactly one session is recorded.
+        #[arg(long)]
+        session: Option<String>,
+        /// Participant UUID to bind this session to.
+        #[arg(long)]
+        participant: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -544,6 +567,7 @@ enum SessionCmd {
 fn endpoint(cli: &Cli) -> PathBuf {
     cli.endpoint
         .clone()
+        .or_else(|| std::env::var_os("MACE_ENDPOINT").map(PathBuf::from))
         .unwrap_or_else(net::default_endpoint_path)
 }
 
@@ -650,6 +674,107 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
     }
 }
 
+/// `mace participant current` — identify the participant this session
+/// serves (#399). Session coordinates come from `--session` or the
+/// hook-written pointer files next to the endpoint; the participant
+/// itself always comes from the authority's active session binding, or
+/// is established via `admin.session.auto_bind` when `--participant` is
+/// given (the env-sanitized harness bootstrap path).
+fn participant_current(
+    ep: &Path,
+    json_out: bool,
+    session: Option<String>,
+    participant: Option<String>,
+) -> ExitCode {
+    let (namespace, session_ref) = match session {
+        Some(spec) => match hook::session_pointer::parse_coords(&spec) {
+            Some(coords) => coords,
+            None => {
+                eprintln!("error: --session must be <namespace>:<session_ref>");
+                return ExitCode::from(2);
+            }
+        },
+        None => {
+            let pointers = hook::session_pointer::scan(ep);
+            match pointers.len() {
+                0 => {
+                    eprintln!(
+                        "error: no mace session pointer found; run inside a hooked harness session or pass --session <namespace>:<session_ref>"
+                    );
+                    return ExitCode::from(2);
+                }
+                1 => (
+                    pointers[0].session_namespace.clone(),
+                    pointers[0].session_ref.clone(),
+                ),
+                _ => {
+                    eprintln!(
+                        "error: multiple mace sessions recorded; pass --session <namespace>:<session_ref>:"
+                    );
+                    for p in &pointers {
+                        eprintln!("  {}:{}", p.session_namespace, p.session_ref);
+                    }
+                    return ExitCode::from(2);
+                }
+            }
+        }
+    };
+    let coords_label = hook::session_pointer::format_coords(&namespace, &session_ref);
+
+    if let Some(pid) = participant {
+        let pid_typed: mace_core::ids::ParticipantId = match pid.parse() {
+            Ok(id) => id,
+            Err(e) => {
+                eprintln!("error: invalid --participant UUID: {e}");
+                return ExitCode::from(2);
+            }
+        };
+        return match rpc(
+            ep,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            json!({
+                "session_namespace": namespace,
+                "session_ref": session_ref,
+                "participant_id": pid_typed,
+            }),
+        ) {
+            Ok(r) => emit(json_out, &r, |_| {
+                format!("participant {pid} bound to session {coords_label}")
+            }),
+            Err(c) => c,
+        };
+    }
+
+    match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_RESOLVE,
+        json!({
+            "session_namespace": namespace,
+            "session_ref": session_ref,
+        }),
+    ) {
+        Ok(r) => {
+            let binding = &r["binding"];
+            if binding.is_null() {
+                eprintln!(
+                    "error: session {coords_label} has no active binding; pass --participant <uuid> to bind it"
+                );
+                return ExitCode::FAILURE;
+            }
+            match binding["participant_id"].as_str() {
+                Some(pid) => emit(json_out, &r, |_| format!("participant {pid}")),
+                None => {
+                    eprintln!(
+                        "error: session {coords_label} is bound but its participant is unknown; pass --participant <uuid>"
+                    );
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Err(c) => c,
+    }
+}
+
 fn read_json_file(path: &PathBuf) -> Result<Value, ExitCode> {
     let text = std::fs::read_to_string(path).map_err(|e| {
         eprintln!("error: cannot read {}: {e}", path.display());
@@ -692,6 +817,10 @@ fn main() -> ExitCode {
                     Err(c) => c,
                 }
             }
+            ParticipantCmd::Current {
+                session,
+                participant,
+            } => participant_current(&ep, json_out, session, participant),
             ParticipantCmd::Inspect { participant_id } => {
                 match rpc(
                     &ep,
@@ -1235,8 +1364,8 @@ fn main() -> ExitCode {
         Command::Hook { cmd } => {
             match cmd {
                 HookCmd::SessionStart { namespace } => hook::session_start(namespace.as_deref()),
-                HookCmd::PromptSubmit => hook::prompt_submit(),
-                HookCmd::Stop => hook::stop(),
+                HookCmd::PromptSubmit { namespace } => hook::prompt_submit(namespace.as_deref()),
+                HookCmd::Stop { namespace } => hook::stop(namespace.as_deref()),
             }
             ExitCode::SUCCESS
         }
