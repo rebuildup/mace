@@ -1334,3 +1334,24 @@ command（`opencode run --session {session_ref} …`）を dispatch し、resume
 session が `WAKE-OK` と応答（wake exit=0）。local Mac での
 「session start → 自動登録 → session.find → watch --auto-bind → delivery wake →
 model response」全経路が PASS。
+
+### 追記（2026-12-15）: 独立 SSH host（device-hoody, Linux x86_64）への導入
+
+SSH alias `device-hoody`（Linux x86_64、toolchain: cargo/rustc/bun/node/python3、
+codex-cli 0.172.0 / opencode 1.19.6 / claude 2.1.333 導入済み）へ
+release-0-0-3 head（`2f8220a`）を git bundle 経由で source install した。
+
+- `/usr/local/bin/mace`（`cargo build --release -p mace-cli`、1m27s）で `mace 0.0.3`
+- `mace authority ensure` で on-demand spawn PASS（`/tmp/mace-ssh-proof/.mace`）
+- `mace plugin install`: codex（marketplace `mace-codex@mace`）/ opencode
+  （plugin + `/mace-goal` command）/ claude-code（marketplace `mace@mace`）全て PASS。
+  devin は CLI 未導入のため対象外
+- `mace plugin doctor`: claude-code / codex / opencode installed、version skew なし
+- hook smoke: `MACE_PARTICIPANT_ID` 付き `mace hook session-start
+  --namespace claude-code` が session pointer を書き、authority に
+  `claude-code|ssh-hoody-claude-1` binding を自動登録。`session.find` で解決 PASS
+- **NOT RUN（認証）**: codex / opencode / claude の model session は hoody 上で
+  全て未認証（codex `Not logged in`、opencode credentials 0、claude
+  `loggedIn: false`）。Goal 投入以降の実 session 検証は credential の持ち出しを
+  行わない方針のため未実施。credential 設定後に `/mace-goal`（opencode）・
+  `$mace-codex:mace-goal`（codex）・`/mace:goal`（claude-code）の再検証が可能
