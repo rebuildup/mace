@@ -1389,6 +1389,9 @@ SSH 到達し、新 plugin bundle を含む mace 0.0.3 を実環境へ導入・�
   → marker `ceddc35c` closed。**`--sandbox workspace-write` は Windows で
   process 生成に失敗（0xC0000142）するため `--dangerously-bypass-approvals-
   and-sandbox` が必要**だった — Windows 固有の sandbox 制約として記録
+- **devin 実 session**: `devin plugins list` に `mace v0.0.3`、devin は
+  logged in。`devin -p "/mace:mace-goal …"` で goal start → `DEVIN-WIN-OK.txt`
+  → evidence → `mace goal finish`。marker `d992a164` closed
 - **claude-code**: plugin installed だが `loggedIn: false` で対話実測 NOT RUN
   （macOS local と同じ認証待ち）
 - agent 観測: opencode session 内から authority が自動起動せず手動
