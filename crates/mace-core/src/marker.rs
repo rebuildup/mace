@@ -249,6 +249,9 @@ impl Marker {
             }
         }
 
+        if let Some(term) = &fx.new_term {
+            self.current_term = Some(term.clone());
+        }
         self.revision = self.revision.saturating_add(1);
         Ok(fx)
     }
@@ -281,6 +284,9 @@ impl Marker {
             new_term: Some(self.make_term(term_id, bearer, now)),
             ..Default::default()
         };
+        if let Some(term) = &fx.new_term {
+            self.current_term = Some(term.clone());
+        }
         self.revision = self.revision.saturating_add(1);
         Ok(fx)
     }
@@ -330,6 +336,9 @@ impl Marker {
             hold_normal_delivery: true,
             ..Default::default()
         };
+        if let Some(term) = &fx.new_term {
+            self.current_term = Some(term.clone());
+        }
         self.revision = self.revision.saturating_add(1);
         Ok(fx)
     }
@@ -430,6 +439,7 @@ mod tests {
             },
             active_transfer_id: None,
             committed_transfer_id: None,
+            current_term: None,
             revision: 0,
         }
     }
@@ -455,6 +465,11 @@ mod tests {
         assert_eq!(m.current_generation, 1);
         assert_eq!(m.bearer_execution_id, Some(bearer));
         assert!(fx.new_term.is_some());
+        // The term snapshot (with deadlines) persists on the marker so
+        // deadline enforcement survives restarts (#377).
+        let t = m.current_term.as_ref().unwrap();
+        assert_eq!(t.term_seq, m.term_seq);
+        assert_eq!(t.hard_deadline.0, 1000 + 1800);
     }
 
     #[test]
@@ -484,6 +499,8 @@ mod tests {
         assert_eq!(m.current_generation, 1);
         assert!(fx.new_term.is_some());
         assert_eq!(m.consecutive_terms, 2);
+        assert_eq!(m.current_term.as_ref().unwrap().term_id, term);
+        assert_eq!(m.current_term.as_ref().unwrap().started_at, Timestamp(10));
     }
 
     #[test]

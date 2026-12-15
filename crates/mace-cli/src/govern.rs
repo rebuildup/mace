@@ -259,6 +259,14 @@ pub fn bearer_stale(last_seen: Option<i64>, now: i64, stale_secs: u64) -> bool {
     }
 }
 
+/// Term hard-deadline safety valve (#377, TD §9): a persisted current term
+/// whose hard deadline has passed forces reevaluation even while the
+/// bearer still looks live. `None` (no current term recorded) is not
+/// expired — pre-#377 markers carry no term snapshot.
+pub fn term_hard_expired(hard_deadline: Option<i64>, now: i64) -> bool {
+    hard_deadline.is_some_and(|d| now > d)
+}
+
 fn bearer_last_seen(ep: &Path, bearer_execution_id: Option<&str>) -> Option<Option<i64>> {
     let exec = bearer_execution_id?;
     rpc(
@@ -284,25 +292,22 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
 
     match status {
         "active" => {
+            let now_unix = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs() as i64)
+                .unwrap_or(0);
+            let hard_expired =
+                term_hard_expired(marker["current_term"]["hard_deadline"].as_i64(), now_unix);
             let stale = spec
                 .bearer_stale_secs
                 .filter(|s| *s > 0)
                 .map(|secs| {
                     bearer_last_seen(ep, bearer_exec.as_deref())
-                        .map(|seen| {
-                            bearer_stale(
-                                seen,
-                                std::time::SystemTime::now()
-                                    .duration_since(std::time::UNIX_EPOCH)
-                                    .map(|d| d.as_secs() as i64)
-                                    .unwrap_or(0),
-                                secs,
-                            )
-                        })
+                        .map(|seen| bearer_stale(seen, now_unix, secs))
                         .unwrap_or(false)
                 })
                 .unwrap_or(false);
-            if !(consecutive >= max_terms || stale) {
+            if !(consecutive >= max_terms || stale || hard_expired) {
                 return json!({"marker_id": marker_id, "action": "skip", "status": status});
             }
             if spec.dry_run {
@@ -520,7 +525,7 @@ fn tick_once(ep: &Path, json_out: bool, spec: &TickSpec) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::bearer_stale;
+    use super::{bearer_stale, term_hard_expired};
 
     #[test]
     fn stale_requires_observed_gap_over_threshold() {
@@ -539,5 +544,14 @@ mod tests {
     fn stale_treats_future_timestamp_as_fresh() {
         // Clock skew must not instantly stale a live bearer.
         assert!(!bearer_stale(Some(1_000_500), 1_000_000, 300));
+    }
+
+    #[test]
+    fn hard_deadline_expires_only_after_passed() {
+        let now = 1_000_000i64;
+        assert!(term_hard_expired(Some(now - 1), now));
+        assert!(!term_hard_expired(Some(now), now));
+        assert!(!term_hard_expired(Some(now + 60), now));
+        assert!(!term_hard_expired(None, now));
     }
 }
