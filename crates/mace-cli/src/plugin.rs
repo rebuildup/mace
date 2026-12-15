@@ -53,27 +53,27 @@ pub enum PluginCmd {
 const BUNDLE: &[(&str, &str)] = &[
     (
         ".claude-plugin/marketplace.json",
-        include_str!("../assets/bundle/.claude-plugin/marketplace.json"),
+        include_str!("../assets/bundle/marketplace.json"),
     ),
     (
         "mace-claude/.claude-plugin/plugin.json",
-        include_str!("../assets/bundle/mace-claude/.claude-plugin/plugin.json"),
+        include_str!("../assets/bundle/claude/plugin.json"),
     ),
     (
         "mace-claude/hooks/hooks.json",
-        include_str!("../assets/bundle/mace-claude/hooks/hooks.json"),
+        include_str!("../assets/bundle/claude/hooks.json"),
     ),
     (
         "mace-codex/.codex-plugin/plugin.json",
-        include_str!("../assets/bundle/mace-codex/.codex-plugin/plugin.json"),
+        include_str!("../assets/bundle/codex/plugin.json"),
     ),
     (
         "mace-codex/hooks/hooks.json",
-        include_str!("../assets/bundle/mace-codex/hooks/hooks.json"),
+        include_str!("../assets/bundle/codex/hooks.json"),
     ),
 ];
 
-const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode/mace.ts");
+const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode.ts");
 const OPENCODE_BIN_LINE: &str = "const MACE_BIN_DEFAULT = \"\" // MACE_BIN_DEFAULT";
 
 /// Render the opencode plugin with the installing binary pinned as its default

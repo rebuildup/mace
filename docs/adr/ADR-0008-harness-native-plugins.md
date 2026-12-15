@@ -7,7 +7,7 @@
 
 ## Context
 
-Mace を crates.io から導入できる Runtime/CLI としてだけでなく、各エージェントハーネスの正式なプラグインとしても導入・利用・更新できる構成が求められた。ACP/MCP への統一は目的とせず、ハーネス固有の拡張点を直接利用する（ユーザー指示）。調査結果は `docs/research/harness-plugin-surfaces.md`。
+Mace を crates.io から導入できる Runtime/CLI としてだけでなく、各エージェントハーネスの正式なプラグインとしても導入・利用・更新できる構成が求められた。ACP/MCP への統一は目的とせず、ハーネス固有の拡張点を直接利用する（ユーザー指示）。調査結果は `docs/harness-plugin-surfaces.md`。
 
 ## Decision
 

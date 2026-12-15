@@ -3,7 +3,7 @@
 #
 # Enforces, in order:
 #   1. PR exists, is not a draft
-#   2. head/base routing rules (check-pr-base.sh)
+#   2. head/base routing rules (check_pr_base.sh)
 #   3. required CI checks all pass (gh pr checks)
 #   4. release-x-y-z -> main requires --approve-release AND
 #      MACE_RELEASE_APPROVED=<pr-number> in the environment, proving an
@@ -42,7 +42,7 @@ if [ "$is_draft" = "true" ]; then
   exit 1
 fi
 
-"$SCRIPT_DIR/check-pr-base.sh" --head "$head" --base "$base"
+"$SCRIPT_DIR/check_pr_base.sh" --head "$head" --base "$base"
 
 # CI must be green.
 if ! gh pr checks "$pr" >/dev/null 2>&1; then
