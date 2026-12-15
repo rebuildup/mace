@@ -267,6 +267,14 @@ pub fn term_hard_expired(hard_deadline: Option<i64>, now: i64) -> bool {
     hard_deadline.is_some_and(|d| now > d)
 }
 
+/// Seconds since the current term started. `commit_transfer` stamps the
+/// new term's `started_at` at commit time, so this measures how long a
+/// committed transfer has been awaiting activation (#439).
+fn term_age_secs(marker: &Value, now: i64) -> u64 {
+    let started = marker["current_term"]["started_at"].as_i64().unwrap_or(0);
+    now.saturating_sub(started).max(0) as u64
+}
+
 fn bearer_last_seen(ep: &Path, bearer_execution_id: Option<&str>) -> Option<Option<i64>> {
     let exec = bearer_execution_id?;
     rpc(
@@ -290,12 +298,13 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
         .unwrap_or(u64::MAX);
     let bearer_exec = marker["bearer_execution_id"].as_str().map(str::to_string);
 
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+
     match status {
         "active" => {
-            let now_unix = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_secs() as i64)
-                .unwrap_or(0);
             let hard_expired =
                 term_hard_expired(marker["current_term"]["hard_deadline"].as_i64(), now_unix);
             let stale = spec
@@ -330,7 +339,13 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
             if marker["active_transfer_id"].is_string() {
                 return json!({"marker_id": marker_id, "action": "transfer_in_flight"});
             }
-            if marker["committed_transfer_id"].is_string() {
+            // A committed transfer whose activation never confirmed leaves
+            // committed_transfer_id set while Evaluating (#439). Wait out the
+            // activation window, then fall through to a fresh candidate
+            // transfer instead of wedging forever.
+            let reconcile = marker["committed_transfer_id"].is_string()
+                && term_age_secs(marker, now_unix) > spec.activate_timeout_secs;
+            if marker["committed_transfer_id"].is_string() && !reconcile {
                 return json!({"marker_id": marker_id, "action": "awaiting_activation_reconcile"});
             }
             // Candidate: existing bound participant first, launch fallback.
@@ -390,12 +405,46 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
                 "to_execution": exec,
             })
         }
-        "transferring" => json!({
-            "marker_id": marker_id,
-            "action": "transferring",
-            "active_transfer_id": marker["active_transfer_id"],
-            "committed": marker["committed_transfer_id"].is_string(),
-        }),
+        "transferring" => {
+            // Committed transfer with no activation within the window: the
+            // target is presumed dead. Emit activation_failed_or_unknown so
+            // the marker returns to Evaluating and the next pass re-selects
+            // (#439). Pre-commit Transferring is driven synchronously by
+            // transfer::run and is only reported here.
+            if marker["committed_transfer_id"].is_string()
+                && term_age_secs(marker, now_unix) > spec.activate_timeout_secs
+            {
+                if spec.dry_run {
+                    return json!({
+                        "marker_id": marker_id,
+                        "action": "would_reconcile_activation",
+                        "committed_transfer_id": marker["committed_transfer_id"],
+                    });
+                }
+                return match marker_event(
+                    ep,
+                    marker_id,
+                    json!({"event": "activation_failed_or_unknown"}),
+                ) {
+                    Ok(_) => json!({
+                        "marker_id": marker_id,
+                        "action": "activation_reconciled",
+                        "committed_transfer_id": marker["committed_transfer_id"],
+                    }),
+                    Err(_) => json!({
+                        "marker_id": marker_id,
+                        "action": "error",
+                        "detail": "activation_failed_or_unknown rejected",
+                    }),
+                };
+            }
+            json!({
+                "marker_id": marker_id,
+                "action": "transferring",
+                "active_transfer_id": marker["active_transfer_id"],
+                "committed": marker["committed_transfer_id"].is_string(),
+            })
+        }
         other => json!({"marker_id": marker_id, "action": "skip", "status": other}),
     }
 }
@@ -525,7 +574,8 @@ fn tick_once(ep: &Path, json_out: bool, spec: &TickSpec) -> ExitCode {
 
 #[cfg(test)]
 mod tests {
-    use super::{bearer_stale, term_hard_expired};
+    use super::{bearer_stale, term_age_secs, term_hard_expired};
+    use serde_json::json;
 
     #[test]
     fn stale_requires_observed_gap_over_threshold() {
@@ -553,5 +603,15 @@ mod tests {
         assert!(!term_hard_expired(Some(now), now));
         assert!(!term_hard_expired(Some(now + 60), now));
         assert!(!term_hard_expired(None, now));
+    }
+
+    #[test]
+    fn term_age_measures_from_current_term_start() {
+        let marker = json!({"current_term": {"started_at": 1_000}});
+        assert_eq!(term_age_secs(&marker, 1_000), 0);
+        assert_eq!(term_age_secs(&marker, 1_130), 130);
+        // Clock skew and missing terms never produce a negative/future age.
+        assert_eq!(term_age_secs(&marker, 900), 0);
+        assert_eq!(term_age_secs(&json!({}), 1_000), 1_000);
     }
 }
