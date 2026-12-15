@@ -9,7 +9,7 @@
 
 matrix_version: 1
 recorded_at: "2026-11-29"
-fixture_ref: "experiments/native-binding/fixture"
+fixture_ref: "experiments/fixture"
 evaluation_rule: >
   必須 capability (A-02/03/04/06/08/10) について、verified まはた
   機械判定可能な条件つき conditional を持つ独立 harness が 2 つ以上必要。
@@ -18,19 +18,19 @@ evaluation_rule: >
 harnesses:
   claude-code:
     harness_version: "2.1.332"
-    environment_ref: "experiments/native-binding/environments/claude-code-2.1.332-win.json"
+    environment_ref: "experiments/native-binding/env/claude_code_2.1.332-win.json"
     connection: "agent router (dotfiles agent.ts) + stream-json protocol"
   codex:
     harness_version: "0.172.0"
-    environment_ref: "experiments/native-binding/environments/codex-cli-0.172.0-win.json"
+    environment_ref: "experiments/native-binding/env/codex_cli_0.172.0-win.json"
     connection: "codex app-server JSON-RPC over stdio"
   acp-claude-agent:
     harness_version: "0.113.0"
-    environment_ref: "experiments/native-binding/environments/acp-claude-agent-0.113.0-win.json"
+    environment_ref: "experiments/native-binding/env/acp_claude_agent_0.113.0-win.json"
     connection: "ACP (Agent Client Protocol) JSON-RPC over stdio"
   opencode:
     harness_version: "2.4.2 (client, win) / 2.3.2 (server, macOS arm64)"
-    environment_ref: "experiments/native-binding/environments/opencode-2.4.2-win.json, experiments/native-binding/environments/opencode-2.3.2-mac.json"
+    environment_ref: "experiments/native-binding/env/opencode_2.4.2-win.json, experiments/native-binding/env/opencode_2.3.2-mac.json"
     connection: "opencode run --format json / opencode serve + HTTP API (--server, basic auth)"
 
 entries:
@@ -394,7 +394,7 @@ entries:
     native_mechanism: "--json-schema（inline JSON）で result.structured_output が AdvisoryDecision schema に適合。request_id/marker_id/generation/term_id エコー"
     preconditions: ["claude -p --json-schema <inline schema>", "client-side correlation 照合"]
     limitations: ["request_id 捏造があり得るため schema 検証＋correlation 照合の両方が必須", "draft 2020-12 $schema ref は拒否"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/claude-code/"
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A11/claude-code/"
     harness_version: "2.1.332"
   - capability: A-11
     harness: codex
@@ -402,7 +402,7 @@ entries:
     native_mechanism: "構造化出力経路は未検証"
     preconditions: ["codex app-server", "quota 回復"]
     limitations: ["usage limit で未着手"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/"
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A11/"
     harness_version: "0.172.0"
   - capability: A-11
     harness: acp-claude-agent
@@ -410,7 +410,7 @@ entries:
     native_mechanism: "prompt 制約 JSON + client-side validation（schema 強制機構なし）"
     preconditions: ["ACP session/prompt", "client-side JSON/schema validation"]
     limitations: ["harness 側の schema 強制なし。invalid 出力の retry/拒否は呼出側責務", "write 拒否後 turn が cancelled となり同一 session での advisory 回収は未達（run-2）"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/acp-claude-agent/"
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A11/acp-claude-agent/"
     harness_version: "0.113.0"
     condition: "client 側で schema 検証＋correlation 照合＋有限 retry を実装すれば advisory 契約を満たせること（claude-code verified と同等の安全性は client 実装依存）"
   - capability: A-11
@@ -419,7 +419,7 @@ entries:
     native_mechanism: "prompt 制約 JSON + client-side validation（--json-schema 相当の強制なし）"
     preconditions: ["opencode run/serve prompt", "client-side JSON/schema validation"]
     limitations: ["ネイティブ schema 強制なし。出力が JSON でない・意味不適合の場合の retry/拒否は呼出側責務", "agent.ts 経由 prompt の \"/% 文字制約（回避策あり）"]
-    evidence_ref: "experiments/native-binding/results/2026-11-29/A-11/opencode/"
+    evidence_ref: "experiments/native-binding/results/2026-11-29/A11/opencode/"
     harness_version: "2.4.2"
     condition: "A-11 acp-claude-agent と同条件: client 側 schema 検証＋correlation 照合＋有限 retry が前提"
 

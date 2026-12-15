@@ -78,13 +78,13 @@ cat > "${outdir}/result.json" <<EOF
   "probe_id": "${probe_id}",
   "harness": "${harness}",
   "harness_version": "TODO",
-  "environment_ref": "TODO:path/to/environment-record.json",
+  "environment_ref": "TODO:path/to/env-record.json",
   "capability": "TODO:see probe-catalog.json",
   "result": "unverified",
   "observations": ["TODO:record what was actually observed"],
   "evidence_refs": ["run-${run_no}/stdout.log", "run-${run_no}/stderr.log", "run-${run_no}/command.txt", "run-${run_no}/exit-code.txt"],
   "reproduction": [
-    "fixture: experiments/native-binding/fixture @ ${fixture_sha}",
+    "fixture: experiments/fixture @ ${fixture_sha}",
     "command: $(printf '%s' "$*" | sed 's/"/\\"/g')"
   ],
   "limitations": []

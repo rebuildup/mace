@@ -1,7 +1,7 @@
 //! probecheck — validate Mace native-binding evidence files.
 //!
 //! Checks ProbeResult and Environment Record JSON files against the contract
-//! documented in experiments/native-binding/schema/. The JSON Schema files are
+//! documented in experiments/native-binding/schemas/. The JSON Schema files are
 //! the human-readable contract; this binary is the executable check used by
 //! `cargo test` fixtures and by operators before committing evidence.
 //!
@@ -26,7 +26,7 @@ const PROBE_RESULTS: &[&str] = &[
     "limitations",
 ];
 
-const ENVIRONMENT_RECORDS: &[&str] = &[
+const ENV_RECORDS: &[&str] = &[
     "environment_id",
     "recorded_at",
     "os",
@@ -141,12 +141,12 @@ fn validate_probe_result(v: &Value) -> Vec<String> {
     errs
 }
 
-fn validate_environment_record(v: &Value) -> Vec<String> {
+fn validate_env_record(v: &Value) -> Vec<String> {
     let mut errs = Vec::new();
     let Some(obj) = v.as_object() else {
         return vec!["top level is not an object".to_string()];
     };
-    errs.extend(check_keys(obj, ENVIRONMENT_RECORDS, &["notes"]));
+    errs.extend(check_keys(obj, ENV_RECORDS, &["notes"]));
     for key in [
         "environment_id",
         "recorded_at",
@@ -195,10 +195,7 @@ fn validate_value(v: &Value) -> (String, Vec<String>) {
     if obj.is_some_and(|o| o.contains_key("probe_id")) {
         ("probe-result".to_string(), validate_probe_result(v))
     } else if obj.is_some_and(|o| o.contains_key("environment_id")) {
-        (
-            "environment-record".to_string(),
-            validate_environment_record(v),
-        )
+        ("env-record".to_string(), validate_env_record(v))
     } else {
         (
             "unknown".to_string(),
@@ -317,8 +314,8 @@ mod tests {
     }
 
     #[test]
-    fn valid_environment_record_passes() {
-        let text = fs::read_to_string(manifest_path("examples/environment.example.json")).unwrap();
+    fn valid_env_record_passes() {
+        let text = fs::read_to_string(manifest_path("examples/env.example.json")).unwrap();
         let v: Value = serde_json::from_str(&text).unwrap();
         let (_, errs) = validate_value(&v);
         assert!(errs.is_empty(), "unexpected errors: {errs:?}");
