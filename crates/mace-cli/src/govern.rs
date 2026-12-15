@@ -283,6 +283,55 @@ fn transfer_age_secs(marker: &Value, now: i64) -> Option<u64> {
         .map(|started| now.saturating_sub(started).max(0) as u64)
 }
 
+/// Deliveries still actionable on the marker (not consumed/failed/
+/// cancelled) — the same wait condition `governance::resolve_evaluating`
+/// uses for hook-driven boundaries.
+fn actionable_deliveries(ep: &Path, marker_id: &str) -> usize {
+    rpc(
+        ep,
+        methods::method::DELIVERY_LIST,
+        json!({"marker_id": marker_id}),
+    )
+    .ok()
+    .and_then(|r| r["deliveries"].as_array().cloned())
+    .map(|ds| {
+        ds.iter()
+            .filter(|d| {
+                !matches!(
+                    d["state"].as_str(),
+                    Some("consumed") | Some("failed") | Some("cancelled")
+                )
+            })
+            .count()
+    })
+    .unwrap_or(0)
+}
+
+/// Candidate-less Evaluating resolution (#453): park the marker in the
+/// TD-defined wait/failure state instead of churning forever. Actionable
+/// deliveries mean work is still in flight → Awaiting; nothing pending →
+/// Blocked for reconciliation. `force_wait` covers launch failures: a
+/// spawned worker may still bind late, which the Awaiting arm re-checks.
+fn park_without_candidate(ep: &Path, marker_id: &str, reason: &str, force_wait: bool) -> Value {
+    let event = if force_wait {
+        "wait_accepted"
+    } else {
+        crate::governance::evaluating_resolution(actionable_deliveries(ep, marker_id))
+    };
+    match marker_event(ep, marker_id, json!({"event": event})) {
+        Ok(_) => json!({
+            "marker_id": marker_id,
+            "action": if event == "wait_accepted" { "awaiting_no_candidate" } else { "blocked_no_candidate" },
+            "reason": reason,
+        }),
+        Err(_) => json!({
+            "marker_id": marker_id,
+            "action": "error",
+            "detail": format!("{event} rejected"),
+        }),
+    }
+}
+
 fn bearer_last_seen(ep: &Path, bearer_execution_id: Option<&str>) -> Option<Option<i64>> {
     let exec = bearer_execution_id?;
     rpc(
@@ -409,15 +458,28 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
             );
             let (pid, exec) = match candidate {
                 Some(c) => c,
-                None if !spec.dry_run => match launch_worker(ep, spec, marker_id) {
-                    Ok(c) => c,
-                    Err(_) => {
-                        return json!({"marker_id": marker_id, "action": "error", "detail": "no candidate and launch failed"});
+                None if spec.launch_command.is_some() && !spec.dry_run => {
+                    match launch_worker(ep, spec, marker_id) {
+                        Ok(c) => c,
+                        // Launch failed (spawn error or bind timeout): the
+                        // worker may still bind late, so resolve to the
+                        // defined wait/failure state instead of retrying
+                        // the same selection every pass (#453).
+                        Err(_) => {
+                            return park_without_candidate(ep, marker_id, "launch_failed", true);
+                        }
                     }
-                },
-                None => {
-                    return json!({"marker_id": marker_id, "action": "would_launch_and_transfer"});
                 }
+                None if spec.dry_run => {
+                    return json!({
+                        "marker_id": marker_id,
+                        "action": if spec.launch_command.is_some() { "would_launch_and_transfer" } else { "would_wait_or_block" },
+                    });
+                }
+                // No candidate and no autonomous restart configured:
+                // park in the TD-defined wait/failure state rather than
+                // churning Evaluating forever (#453).
+                None => return park_without_candidate(ep, marker_id, "no_candidate", false),
             };
             if spec.dry_run {
                 return json!({
@@ -525,6 +587,70 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
                 "action": "transferring",
                 "active_transfer_id": marker["active_transfer_id"],
                 "committed": marker["committed_transfer_id"].is_string(),
+            })
+        }
+        "awaiting" => {
+            // Wake governance only when the bearer shows no coordination
+            // activity; a heartbeating bearer owns its wait (e.g. finish
+            // awaiting evidence) and is left alone (#453).
+            let fresh_secs = spec
+                .bearer_stale_secs
+                .filter(|s| *s > 0)
+                .unwrap_or(spec.activate_timeout_secs);
+            let bearer_fresh = bearer_exec
+                .as_deref()
+                .and_then(|b| bearer_last_seen(ep, Some(b)).flatten())
+                .is_some_and(|seen| !bearer_stale(Some(seen), now_unix, fresh_secs));
+            if bearer_fresh {
+                return json!({"marker_id": marker_id, "action": "skip", "status": status});
+            }
+            // Condition change: a fresh bound candidate re-enters
+            // Evaluating for transfer selection on the next pass.
+            if let Some((pid, _exec)) = select_candidate(
+                ep,
+                bearer_exec.as_deref(),
+                spec.bearer_stale_secs.filter(|s| *s > 0),
+            ) {
+                if spec.dry_run {
+                    return json!({
+                        "marker_id": marker_id,
+                        "action": "would_wake_transfer",
+                        "to_participant": pid,
+                    });
+                }
+                return match marker_event(ep, marker_id, json!({"event": "reevaluation_required"}))
+                {
+                    Ok(_) => json!({
+                        "marker_id": marker_id,
+                        "action": "wake_candidate_available",
+                        "to_participant": pid,
+                    }),
+                    Err(_) => json!({
+                        "marker_id": marker_id,
+                        "action": "error",
+                        "detail": "reevaluation_required rejected",
+                    }),
+                };
+            }
+            // Still no candidate: keep waiting while deliveries remain
+            // actionable, otherwise resolve to Blocked.
+            if actionable_deliveries(ep, marker_id) == 0 {
+                if spec.dry_run {
+                    return json!({"marker_id": marker_id, "action": "would_block_no_candidate"});
+                }
+                return match marker_event(ep, marker_id, json!({"event": "no_safe_transition"})) {
+                    Ok(_) => json!({"marker_id": marker_id, "action": "blocked_no_candidate"}),
+                    Err(_) => json!({
+                        "marker_id": marker_id,
+                        "action": "error",
+                        "detail": "no_safe_transition rejected",
+                    }),
+                };
+            }
+            json!({
+                "marker_id": marker_id,
+                "action": "awaiting",
+                "reason": "no_candidate_deliveries_pending",
             })
         }
         other => json!({"marker_id": marker_id, "action": "skip", "status": other}),
