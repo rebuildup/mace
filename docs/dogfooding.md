@@ -1752,3 +1752,16 @@ proof 群で顕在化した未解決課題を順に潰した記録。
   必要になる旨を表示。**教訓: plugin bundle の内容を変える
   release ごとに codex 側の hook 再承認が必要** — bundle 更新と
   codex trust の関係は今後も運用上の注意点。
+
+## 30. 実開発課題 proof #525: bearer churn を越えた rescue worker 自律完遂（2026-12-15, marker `618df32f` closed gen 4）
+
+video-editor-concept #525（modular-foundation MF-01〜12 の受入条件×証跡対応分析）を対象に、goal 投入から成果達成までを製品経路のみで実施。worktree `/Users/rebui/work/vec-525`、branch `525`（release-0-4-0 起点）。
+
+- **Goal 開始**: `mace goal start` で marker `618df32f` を作成。bearer participant `b525…b1` / bearer execution `83503b55`。
+- **worker 4 名を `mace launch --requester-execution` で起動**: codex exec、opencode run（初回は OpenRouter credits 切れで死亡 → `nemotron-3.5-lightning-free` で再投入）、`devin -p`、および故意に存在しない binary を指定した decoy participant（起動失敗経路の観測用）。
+- **成果物**: `docs/verification/2026-12-15-mf-acceptance-mapping/` に mf-criteria / evidence-inventory / coverage-matrix / index の 4 ファイル。全 worker の delivery が `host_accepted` → `consumed`。
+- **bearer churn（gen 1→4）**: worker 群が activation window 内に終了し、committed transfer が連続 timeout。`govern tick --detach`（#439 の reconcile 経路）が `activation_failed_or_unknown` → Evaluating → fresh candidate 選定を自律反復し、gen 2 `a352a0b5` → gen 3 `afe68f9a` → gen 4 `23e03421` へ遷移。§28 で手動介入が必要だった wedge が完全自動で抜けた。
+- **rescue worker の自己合流**: bearer が移った後は `mace launch` が "only the current bearer may prepare participant executions" で正しく拒否（bearer なりすまし不可を確認）。そこで `devin -p` を手動 spawn し、session pointer + `participant current --participant`（#431 の freshest-pointer 解決）で `devin:single-rook` を participant `c525…c5` に自己 bind → candidate として gen 4 bearer に選出 → `activation_confirmed` を自律実行。
+- **bearer としての完遂**: 4 成果物を検証し、実際の誤り 3 件を修正（`theme-paper-composite.png` のパス、B03/B04/B05 証跡 directory の誤参照、index.md の陳腐化した未作成記述）。commit `45f8ddd` → 4 acceptance ref に unique run id で pass evidence 記録 → `goal finish` で **marker closed（gen 4）**。MF-08/09 は「部分的」、owner acceptance は PENDING のまま正直に記録。
+- **統合**: PR #526 → `release-0-4-0` merge（`42b9357`）、vec#525 close。引用証跡が 0-4-0 系に存在するため base は release-0-4-0（前例の 0-3-1 系分析 PR とは異なる判断）。
+- **教訓**: `bearer-stale-secs 300` / `activate-timeout-secs 120` は短命 worker 構成では bearer churn を誘発する。activation を確認できる寿命のある worker（rescue）を残す運用が有効。`mace launch` の bearer 限定 prepare は impersonation を防ぐ正しい境界として機能した。
