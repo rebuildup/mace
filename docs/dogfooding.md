@@ -1717,3 +1717,38 @@ release-0-0-3 head（#441/#442 merge 後）で vec#515 を対象に実施。
   `consumed` になった。異種ハーネスの「起動→失敗→自動復旧→
   別 harness への bearer 移譲→成果達成」は完全に実測できたが、
   全 worker が protocol を完遂する健全系の一発通しは未実施。
+
+## 29. 残存 wedge 2 件の修正と codex hook trust 失効の根本原因（2026-12-15）
+
+proof 群で顕在化した未解決課題を順に潰した記録。
+
+- **#444（PR #445）**: `mace launch` の `{prompt}` が spawn shell
+  で展開され backtick/`$()`/quote が worker 指示を破壊していた
+  （§28 で opencode を実際に殺した原因）。prompt を
+  `MACE_LAUNCH_PROMPT` env 経由に変更し、shell parsing を通らない
+  ことを byte-identical な e2e で確認。
+- **#436（PR #446）**: `transfer_selected` 適用後・commit 前に
+  driver が死ぬと marker が uncommitted `transferring` で永久停滞
+  していた（#439 は committed 側のみカバー）。`Marker.
+  transfer_started_at` を追加し、`activate_timeout` 超過で
+  `pre_commit_failure` → Evaluating → candidate 再選定まで自律
+  復旧。選択→commit は単一 RPC なので timeout 超過 = driver 死亡
+  と断定できる。e2e で wedge 再現→復旧→再 candidate 選定を確認。
+- **#434（PR #447）**: `codex exec` で mace-codex plugin の hook が
+  一貫 Failed となり session pointer が生成されない問題。
+  **根本原因は mace 側の bug ではなく codex の trust model**:
+  plugin hook の承認は `trusted_content_hash`（bundle 全体の
+  fingerprint、codex-rs `plugin_fingerprint.rs`）に紐づき、
+  #414 で bundle に `skills/mace-goal/SKILL.md` を追加した時点で
+  失効していた。非対話の `codex exec` は再承認プロンプトを出せない
+  ため hook が Failed になる。`--dangerously-bypass-hook-trust` で
+  全 hook Completed + pointer 生成を確認して断定し、config.toml の
+  `trusted_content_hash` を現行 fingerprint（codex アルゴリズムを
+  再実装して算出、実機で一致検証済み）へ更新して復旧。
+- **製品側の対応**: `mace plugin doctor --harness codex` が
+  codex と同一アルゴリズムで installed plugin を fingerprint し、
+  `trusted_content_hash` と不一致なら `hook trust stale` を警告。
+  `plugin install --harness codex` も将来の bundle 更新で再承認が
+  必要になる旨を表示。**教訓: plugin bundle の内容を変える
+  release ごとに codex 側の hook 再承認が必要** — bundle 更新と
+  codex trust の関係は今後も運用上の注意点。
