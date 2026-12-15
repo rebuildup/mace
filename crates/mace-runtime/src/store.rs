@@ -363,6 +363,7 @@ impl SqliteStore {
         &self,
         status: Option<MarkerStatus>,
         bearer_execution_id: Option<ExecutionId>,
+        anchor_source_ref: Option<&str>,
     ) -> Result<Vec<MarkerId>, StoreError> {
         let c = self.lock()?;
         let mut sql = String::from("SELECT marker_id FROM markers");
@@ -372,6 +373,9 @@ impl SqliteStore {
         }
         if bearer_execution_id.is_some() {
             conds.push("bearer_execution_id=?");
+        }
+        if anchor_source_ref.is_some() {
+            conds.push("json_extract(objective_anchor, '$.source_ref')=?");
         }
         if !conds.is_empty() {
             sql.push_str(" WHERE ");
@@ -383,12 +387,16 @@ impl SqliteStore {
             .map(|s| serde_json::to_string(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
             .transpose()?;
         let bearer = bearer_execution_id.map(|b| b.to_string());
+        let anchor_ref = anchor_source_ref.map(str::to_string);
         let mut params: Vec<&dyn rusqlite::ToSql> = Vec::new();
         if let Some(s) = &status_json {
             params.push(s);
         }
         if let Some(b) = &bearer {
             params.push(b);
+        }
+        if let Some(r) = &anchor_ref {
+            params.push(r);
         }
         let rows = stmt
             .query_map(rusqlite::params_from_iter(params), |r| {

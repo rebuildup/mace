@@ -486,6 +486,11 @@ pub struct AdminMarkerListParams {
     /// `bearer_execution_id` matches.
     #[serde(default)]
     pub bearer_execution_id: Option<ExecutionId>,
+    /// Optional ObjectiveAnchor `source_ref` filter (#375): markers whose
+    /// anchor was derived from the same source (e.g. a goal digest), used
+    /// for idempotent goal entry.
+    #[serde(default)]
+    pub anchor_source_ref: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

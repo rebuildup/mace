@@ -313,7 +313,11 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
         methods::method::ADMIN_MARKER_LIST => {
             let p: AdminMarkerListParams = parse(params)?;
             let markers = store
-                .list_markers(p.status, p.bearer_execution_id)
+                .list_markers(
+                    p.status,
+                    p.bearer_execution_id,
+                    p.anchor_source_ref.as_deref(),
+                )
                 .map_err(store_err)?;
             Ok(serde_json::to_value(AdminMarkerListResult { markers }).unwrap())
         }
@@ -1795,6 +1799,51 @@ mod tests {
         )
         .unwrap();
         assert_eq!(all["markers"].as_array().unwrap().len(), 2);
+    }
+
+    /// `admin.marker.list` `anchor_source_ref` finds markers derived from
+    /// the same goal source for idempotent goal entry (#375).
+    #[test]
+    fn marker_list_filters_by_anchor_source_ref() {
+        let (store, _mid) = store_with_marker();
+        let anchor = |source_ref: &str| {
+            serde_json::json!({
+                "source_kind": "goal",
+                "source_ref": source_ref,
+                "revision": "1",
+                "content_digest": format!("sha256:{}", "0".repeat(64)),
+                "acceptance_refs": [],
+            })
+        };
+        let mut ids = Vec::new();
+        for src in ["goal:aaa", "goal:bbb"] {
+            let res = call(
+                &store,
+                methods::method::ADMIN_MARKER_CREATE,
+                serde_json::json!({"marker": {"objective_anchor": anchor(src), "policy_ref": "test"}}),
+            )
+            .unwrap();
+            ids.push(res["marker_id"].as_str().unwrap().to_string());
+        }
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({"anchor_source_ref": "goal:aaa"}),
+        )
+        .unwrap();
+        let markers = res["markers"].as_array().unwrap();
+        assert_eq!(markers.len(), 1);
+        assert_eq!(markers[0].as_str().unwrap(), ids[0]);
+
+        // Unknown source_ref matches nothing; unfiltered still returns all.
+        let none = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({"anchor_source_ref": "goal:zzz"}),
+        )
+        .unwrap();
+        assert!(none["markers"].as_array().unwrap().is_empty());
     }
 
     /// `admin.participant.list` enumerates registered participants (#384).
