@@ -100,7 +100,12 @@ pub fn connect(endpoint_path: &Path) -> Result<TcpStream, ConnectError> {
             Ok(stream)
         }
         Err(e) => {
-            if !pid_alive(info.pid) {
+            // Stale requires positive evidence: a refused/failed connect
+            // plus a pid probe that *ran* and reported the process dead.
+            // Sandboxed agent shells can deny both the TCP connect and the
+            // `kill -0` probe — reporting "stale endpoint" there is a false
+            // positive while the authority is healthy (#438).
+            if pid_state(info.pid) == Some(false) {
                 return Err(ConnectError::StaleEndpoint(format!(
                     "endpoint pid {} is not running",
                     info.pid
@@ -146,12 +151,25 @@ fn read_endpoint(path: &Path) -> Result<EndpointInfo, ConnectError> {
 /// Best-effort local process liveness probe used by endpoint validation
 /// and launch reconciliation (#376).
 pub fn pid_alive(pid: u32) -> bool {
+    match pid_state(pid) {
+        Some(alive) => alive,
+        // unix probe spawn denied → dead (unchanged); platforms without a
+        // probe stay advisory-alive.
+        None => !cfg!(unix),
+    }
+}
+
+/// Tri-state liveness probe: `Some(alive)` when the probe ran,
+/// `None` when it could not (e.g. sandbox denies the `kill` spawn).
+/// `connect` needs the distinction — an unavailable probe is not proof
+/// of a dead endpoint (#438).
+fn pid_state(pid: u32) -> Option<bool> {
     #[cfg(unix)]
     {
         // Linux: /proc needs no external binary (minimal containers may
         // lack procps, so `kill -0` is not reliable there).
         if Path::new("/proc").is_dir() {
-            return Path::new(&format!("/proc/{pid}")).exists();
+            return Some(Path::new(&format!("/proc/{pid}")).exists());
         }
         // Other unixes (macOS): `kill -0` semantics via the kill binary.
         let rc = std::process::Command::new("kill")
@@ -159,19 +177,22 @@ pub fn pid_alive(pid: u32) -> bool {
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status();
-        matches!(rc, Ok(s) if s.success())
+        match rc {
+            Ok(s) => Some(s.success()),
+            Err(_) => None,
+        }
     }
     #[cfg(windows)]
     {
         // OpenProcess probe is heavier than the TCP connect the caller
         // performs anyway; treat the pid check as advisory on Windows.
         let _ = pid;
-        true
+        None
     }
     #[cfg(not(any(unix, windows)))]
     {
         let _ = pid;
-        true
+        None
     }
 }
 
