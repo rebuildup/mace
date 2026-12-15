@@ -306,54 +306,91 @@ async function sessionContext(deadline: number, sessionRef?: unknown): Promise<{
   return { text: parts.join(" "), shown: dn.shown }
 }
 
-// Ancestor pids of this plugin host process, nearest first, including the
-// host pid itself — the same "session host and its ancestors" set the Rust
-// hook records from its parent chain (#432). Empty when the platform cannot
-// provide a process table; such pointers never match a caller.
-function ancestorPids(): number[] {
+// Process-table row reduced to what session identity proofs need.
+// Mirrors ProcInfo in crates/mace-cli/src/hook/session_pointer.rs.
+type ProcRow = { pid: number; ppid: number; command: string; started: string }
+
+// One snapshot of the process table: pid -> row. Empty where the
+// platform cannot provide one; such pointers never match a caller.
+function processSnapshot(): Map<number, ProcRow> {
+  const map = new Map<number, ProcRow>()
   try {
     if (process.platform === "win32") {
-      const script = `$map=@{}; Get-CimInstance Win32_Process | ForEach-Object { $map[[uint32]$_.ProcessId]=[uint32]$_.ParentProcessId }; $cur=[uint32]${process.pid}; $out=New-Object System.Collections.Generic.List[uint32]; $out.Add($cur); $seen=@{}; while($cur -gt 0 -and -not $seen.ContainsKey($cur)){ $seen[$cur]=$true; if(-not $map.ContainsKey($cur)){break}; $pp=$map[$cur]; if($pp -gt 0 -and $pp -ne $cur){$out.Add($pp)}; $cur=$pp }; ($out -join ',')`
+      const script = `Get-CimInstance Win32_Process | ForEach-Object { [pscustomobject]@{ pid=[uint32]$_.ProcessId; ppid=[uint32]$_.ParentProcessId; started=$_.CreationDate.ToString('o'); command=($_.CommandLine ?? $_.Name ?? '') } } | ConvertTo-Json -Compress`
       for (const shell of ["powershell", "pwsh"]) {
         const r = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", script], {
           encoding: "utf8",
-          timeout: 5000,
+          timeout: 8000,
+          maxBuffer: 64 * 1024 * 1024,
         })
         if (r.status === 0 && r.stdout) {
-          const chain = r.stdout
-            .trim()
-            .split(",")
-            .map((s) => parseInt(s.trim(), 10))
-            .filter((n) => Number.isInteger(n) && n > 0)
-            .slice(0, 32)
-          if (chain.length > 0) return chain
+          const rows = JSON.parse(r.stdout)
+          for (const row of Array.isArray(rows) ? rows : [rows]) {
+            const pid = Number(row.pid)
+            if (Number.isInteger(pid) && pid > 0) {
+              map.set(pid, {
+                pid,
+                ppid: Number(row.ppid) || 0,
+                command: String(row.command ?? ""),
+                started: String(row.started ?? ""),
+              })
+            }
+          }
+          if (map.size > 0) return map
         }
       }
-      return []
+      return map
     }
-    const r = spawnSync("ps", ["-eo", "pid=,ppid="], { encoding: "utf8", timeout: 5000 })
-    if (r.status !== 0 || !r.stdout) return []
-    const ppidOf = new Map<number, number>()
+    const r = spawnSync("ps", ["-eo", "pid=,ppid=,lstart=,command="], {
+      encoding: "utf8",
+      timeout: 5000,
+    })
+    if (r.status !== 0 || !r.stdout) return map
     for (const line of r.stdout.split("\n")) {
       const cols = line.trim().split(/\s+/)
-      if (cols.length >= 2) {
-        const p = Number(cols[0])
-        const pp = Number(cols[1])
-        if (Number.isInteger(p) && Number.isInteger(pp)) ppidOf.set(p, pp)
-      }
+      if (cols.length < 8) continue
+      const pid = Number(cols[0])
+      const ppid = Number(cols[1])
+      if (!Number.isInteger(pid) || !Number.isInteger(ppid)) continue
+      // lstart is five fields: weekday month day hh:mm:ss year.
+      const started = cols.slice(2, 7).join(" ")
+      map.set(pid, { pid, ppid, command: cols.slice(7).join(" "), started })
     }
-    const chain = [process.pid]
-    const seen = new Set<number>([process.pid])
-    let cur = ppidOf.get(process.pid)
-    while (cur !== undefined && cur > 0 && !seen.has(cur) && chain.length < 32) {
-      chain.push(cur)
-      seen.add(cur)
-      cur = ppidOf.get(cur)
-    }
-    return chain
-  } catch {
-    return []
+  } catch { /* process table unavailable */ }
+  return map
+}
+
+// Ancestor rows of this plugin host process including the host itself,
+// nearest first — the same "session host and its ancestors" set the Rust
+// hook records from its parent chain (#432). Empty when the platform
+// cannot provide a process table; such pointers never match a caller.
+function ancestorProcs(): ProcRow[] {
+  const snap = processSnapshot()
+  const chain: ProcRow[] = []
+  const seen = new Set<number>()
+  let cur = snap.get(process.pid)
+  let guard = 0
+  while (cur && cur.ppid > 0 && !seen.has(cur.ppid) && guard < 32) {
+    const parent = snap.get(cur.ppid)
+    if (!parent) break
+    chain.push(parent)
+    seen.add(parent.pid)
+    cur = parent
+    guard++
   }
+  // Include the host itself first: for opencode the plugin host may BE
+  // the session process (in-process plugin), matching the Rust hook's
+  // parent-chain convention only when the host is not the harness.
+  const self = snap.get(process.pid)
+  return self ? [self, ...chain] : chain
+}
+
+// The session host among the plugin's own process ancestry: nearest
+// command-line match for "opencode". When sessions share one server
+// process every pointer records the same host and callers resolve
+// Ambiguous — the safe refusal (#432).
+function sessionHost(procs: ProcRow[]): ProcRow | undefined {
+  return procs.find((p) => p.command.toLowerCase().includes("opencode"))
 }
 
 // Session pointer files let `mace participant current` discover this
@@ -367,14 +404,16 @@ function writeSessionPointer(sessionRef: string): void {
       .update(`opencode\0${sessionRef}`)
       .digest("hex")
       .slice(0, 8)
-    const ancestors = ancestorPids()
+    const procs = ancestorProcs()
+    const host = sessionHost(procs)
     const pointer = {
       session_namespace: "opencode",
       session_ref: sessionRef,
       ...(process.env.MACE_PARTICIPANT_ID
         ? { participant_id: process.env.MACE_PARTICIPANT_ID }
         : {}),
-      ...(ancestors.length > 0 ? { ancestor_pids: ancestors } : {}),
+      ...(procs.length > 0 ? { ancestor_pids: procs.map((p) => p.pid) } : {}),
+      ...(host ? { session_pid: host.pid, session_started: host.started } : {}),
       updated_at: Math.floor(Date.now() / 1000),
     }
     fs.mkdirSync(dir, { recursive: true })
