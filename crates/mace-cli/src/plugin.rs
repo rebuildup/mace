@@ -14,7 +14,7 @@ use std::time::Duration;
 pub enum PluginCmd {
     /// Generate plugin bundles for one or all harnesses.
     Pack {
-        /// Harness: claude-code, codex, opencode, or all.
+        /// Harness: claude-code, codex, opencode, devin, or all.
         #[arg(long, default_value = "all")]
         harness: String,
         /// Output directory.
@@ -23,7 +23,7 @@ pub enum PluginCmd {
     },
     /// Install the plugin into a harness via its native mechanism.
     Install {
-        /// Harness: claude-code, codex, or opencode.
+        /// Harness: claude-code, codex, opencode, or devin.
         #[arg(long)]
         harness: String,
         /// Bundle source dir (default: packed to the mace plugin cache).
@@ -38,7 +38,7 @@ pub enum PluginCmd {
     },
     /// Remove the mace plugin from a harness.
     Remove {
-        /// Harness: claude-code, codex, or opencode.
+        /// Harness: claude-code, codex, opencode, or devin.
         #[arg(long)]
         harness: String,
     },
@@ -86,6 +86,23 @@ const BUNDLE: &[(&str, &str)] = &[
 ];
 
 const OPENCODE_PLUGIN: &str = include_str!("../assets/opencode.ts");
+
+/// Devin plugin bundle: the packed directory IS the plugin root
+/// (`.devin-plugin/plugin.json` + `hooks.json` + `skills/`).
+const DEVIN_BUNDLE: &[(&str, &str)] = &[
+    (
+        ".devin-plugin/plugin.json",
+        include_str!("../assets/bundle/devin/plugin.json"),
+    ),
+    (
+        "hooks.json",
+        include_str!("../assets/bundle/devin/hooks.json"),
+    ),
+    (
+        "skills/mace-goal/SKILL.md",
+        include_str!("../assets/bundle/mace-goal-skill.md"),
+    ),
+];
 const OPENCODE_BIN_LINE: &str = "const MACE_BIN_DEFAULT = \"\" // MACE_BIN_DEFAULT";
 
 /// Render the opencode plugin with the installing binary pinned as its default
@@ -128,6 +145,7 @@ fn cli_version() -> &'static str {
 fn bundle_file(rel: &str) -> Option<&'static str> {
     BUNDLE
         .iter()
+        .chain(DEVIN_BUNDLE.iter())
         .find(|(path, _)| *path == rel)
         .map(|(_, content)| *content)
 }
@@ -154,9 +172,10 @@ fn harnesses(filter: Option<&str>) -> Vec<&'static str> {
         Some("claude-code") => vec!["claude-code"],
         Some("codex") => vec!["codex"],
         Some("opencode") => vec!["opencode"],
-        Some("all") | None => vec!["claude-code", "codex", "opencode"],
+        Some("devin") => vec!["devin"],
+        Some("all") | None => vec!["claude-code", "codex", "opencode", "devin"],
         Some(other) => {
-            eprintln!("error: unknown harness '{other}' (claude-code|codex|opencode|all)");
+            eprintln!("error: unknown harness '{other}' (claude-code|codex|opencode|devin|all)");
             std::process::exit(2);
         }
     }
@@ -164,6 +183,17 @@ fn harnesses(filter: Option<&str>) -> Vec<&'static str> {
 
 fn write_bundle(out: &Path) -> std::io::Result<()> {
     for (rel, content) in BUNDLE {
+        let path = out.join(rel);
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::write(&path, content)?;
+    }
+    Ok(())
+}
+
+fn write_devin_bundle(out: &Path) -> std::io::Result<()> {
+    for (rel, content) in DEVIN_BUNDLE {
         let path = out.join(rel);
         if let Some(parent) = path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -266,6 +296,8 @@ fn pack_one(h: &str, out: &Path) -> Result<(), String> {
             std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
             std::fs::write(dir.join("mace.ts"), OPENCODE_PLUGIN).map_err(|e| e.to_string())
         }
+        // The output dir itself is the Devin plugin root.
+        "devin" => write_devin_bundle(out).map_err(|e| e.to_string()),
         _ => Err(format!("unsupported harness '{h}'")),
     }
 }
@@ -306,6 +338,19 @@ fn ensure_bundle(source: Option<PathBuf>) -> Result<PathBuf, String> {
     let cache = plugin_cache_dir();
     write_bundle(&cache).map_err(|e| e.to_string())?;
     Ok(cache)
+}
+
+fn devin_bundle_dir() -> PathBuf {
+    plugin_cache_dir().join("devin")
+}
+
+fn ensure_devin_bundle(source: Option<PathBuf>) -> Result<PathBuf, String> {
+    if let Some(s) = source {
+        return Ok(s);
+    }
+    let dir = devin_bundle_dir();
+    write_devin_bundle(&dir).map_err(|e| e.to_string())?;
+    Ok(dir)
 }
 
 fn marketplace_add(dir: &str, tool: &str) {
@@ -418,9 +463,55 @@ fn install(harness: &str, source: Option<PathBuf>, json_out: bool) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
+        "devin" => {
+            if !which("devin") {
+                eprintln!("error: devin CLI not found on PATH");
+                return ExitCode::FAILURE;
+            }
+            let dir = match ensure_devin_bundle(source) {
+                Ok(d) => d,
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            };
+            // --local keeps the install machine-scoped: the bundle is a local
+            // path, so recording it in the personal (cloud-synced) manifest
+            // would not be fetchable by cloud sessions anyway, and the mace
+            // authority is local to this machine.
+            match run_tool(
+                "devin",
+                &[
+                    "plugins",
+                    "install",
+                    "--local",
+                    &dir.to_string_lossy(),
+                    "-y",
+                ],
+            ) {
+                Ok(o) => {
+                    if json_out {
+                        println!(
+                            "{}",
+                            serde_json::to_string_pretty(
+                                &serde_json::json!({"installed": "devin/mace", "output": o})
+                            )
+                            .unwrap()
+                        );
+                    } else {
+                        println!("installed mace plugin for devin (--local)");
+                    }
+                    ExitCode::SUCCESS
+                }
+                Err(e) => {
+                    eprintln!("error: devin plugins install: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
         other => {
             eprintln!(
-                "error: unsupported harness '{other}' for install (claude-code|codex|opencode)"
+                "error: unsupported harness '{other}' for install (claude-code|codex|opencode|devin)"
             );
             ExitCode::FAILURE
         }
@@ -460,6 +551,20 @@ fn list(harness: Option<&str>, json_out: bool) -> ExitCode {
                     format!("installed: {}", p.display())
                 } else {
                     "not installed".into()
+                }
+            }
+            "devin" => {
+                if which("devin") {
+                    run_tool("devin", &["plugins", "list"])
+                        .map(|o| {
+                            o.lines()
+                                .filter(|l| l.contains("mace"))
+                                .collect::<Vec<_>>()
+                                .join("\n")
+                        })
+                        .unwrap_or_else(|e| format!("error: {e}"))
+                } else {
+                    "devin CLI not found".into()
                 }
             }
             _ => unreachable!(),
@@ -517,6 +622,19 @@ fn remove(harness: &str) -> ExitCode {
                 println!("not installed");
             }
         }
+        "devin" => {
+            if !which("devin") {
+                eprintln!("error: devin CLI not found");
+                return ExitCode::FAILURE;
+            }
+            match run_tool("devin", &["plugins", "remove", "mace", "--local", "-y"]) {
+                Ok(_) => println!("uninstalled mace plugin (devin, local)"),
+                Err(e) => {
+                    eprintln!("error: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+        }
         other => {
             eprintln!("error: unsupported harness '{other}'");
             return ExitCode::FAILURE;
@@ -532,6 +650,7 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
         let plugin_version = match h {
             "claude-code" => bundle_version("mace-claude/.claude-plugin/plugin.json"),
             "codex" => bundle_version("mace-codex/.codex-plugin/plugin.json"),
+            "devin" => bundle_version(".devin-plugin/plugin.json"),
             _ => None,
         };
         let note = skew_note(plugin_version.as_deref());
@@ -584,6 +703,20 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                 };
                 skewed |= stale;
                 (which("opencode"), state)
+            }
+            "devin" => {
+                let cli = which("devin");
+                let probe = run_tool("devin", &["plugins", "list"]);
+                let installed = cli && probe.as_ref().map(|o| o.contains("mace")).unwrap_or(false);
+                let state = match (cli, installed) {
+                    (true, true) => "plugin installed".to_string(),
+                    (true, false) => match &probe {
+                        Err(e) => format!("cli present, plugin probe failed: {e}"),
+                        _ => "cli present, plugin not detected".to_string(),
+                    },
+                    (false, _) => "cli not found".to_string(),
+                };
+                (cli, format!("{state}{note}"))
             }
             _ => unreachable!(),
         };
