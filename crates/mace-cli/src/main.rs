@@ -713,12 +713,21 @@ fn participant_current(
                 return ExitCode::from(2);
             }
         },
-        None => match session_coords_from_pointers(ep) {
-            Some(coords) => coords,
-            None => {
+        None => match resolve_session_pointer(ep) {
+            PointerResolution::Unique(ns, sr) => (ns, sr),
+            PointerResolution::NoPointers | PointerResolution::Unmatched => {
                 eprintln!(
-                    "error: no mace session pointer found; run inside a hooked harness session or pass --session <namespace>:<session_ref>"
+                    "error: cannot identify this session — no hook session pointer proves the caller; run inside a hooked harness session or pass --session <namespace>:<session_ref>"
                 );
+                return ExitCode::from(2);
+            }
+            PointerResolution::Ambiguous(candidates) => {
+                eprintln!(
+                    "error: cannot prove which session is yours — several sessions share this harness process; pass --session <namespace>:<session_ref>:"
+                );
+                for (ns, sr) in candidates {
+                    eprintln!("  {ns}:{sr}");
+                }
                 return ExitCode::from(2);
             }
         },
@@ -779,33 +788,51 @@ fn participant_current(
     }
 }
 
-/// Session coordinates from hook-written pointers, or `None` when no
-/// pointer is recorded. Stale pointers accumulate across sessions in the
-/// same project, so "multiple" is the common case rather than true
-/// ambiguity: the caller's context hook rewrites its pointer on every
-/// model dispatch, making it the freshest entry. Pick it and say so,
-/// instead of forcing a manual --session dance.
-fn session_coords_from_pointers(ep: &Path) -> Option<(String, String)> {
+/// Outcome of resolving the caller's own session from hook-written
+/// pointers (#432).
+enum PointerResolution {
+    /// No pointer files recorded at all.
+    NoPointers,
+    /// Pointers exist but none prove this caller's ancestry — the caller
+    /// is outside every recorded session (plain shell, dead session, or
+    /// pre-upgrade pointer without ancestry).
+    Unmatched,
+    /// Several sessions share the caller's harness ancestry; any choice
+    /// would mis-attribute, so callers must refuse or take an explicit
+    /// --session/--participant.
+    Ambiguous(Vec<(String, String)>),
+    /// Exactly one session's hook ancestry proves the caller.
+    Unique(String, String),
+}
+
+/// Resolve which recorded session the calling process belongs to. Proof
+/// is process ancestry, never recency: the hook subprocess and the
+/// caller's `mace` invocation share the harness process as a common
+/// ancestor, so `resolve_caller` picks the pointer with the strongest
+/// overlap and refuses ties (#432). Timestamps, binding order and
+/// "first seen" are not identity.
+fn resolve_session_pointer(ep: &Path) -> PointerResolution {
     let pointers = hook::session_pointer::scan(ep);
-    match pointers.len() {
-        0 => None,
-        1 => Some((
-            pointers[0].session_namespace.clone(),
-            pointers[0].session_ref.clone(),
-        )),
-        _ => {
-            let newest = pointers
-                .iter()
-                .max_by_key(|p| p.updated_at)
-                .expect("non-empty");
-            eprintln!(
-                "warning: {} mace sessions recorded; using most recently active {}:{}",
-                pointers.len(),
-                newest.session_namespace,
-                newest.session_ref
-            );
-            Some((newest.session_namespace.clone(), newest.session_ref.clone()))
+    if pointers.is_empty() {
+        return PointerResolution::NoPointers;
+    }
+    match hook::session_pointer::resolve_caller(&pointers, &hook::session_pointer::ancestor_pids())
+    {
+        hook::session_pointer::CallerMatch::NoMatch => PointerResolution::Unmatched,
+        hook::session_pointer::CallerMatch::Unique(i) => {
+            let p = &pointers[i];
+            PointerResolution::Unique(p.session_namespace.clone(), p.session_ref.clone())
         }
+        hook::session_pointer::CallerMatch::Ambiguous(idxs) => PointerResolution::Ambiguous(
+            idxs.iter()
+                .map(|i| {
+                    (
+                        pointers[*i].session_namespace.clone(),
+                        pointers[*i].session_ref.clone(),
+                    )
+                })
+                .collect(),
+        ),
     }
 }
 
@@ -818,12 +845,21 @@ fn session_coords_from_pointers(ep: &Path) -> Option<(String, String)> {
 fn bearer_from_session_pointer(
     ep: &Path,
 ) -> Result<(mace_core::ids::ParticipantId, Option<(String, String)>), ExitCode> {
-    let (namespace, session_ref) = match session_coords_from_pointers(ep) {
-        Some(coords) => coords,
-        None => {
+    let (namespace, session_ref) = match resolve_session_pointer(ep) {
+        PointerResolution::Unique(ns, sr) => (ns, sr),
+        PointerResolution::NoPointers | PointerResolution::Unmatched => {
             eprintln!(
                 "error: bearer participant required — pass --participant <uuid>, set MACE_PARTICIPANT_ID, or run inside a hooked harness session"
             );
+            return Err(ExitCode::from(2));
+        }
+        PointerResolution::Ambiguous(candidates) => {
+            eprintln!(
+                "error: cannot prove which session is yours — several sessions share this harness process; pass --participant <uuid>:"
+            );
+            for (ns, sr) in candidates {
+                eprintln!("  {ns}:{sr}");
+            }
             return Err(ExitCode::from(2));
         }
     };
@@ -878,9 +914,8 @@ fn session_touch(ep: &Path, json_out: bool) -> ExitCode {
     let pid = std::env::var("MACE_PARTICIPANT_ID")
         .ok()
         .filter(|s| !s.trim().is_empty())
-        .or_else(|| {
-            let (namespace, session_ref) = session_coords_from_pointers(ep)?;
-            rpc(
+        .or_else(|| match resolve_session_pointer(ep) {
+            PointerResolution::Unique(namespace, session_ref) => rpc(
                 ep,
                 methods::method::ADMIN_SESSION_RESOLVE,
                 json!({
@@ -889,7 +924,8 @@ fn session_touch(ep: &Path, json_out: bool) -> ExitCode {
                 }),
             )
             .ok()
-            .and_then(|r| r["binding"]["participant_id"].as_str().map(str::to_string))
+            .and_then(|r| r["binding"]["participant_id"].as_str().map(str::to_string)),
+            _ => None,
         });
     let Some(pid) = pid else {
         eprintln!(
@@ -1109,8 +1145,26 @@ fn main() -> ExitCode {
                     )
                 });
                 // Default originator attribution to the harness participant
-                // identity injected by `mace hook` (MACE_PARTICIPANT_ID).
-                let from = from.or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok());
+                // identity injected by `mace hook` (MACE_PARTICIPANT_ID),
+                // then to the session pointer's bound participant when the
+                // caller's session is provably unique (#432). Ambiguous or
+                // unmatched pointers leave originator unset rather than
+                // mis-attribute the delivery to another session.
+                let from = from
+                    .or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok())
+                    .or_else(|| match resolve_session_pointer(&ep) {
+                        PointerResolution::Unique(ns, sr) => rpc(
+                            &ep,
+                            methods::method::ADMIN_SESSION_RESOLVE,
+                            json!({
+                                "session_namespace": ns,
+                                "session_ref": sr,
+                            }),
+                        )
+                        .ok()
+                        .and_then(|r| r["binding"]["participant_id"].as_str().map(str::to_string)),
+                        _ => None,
+                    });
                 let originator = match from {
                     Some(f) => match f.parse::<mace_core::ids::ParticipantId>() {
                         Ok(pid) => Some(json!(pid)),

@@ -371,6 +371,17 @@ pub fn session_start(namespace: Option<&str>) {
 pub fn prompt_submit(namespace: Option<&str>) {
     let input = read_stdin();
     let participant = self_participant();
+    // Refresh the session pointer every turn: it carries the hook
+    // process ancestry used to prove caller identity (#432), and keeps
+    // pre-upgrade pointers current without waiting for a new session.
+    if let Some((ns, sr)) = session_coords(namespace, &input) {
+        session_pointer::write(
+            &endpoint(),
+            ns,
+            sr,
+            participant.map(|p| p.to_string()).as_deref(),
+        );
+    }
     let prompt = input
         .pointer("/prompt")
         .and_then(Value::as_str)
