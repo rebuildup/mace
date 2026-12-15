@@ -1052,10 +1052,7 @@ mod tests {
         );
         // No trust entries -> nothing to compare.
         std::fs::write(&cfg, "[plugins.\"mace-codex@mace\"]\nenabled = true\n").unwrap();
-        assert_eq!(
-            codex_hook_trust_stale(plugin.parent().unwrap(), &cfg),
-            None
-        );
+        assert_eq!(codex_hook_trust_stale(plugin.parent().unwrap(), &cfg), None);
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
