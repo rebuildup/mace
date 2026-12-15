@@ -224,10 +224,22 @@ fn session_host(ancestors: &[ProcInfo], namespace: &str) -> Option<ProcInfo> {
         .cloned()
 }
 
+/// Whether a live process command line still looks like the harness
+/// that owns `namespace`. Re-checked at resolve time so a pointer
+/// keyed on shared infrastructure (or a recycled pid now running
+/// something else) cannot pass as a session host.
+fn command_matches_namespace(command: &str, namespace: &str) -> bool {
+    let cmd = command.to_lowercase();
+    host_patterns(namespace)
+        .iter()
+        .any(|p| cmd.contains(p.as_str()))
+}
+
 /// Pick the pointer whose recorded session host is a verified ancestor
 /// of the caller. Proof is descent from the exact harness process —
 /// pid AND start timestamp must both match a live ancestor of the
-/// caller — never ancestor counting: shared server/root pids are
+/// caller, and that ancestor's command line must still match the
+/// namespace — never ancestor counting: shared server/root pids are
 /// infrastructure and cannot identify a session (#432). Pointers
 /// without `session_pid` (pre-upgrade hooks, platforms without a
 /// process table, harnesses whose host process is unrecognizable)
@@ -238,7 +250,11 @@ pub fn resolve_caller(pointers: &[SessionPointer], caller: &[ProcInfo]) -> Calle
         let (Some(sp), Some(ss)) = (pointer.session_pid, pointer.session_started.as_deref()) else {
             continue;
         };
-        if caller.iter().any(|a| a.pid == sp && a.started == ss) {
+        if caller.iter().any(|a| {
+            a.pid == sp
+                && a.started == ss
+                && command_matches_namespace(&a.command, &pointer.session_namespace)
+        }) {
             winners.push(i);
         }
     }
@@ -466,6 +482,20 @@ mod tests {
         ];
         let pointers = vec![pointer("codex", "sess-b", Some((201, START_B)))];
         assert_eq!(resolve_caller(&pointers, &caller), CallerMatch::NoMatch);
+    }
+
+    #[test]
+    fn resolve_rejects_pointer_keyed_on_infrastructure_pid() {
+        // A pointer (corrupt or forged) claiming a shared ancestor —
+        // here launchd pid 1 — as its session host must not match:
+        // pid+start coincide with a caller ancestor, but the command
+        // line is not the harness, so it proves nothing.
+        let pointers = vec![pointer(
+            "codex",
+            "evil",
+            Some((1, "Mon Dec 14 20:11:54 2025")),
+        )];
+        assert_eq!(resolve_caller(&pointers, &caller_a()), CallerMatch::NoMatch);
     }
 
     #[test]
