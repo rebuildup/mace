@@ -35,16 +35,19 @@ pub enum BoundaryAction {
 }
 
 /// Decision for one Active marker at a term boundary. `status` is the
-/// wire form (snake_case); non-active markers are skipped.
+/// wire form (snake_case); non-active markers are skipped. TD §9: past
+/// the soft deadline the boundary evaluates instead of mechanically
+/// renewing; the hard deadline is enforced by `mace govern tick`.
 pub fn boundary_action(
     status: &str,
     consecutive_terms: u64,
     max_consecutive_terms: u64,
+    soft_deadline_passed: bool,
 ) -> BoundaryAction {
     if status != "active" {
         return BoundaryAction::Skip;
     }
-    if consecutive_terms >= max_consecutive_terms {
+    if consecutive_terms >= max_consecutive_terms || soft_deadline_passed {
         BoundaryAction::Reevaluate
     } else {
         BoundaryAction::Renew
@@ -139,7 +142,14 @@ fn apply_marker_boundary(marker_id: &str, deadline: Instant) {
     let max_terms = marker["term_budget"]["max_consecutive_terms"]
         .as_u64()
         .unwrap_or(u64::MAX);
-    match boundary_action(status, consecutive_terms, max_terms) {
+    let now_unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let soft_deadline_passed = marker["current_term"]["soft_deadline"]
+        .as_i64()
+        .is_some_and(|d| now_unix > d);
+    match boundary_action(status, consecutive_terms, max_terms, soft_deadline_passed) {
         BoundaryAction::Skip => {}
         BoundaryAction::Renew => apply_event(
             marker_id,
@@ -190,14 +200,34 @@ mod tests {
 
     #[test]
     fn boundary_renews_active_under_cap() {
-        assert_eq!(boundary_action("active", 1, 8), BoundaryAction::Renew);
-        assert_eq!(boundary_action("active", 7, 8), BoundaryAction::Renew);
+        assert_eq!(
+            boundary_action("active", 1, 8, false),
+            BoundaryAction::Renew
+        );
+        assert_eq!(
+            boundary_action("active", 7, 8, false),
+            BoundaryAction::Renew
+        );
     }
 
     #[test]
     fn boundary_forces_reevaluation_at_cap() {
-        assert_eq!(boundary_action("active", 8, 8), BoundaryAction::Reevaluate);
-        assert_eq!(boundary_action("active", 9, 8), BoundaryAction::Reevaluate);
+        assert_eq!(
+            boundary_action("active", 8, 8, false),
+            BoundaryAction::Reevaluate
+        );
+        assert_eq!(
+            boundary_action("active", 9, 8, false),
+            BoundaryAction::Reevaluate
+        );
+    }
+
+    #[test]
+    fn boundary_forces_reevaluation_past_soft_deadline() {
+        assert_eq!(
+            boundary_action("active", 1, 8, true),
+            BoundaryAction::Reevaluate
+        );
     }
 
     #[test]
@@ -211,7 +241,7 @@ mod tests {
             "closed",
         ] {
             assert_eq!(
-                boundary_action(status, 1, 8),
+                boundary_action(status, 1, 8, true),
                 BoundaryAction::Skip,
                 "status={status}"
             );

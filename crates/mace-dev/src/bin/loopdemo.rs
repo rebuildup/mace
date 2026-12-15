@@ -58,6 +58,7 @@ fn sample_marker() -> Marker {
         },
         active_transfer_id: None,
         committed_transfer_id: None,
+        current_term: None,
         revision: 0,
     }
 }

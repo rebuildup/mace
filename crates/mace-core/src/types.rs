@@ -85,6 +85,11 @@ pub struct Marker {
     /// replayed commit idempotent instead of double-bumping the generation.
     #[serde(default)]
     pub committed_transfer_id: Option<TransferId>,
+    /// Snapshot of the current term including its soft/hard deadlines.
+    /// Persisted inside the marker record so deadline enforcement survives
+    /// restarts without a separate terms table (TD section 17).
+    #[serde(default)]
+    pub current_term: Option<Term>,
     /// CAS revision; every authoritative change increments it (INV-11).
     pub revision: u64,
 }
