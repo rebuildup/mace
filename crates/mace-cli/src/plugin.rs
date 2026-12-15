@@ -538,9 +538,24 @@ fn list(harness: Option<&str>, json_out: bool) -> ExitCode {
             }
             "codex" => {
                 if which("codex") {
-                    run_tool("codex", &["plugin", "list", "--json"])
-                        .map(|o| o.contains("mace").to_string())
-                        .unwrap_or_else(|e| format!("error: {e}"))
+                    // Same rationale as doctor: `plugin list` is too slow;
+                    // report the config/cache state instead.
+                    let declared = std::fs::read_to_string(dirs_home().join(".codex").join("config.toml"))
+                        .map(|c| c.contains("mace-codex@mace"))
+                        .unwrap_or(false);
+                    let cached = dirs_home()
+                        .join(".codex")
+                        .join("plugins")
+                        .join("cache")
+                        .join("mace")
+                        .join("mace-codex")
+                        .is_dir();
+                    match (declared, cached) {
+                        (true, true) => "installed (mace-codex@mace)".into(),
+                        (true, false) => "declared in config.toml, cache missing".into(),
+                        (false, true) => "cache present, not declared in config.toml".into(),
+                        (false, false) => "not installed".into(),
+                    }
                 } else {
                     "codex CLI not found".into()
                 }
@@ -673,15 +688,29 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                 (cli, format!("{state}{note}"))
             }
             "codex" => {
+                // `codex plugin list` takes minutes (remote catalog fetch),
+                // far beyond the hook/tool budget. The installed state is
+                // authoritative in ~/.codex/config.toml ([plugins."mace-codex@mace"])
+                // and the plugin cache dir; probe those instead.
                 let cli = which("codex");
-                let probe = run_tool("codex", &["plugin", "list", "--json"]);
-                let installed = cli && probe.as_ref().map(|o| o.contains("mace")).unwrap_or(false);
+                let cfg = dirs_home().join(".codex").join("config.toml");
+                let declared = std::fs::read_to_string(&cfg)
+                    .map(|c| c.contains("mace-codex@mace"))
+                    .unwrap_or(false);
+                let cached = dirs_home()
+                    .join(".codex")
+                    .join("plugins")
+                    .join("cache")
+                    .join("mace")
+                    .join("mace-codex")
+                    .is_dir();
+                let installed = cli && declared && cached;
                 let state = match (cli, installed) {
                     (true, true) => "plugin installed".to_string(),
-                    (true, false) => match &probe {
-                        Err(e) => format!("cli present, plugin probe failed: {e}"),
-                        _ => "cli present, plugin not detected".to_string(),
-                    },
+                    (true, false) if declared || cached => {
+                        "cli present, plugin partially installed (config/cache mismatch)".to_string()
+                    }
+                    (true, false) => "cli present, plugin not detected".to_string(),
                     (false, _) => "cli not found".to_string(),
                 };
                 (cli, format!("{state}{note}"))
