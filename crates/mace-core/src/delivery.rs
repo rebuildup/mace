@@ -172,6 +172,21 @@ pub enum DeliveryMode {
     NativeReply,
 }
 
+/// Durable wake-dispatch claim (#371): records which native session a
+/// binding-side watcher dispatched for a delivery. First claim wins;
+/// re-claims by the same session are idempotent and claims by a different
+/// session are rejected, so exactly one session is woken per delivery even
+/// across watcher restarts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WakeClaim {
+    pub delivery_id: DeliveryId,
+    pub participant_id: ParticipantId,
+    pub session_namespace: String,
+    pub session_ref: String,
+    /// RFC 3339 timestamp of the first successful claim.
+    pub claimed_at: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

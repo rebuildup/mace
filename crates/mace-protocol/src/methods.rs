@@ -4,7 +4,7 @@
 //! the full §12.3 surface (execution.*/invocation.*/advisory.*/artifact.*)
 //! is fixed by M1-06 for v0.0.1's product line and is not claimed here.
 
-use mace_core::delivery::Delivery;
+use mace_core::delivery::{Delivery, WakeClaim};
 use mace_core::ids::*;
 use mace_core::marker::MarkerEvent;
 use mace_core::types::*;
@@ -23,11 +23,15 @@ pub mod method {
     pub const DELIVERY_AWAIT: &str = "delivery.await";
     pub const DELIVERY_TRANSITION: &str = "delivery.transition";
     pub const DELIVERY_COMPLETE: &str = "delivery.complete";
+    pub const DELIVERY_WAKE_CLAIM: &str = "delivery.wake_claim";
+    pub const DELIVERY_WAKE_RELEASE: &str = "delivery.wake_release";
+    pub const DELIVERY_WAKE_CLAIMS: &str = "delivery.wake_claims";
     pub const EVENTS_AVAILABLE: &str = "events.available";
     pub const EVENTS_READ: &str = "events.read";
     pub const EVENTS_ACK: &str = "events.ack";
     pub const STREAMS_LIST: &str = "streams.list";
     pub const EVIDENCE_RECORD: &str = "evidence.record";
+    pub const ADMIN_EVIDENCE_LIST: &str = "admin.evidence.list";
     // Provisional v0.0.1 admin surface (pending M1-06 full contract).
     pub const ADMIN_MARKER_CREATE: &str = "admin.marker.create";
     pub const ADMIN_MARKER_GET: &str = "admin.marker.get";
@@ -36,12 +40,26 @@ pub mod method {
     pub const ADMIN_PARTICIPANT_REGISTER: &str = "admin.participant.register";
     pub const ADMIN_TARGET_REGISTER: &str = "admin.target.register";
     pub const ADMIN_PARTICIPANT_GET: &str = "admin.participant.get";
+    pub const ADMIN_PARTICIPANT_LIST: &str = "admin.participant.list";
     pub const ADMIN_TARGET_GET: &str = "admin.target.get";
     pub const ADMIN_SESSION_BIND: &str = "admin.session.bind";
+    pub const ADMIN_SESSION_AUTO_BIND: &str = "admin.session.auto_bind";
     pub const ADMIN_SESSION_GET: &str = "admin.session.get";
     pub const ADMIN_SESSION_FIND: &str = "admin.session.find";
+    /// Resolve the active session binding for native coordinates
+    /// (namespace + session_ref), the reverse of `admin.session.find`
+    /// (#399 participant self-identification).
+    pub const ADMIN_SESSION_RESOLVE: &str = "admin.session.resolve";
+    pub const ADMIN_SESSION_TOUCH_PARTICIPANT: &str = "admin.session.touch_participant";
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
+    pub const ADMIN_EXECUTION_GET: &str = "admin.execution.get";
+    /// `admin.execution.prepare` — bearer-authorized spawn request with
+    /// operation_id idempotency (#376, TD §12.3 local target).
+    pub const ADMIN_EXECUTION_PREPARE: &str = "admin.execution.prepare";
+    /// `admin.execution.report` — host-side observed state report for a
+    /// prepared execution (#376).
+    pub const ADMIN_EXECUTION_REPORT: &str = "admin.execution.report";
 }
 
 // ---------- host.* ----------
@@ -156,6 +174,9 @@ pub struct DeliveryInspectResult {
     pub state: DeliveryState,
     pub last_error: Option<String>,
     pub attempts: u32,
+    /// Durable wake-dispatch claim for this delivery (#371).
+    #[serde(default)]
+    pub wake_claim: Option<WakeClaim>,
 }
 
 /// `delivery.list` — receiver-side discovery of durable deliveries.
@@ -178,6 +199,9 @@ pub struct DeliveryListParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryListResult {
     pub deliveries: Vec<Delivery>,
+    /// Wake claims for the returned deliveries (#371).
+    #[serde(default)]
+    pub wake_claims: Vec<WakeClaim>,
 }
 
 /// `delivery.get` — full durable record including result fields.
@@ -189,6 +213,9 @@ pub struct DeliveryGetParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryGetResult {
     pub delivery: Delivery,
+    /// Durable wake-dispatch claim for this delivery (#371).
+    #[serde(default)]
+    pub wake_claim: Option<WakeClaim>,
 }
 
 /// `delivery.await` — server-side long-poll for a matching delivery.
@@ -225,6 +252,9 @@ pub struct DeliveryAwaitParams {
 pub struct DeliveryAwaitResult {
     pub delivery: Option<Delivery>,
     pub timed_out: bool,
+    /// Wake claim for the returned delivery, when present (#371).
+    #[serde(default)]
+    pub wake_claim: Option<WakeClaim>,
 }
 
 /// `delivery.transition` — host/binding reports a delivery state-machine
@@ -246,7 +276,9 @@ pub struct DeliveryTransitionResult {
 
 /// `delivery.complete` — responder finalizes a delivered delivery with an
 /// optional result reference. Equivalent to the `CompletionObserved`
-/// transition plus result attribution on the durable record.
+/// transition plus result attribution on the durable record. Idempotent on
+/// an already-`Consumed` record: missing result fields are attached once,
+/// identical resubmissions succeed, conflicting values are rejected (#368).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DeliveryCompleteParams {
     pub delivery_id: DeliveryId,
@@ -262,6 +294,54 @@ pub struct DeliveryCompleteParams {
 pub struct DeliveryCompleteResult {
     pub delivery_id: DeliveryId,
     pub state: DeliveryState,
+}
+
+/// `delivery.wake_claim` — binding-side watcher claims the right to dispatch
+/// a wake for a delivery. First claim wins; the same session re-claiming is
+/// idempotent (`claimed: true`) and a different session gets
+/// `claimed: false` plus the existing claimant (#371).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimParams {
+    pub delivery_id: DeliveryId,
+    pub participant_id: ParticipantId,
+    pub session_namespace: String,
+    pub session_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimResult {
+    pub delivery_id: DeliveryId,
+    /// True when this caller owns (or re-owns) the wake dispatch.
+    pub claimed: bool,
+    pub claimant: Option<WakeClaim>,
+}
+
+/// `delivery.wake_release` — the claiming session releases its wake dispatch
+/// right (e.g. the wake command failed to spawn) so another binding can
+/// claim. Only the recorded claimant can release.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeReleaseParams {
+    pub delivery_id: DeliveryId,
+    pub session_namespace: String,
+    pub session_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeReleaseResult {
+    pub released: bool,
+}
+
+/// `delivery.wake_claims` — lists durable wake claims, optionally scoped to
+/// one delivery. Exposes the delivery → dispatch-session correspondence.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimsParams {
+    #[serde(default)]
+    pub delivery_id: Option<DeliveryId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeliveryWakeClaimsResult {
+    pub claims: Vec<WakeClaim>,
 }
 
 // ---------- events.* / streams.* ----------
@@ -361,6 +441,16 @@ pub struct EvidenceRecordResult {
     pub replayed: bool,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminEvidenceListParams {
+    pub marker_id: MarkerId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminEvidenceListResult {
+    pub evidence: Vec<WireVerificationResult>,
+}
+
 // ---------- admin.* (provisional v0.0.1) ----------
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -398,6 +488,15 @@ pub struct AdminMarkerGetResult {
 pub struct AdminMarkerListParams {
     #[serde(default)]
     pub status: Option<MarkerStatus>,
+    /// Optional bearer execution filter (#377): markers whose
+    /// `bearer_execution_id` matches.
+    #[serde(default)]
+    pub bearer_execution_id: Option<ExecutionId>,
+    /// Optional ObjectiveAnchor `source_ref` filter (#375): markers whose
+    /// anchor was derived from the same source (e.g. a goal digest), used
+    /// for idempotent goal entry.
+    #[serde(default)]
+    pub anchor_source_ref: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -439,6 +538,13 @@ pub struct AdminParticipantGetResult {
     pub participant: Option<Participant>,
 }
 
+/// `admin.participant.list` — enumerate registered participants for
+/// governance candidate selection (#384).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminParticipantListResult {
+    pub participants: Vec<Participant>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminTargetGetParams {
     pub target_id: TargetId,
@@ -468,6 +574,22 @@ pub struct AdminSessionBindResult {
     pub binding_id: SessionBindingId,
 }
 
+/// `admin.session.auto_bind` — ensure that a native harness session is
+/// attached to the declared participant. Repeated calls for the same
+/// (namespace, session_ref, participant) return the existing binding.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionAutoBindParams {
+    pub session_namespace: String,
+    pub session_ref: String,
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionAutoBindResult {
+    pub binding_id: SessionBindingId,
+    pub execution_id: ExecutionId,
+}
+
 /// `admin.session.get` — resolve the active native session for an execution,
 /// used by the originator to resume the worker's harness session.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -488,12 +610,48 @@ pub struct AdminSessionFindResult {
     pub bindings: Vec<SessionBindingInfo>,
 }
 
+/// `admin.session.resolve` — resolve the active session binding for native
+/// session coordinates. Used by `mace participant current` to identify the
+/// caller's participant from hook-recorded session pointers (#399).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionResolveParams {
+    pub session_namespace: String,
+    pub session_ref: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionResolveResult {
+    pub binding: Option<SessionBindingInfo>,
+}
+
+/// `admin.session.touch_participant` — heartbeat: mark the participant's
+/// unreleased session bindings as observed now (#395). Called best-effort
+/// by the CLI on coordination RPCs so bearer liveness is measured by real
+/// agent activity, not dedicated heartbeat traffic.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionTouchParticipantParams {
+    pub participant_id: ParticipantId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminSessionTouchParticipantResult {
+    pub touched: u64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionBindingInfo {
     pub binding_id: SessionBindingId,
     pub session_namespace: String,
     pub session_ref: String,
     pub execution_id: ExecutionId,
+    /// Denormalized participant when known at bind time or resolvable via
+    /// the executions join (#378 transfer participant resolution).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub participant_id: Option<ParticipantId>,
+    /// Unix seconds of the last observed activity on this binding
+    /// (auto-bind or touch), falling back to bind time (#395).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_seen_at: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -532,6 +690,63 @@ pub struct AdminMarkerCommitResult {
     pub marker_id: MarkerId,
     pub status: MarkerStatus,
     pub generation: u64,
+}
+
+/// `admin.execution.get` — resolve one execution record (state,
+/// connectivity, participant) for transfer preflight/quiesce checks (#378).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionGetParams {
+    pub execution_id: ExecutionId,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionGetResult {
+    pub execution: Option<Execution>,
+}
+
+/// `admin.execution.prepare` — record a bearer-authorized participant
+/// spawn request. `operation_id` makes retries idempotent: replaying the
+/// same operation returns the existing execution instead of forking a
+/// second spawn (#376).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionPrepareParams {
+    /// Idempotency key chosen by the requester (UUID recommended).
+    pub operation_id: String,
+    pub marker_id: MarkerId,
+    pub participant_id: ParticipantId,
+    /// Execution of the session issuing the request; must equal the
+    /// marker's current bearer_execution_id (only the bearer may spawn).
+    pub requester_execution_id: ExecutionId,
+    /// Optional explicit target; absent means the local target.
+    #[serde(default)]
+    pub target_id: Option<TargetId>,
+    #[serde(default)]
+    pub permission_profile_ref: Option<String>,
+    #[serde(default)]
+    pub workspace_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionPrepareResult {
+    pub execution_id: ExecutionId,
+    pub operation_id: String,
+    pub state: ExecutionState,
+    /// True when the operation_id was already recorded (idempotent replay).
+    pub deduplicated: bool,
+}
+
+/// `admin.execution.report` — the spawning side reports the observed
+/// execution state (running/failed/unknown) back to the authority.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionReportParams {
+    pub execution_id: ExecutionId,
+    pub state: ExecutionState,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionReportResult {
+    pub execution_id: ExecutionId,
+    pub state: ExecutionState,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.

@@ -103,6 +103,15 @@ impl Marker {
         self.status.is_terminal()
     }
 
+    /// Whether normal mailbox delivery is held (TD section 15): while a
+    /// transfer is Transferring, and after any commit until activation
+    /// confirms (`committed_transfer_id` is only cleared by
+    /// `ActivationConfirmed`). Activation/native-reply deliveries and
+    /// deadline monitoring stay allowed.
+    pub fn normal_delivery_held(&self) -> bool {
+        self.status == MarkerStatus::Transferring || self.committed_transfer_id.is_some()
+    }
+
     /// Applies an event, mutating status/bearer/generation/term fields and
     /// returning side effects. Rejects illegal transitions explicitly.
     ///
@@ -187,6 +196,7 @@ impl Marker {
                 }
                 self.status = MarkerStatus::Transferring;
                 self.active_transfer_id = Some(*transfer_id);
+                self.transfer_started_at = Some(now);
                 // Bearer remains the old execution until commit; the candidate
                 // is recorded via the transfer record, not bearer_execution_id.
                 let _ = candidate;
@@ -208,11 +218,13 @@ impl Marker {
                 self.status = MarkerStatus::Active;
                 self.active_transfer_id = None;
                 self.committed_transfer_id = None;
+                self.transfer_started_at = None;
                 fx.hold_normal_delivery = false;
             }
             (MarkerStatus::Transferring, MarkerEvent::PreCommitFailure) => {
                 self.status = MarkerStatus::Evaluating;
                 self.active_transfer_id = None;
+                self.transfer_started_at = None;
                 fx.hold_normal_delivery = false;
             }
             (MarkerStatus::Transferring, MarkerEvent::ActivationFailedOrUnknown) => {
@@ -220,6 +232,7 @@ impl Marker {
                 // generation silently (TD section 15).
                 self.status = MarkerStatus::Evaluating;
                 self.active_transfer_id = None;
+                self.transfer_started_at = None;
                 fx.hold_normal_delivery = true;
             }
             (status, MarkerEvent::NoSafeTransition) if status.is_non_terminal() => {
@@ -240,6 +253,9 @@ impl Marker {
             }
         }
 
+        if let Some(term) = &fx.new_term {
+            self.current_term = Some(term.clone());
+        }
         self.revision = self.revision.saturating_add(1);
         Ok(fx)
     }
@@ -272,6 +288,9 @@ impl Marker {
             new_term: Some(self.make_term(term_id, bearer, now)),
             ..Default::default()
         };
+        if let Some(term) = &fx.new_term {
+            self.current_term = Some(term.clone());
+        }
         self.revision = self.revision.saturating_add(1);
         Ok(fx)
     }
@@ -321,6 +340,9 @@ impl Marker {
             hold_normal_delivery: true,
             ..Default::default()
         };
+        if let Some(term) = &fx.new_term {
+            self.current_term = Some(term.clone());
+        }
         self.revision = self.revision.saturating_add(1);
         Ok(fx)
     }
@@ -421,6 +443,8 @@ mod tests {
             },
             active_transfer_id: None,
             committed_transfer_id: None,
+            transfer_started_at: None,
+            current_term: None,
             revision: 0,
         }
     }
@@ -446,6 +470,11 @@ mod tests {
         assert_eq!(m.current_generation, 1);
         assert_eq!(m.bearer_execution_id, Some(bearer));
         assert!(fx.new_term.is_some());
+        // The term snapshot (with deadlines) persists on the marker so
+        // deadline enforcement survives restarts (#377).
+        let t = m.current_term.as_ref().unwrap();
+        assert_eq!(t.term_seq, m.term_seq);
+        assert_eq!(t.hard_deadline.0, 1000 + 1800);
     }
 
     #[test]
@@ -475,6 +504,8 @@ mod tests {
         assert_eq!(m.current_generation, 1);
         assert!(fx.new_term.is_some());
         assert_eq!(m.consecutive_terms, 2);
+        assert_eq!(m.current_term.as_ref().unwrap().term_id, term);
+        assert_eq!(m.current_term.as_ref().unwrap().started_at, Timestamp(10));
     }
 
     #[test]

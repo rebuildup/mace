@@ -18,8 +18,8 @@ M0-07 の判定材料は `experiments/native-binding/gate/` に集約する。
 
 - `capability-matrix.yaml` — CapabilityEvidence 形式の確定 matrix
 - `binding-contract-mapping.md` — §5 契約面→ネイティブ機構の対応
-- `native-integration-evidence.md` — EG-01〜05 の証跡対応表
-- `supported-harness-manifest.yaml` — 対象 harness の status/profile
+- `harness-evidence.md` — EG-01〜05 の証跡対応表
+- `supported_harness_manifest.yaml` — 対象 harness の status/profile
 
 ### 2. 深い接続ペアの暫定選定
 

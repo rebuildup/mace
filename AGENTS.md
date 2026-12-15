@@ -1,16 +1,16 @@
 # Mace — Agent Root Contract
 
-このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.14.2（commit `bb2e80b90256015dd021cd2abb4f6a6b90415760`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
+このファイルは agent 向けの dispatcher である。詳細 rule の正本は `.agents/skills/` の project-local Skill にあり、必要な場面でのみ読む。framework は `rebuildup/aude-skills` v0.17.0（commit `8ed53889b1d517422940bafdf54e693d04b8aab6`）の release-driven solo profile に従う（`docs/adr/ADR-0001`）。
 
 ## Project
 
 - Mace (`mace`): Rust 製ツール。対象環境は Linux / macOS / Windows。基盤 v0.0.x を先行公開し、製品成立は v0.1.0。
-- プロダクト要求の正本は `docs/concept/CONCEPT-v1.0.md`、技術設計の正本は `docs/design/TECHNICAL-DESIGN-v1.0.md`。Concept v1.0は凍結、Technical Design v1.0 Finalが唯一の技術正本。M0 Evidence Gate と独立して進められる基盤実装・成立性実証の範囲は `docs/plan/DEVELOPMENT-PLAN.md` の現行ゴールに従う。正式 Binding の成立判定は既存 Gate を維持する。
+- プロダクト要求の正本は `docs/CONCEPT-v1.0.md`、技術設計の正本は `docs/TECHNICAL-DESIGN-v1.0.md`。Concept v1.0は凍結、Technical Design v1.0 Finalが唯一の技術正本。M0 Evidence Gate と独立して進められる基盤実装・成立性実証の範囲は `docs/DEVELOPMENT-PLAN.md` の現行ゴールに従う。正式 Binding の成立判定は既存 Gate を維持する。
 - 文書の正本配置と版管理は `docs/README.md` と `docs/adr/ADR-0002` に従う。
 
 ## ゴール駆動の進行
 
-着手・再開時に `docs/plan/DEVELOPMENT-PLAN.md` の現行ゴール、現行 release head、関連 Issue/PR と証跡を照合する。ゴール達成に必要な作業を自律選択し、実装・局所検証・統合・実利用・改善を反復する。個別作業完了や中間報告では停止しない。停止条件・権限境界は同計画および既存の release-driven profile に従う。
+着手・再開時に `docs/DEVELOPMENT-PLAN.md` の現行ゴール、現行 release head、関連 Issue/PR と証跡を照合する。ゴール達成に必要な作業を自律選択し、実装・局所検証・統合・実利用・改善を反復する。個別作業完了や中間報告では停止しない。停止条件・権限境界は同計画および既存の release-driven profile に従う。
 
 ## Sources of truth
 
@@ -41,7 +41,6 @@ GitHub Issue 番号のみの branch → 最初の meaningful commit → 直ち�
 | 品質ゲート・検証レベル | quality-gate | 検証設計・CI・動作確認レベルの判断時 |
 | 不変条件の保証設計 | correctness-assurance | 重要な不変条件を持つ処理の設計時 |
 | GitHub delivery | github-delivery | Issue/branch/PR/release の運用時 |
-| release planning | linear-release-control | Linear で release goal/health を管理する場合 |
 | 見積もり | agent-delivery-estimation | 中長期の release 計画・capacity 判断時 |
 | 脆弱性情報 | security-maintenance | dependency / framework の脆弱性対応時 |
 | 設計前整理 | design-refinement | 非自明な feature/architecture/product design の実装前 |

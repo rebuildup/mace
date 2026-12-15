@@ -17,7 +17,7 @@ jobs:
           BASE_REF: ${{ github.base_ref }}
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            scripts/check-pr-base.sh --head "$HEAD_REF" --base "$BASE_REF"
+            scripts/check_pr_base.sh --head "$HEAD_REF" --base "$BASE_REF"
           else
             echo "workflow_dispatch: skipping base check"
           fi
@@ -29,4 +29,4 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Run governance script tests
-        run: bash scripts/test-pr-governance.sh
+        run: bash scripts/test_pr_governance.sh

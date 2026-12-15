@@ -11,15 +11,16 @@
 //! the harness-specific resume/notify command is supplied via
 //! `--wake-command` with `{placeholder}` substitution.
 
+use crate::daemon;
 use mace_protocol::jsonrpc::JsonRpcRequest;
 use mace_protocol::methods;
-use mace_runtime::net;
+use mace_runtime::net::{self, RpcError};
 use serde_json::{Value, json};
 use std::collections::HashSet;
-use std::path::Path;
-use std::process::Command as Proc;
+use std::path::{Path, PathBuf};
+use std::process::{Command as Proc, Stdio};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// One declared wake target: deliveries addressed to `participant_id`
 /// wake the native session `namespace`/`session_ref`.
@@ -107,6 +108,43 @@ pub fn wake_decision(woken: &HashSet<String>, d: &Value) -> Option<String> {
     Some(did)
 }
 
+/// Durable wake claim (#371): asks the authority for exclusive wake-dispatch
+/// rights on a delivery. `Ok(true)` means this binding owns the dispatch;
+/// `Ok(false)` means another session already claimed it.
+fn claim_wake(endpoint: &Path, b: &WatchBinding, delivery_id: &str) -> Result<bool, RpcError> {
+    let res = net::rpc_timeout(
+        endpoint,
+        &JsonRpcRequest::new(
+            methods::method::DELIVERY_WAKE_CLAIM,
+            json!({
+                "delivery_id": delivery_id,
+                "participant_id": b.participant_id,
+                "session_namespace": b.session_namespace,
+                "session_ref": b.session_ref,
+            }),
+        ),
+        Duration::from_secs(10),
+    )?;
+    Ok(res.get("claimed").and_then(Value::as_bool) == Some(true))
+}
+
+/// Releases a wake claim after a failed spawn so another binding can pick
+/// the delivery up. Best-effort: claim state stays durable either way.
+fn release_wake(endpoint: &Path, b: &WatchBinding, delivery_id: &str) {
+    let _ = net::rpc_timeout(
+        endpoint,
+        &JsonRpcRequest::new(
+            methods::method::DELIVERY_WAKE_RELEASE,
+            json!({
+                "delivery_id": delivery_id,
+                "session_namespace": b.session_namespace,
+                "session_ref": b.session_ref,
+            }),
+        ),
+        Duration::from_secs(5),
+    );
+}
+
 /// One await→wake cycle for a binding. Returns the number of wakes fired.
 /// `once` mode performs a single await; otherwise loops until await errors
 /// are exhausted by the caller's retry policy (connect errors re-poll after
@@ -119,6 +157,7 @@ fn watch_binding(
     once: bool,
 ) {
     let mut woken: HashSet<String> = HashSet::new();
+    let mut last_ensure = Instant::now() - Duration::from_secs(120);
     loop {
         let params = json!({
             "participant_id": b.participant_id,
@@ -150,17 +189,48 @@ fn watch_binding(
                     }
                     continue;
                 };
+                // Durable exactly-once dispatch (#371): the authority claim
+                // survives watcher restarts and arbitrates between sibling
+                // sessions bound to the same participant.
+                match claim_wake(endpoint, &b, &did) {
+                    Ok(true) => {}
+                    Ok(false) => {
+                        woken.insert(did.clone());
+                        eprintln!("[mace-watch] delivery={did} already claimed; skipping");
+                        if once {
+                            return;
+                        }
+                        continue;
+                    }
+                    Err(e) => {
+                        eprintln!("[mace-watch] wake claim failed delivery={did}: {e}; retrying");
+                        if once {
+                            return;
+                        }
+                        std::thread::sleep(Duration::from_secs(1));
+                        continue;
+                    }
+                }
                 woken.insert(did.clone());
                 let cmd = render_wake_command(template, &b, d);
                 eprintln!(
                     "[mace-watch] wake participant={} session={}:{} delivery={} -> {cmd}",
                     b.participant_id, b.session_namespace, b.session_ref, did
                 );
-                let status = if cfg!(windows) {
-                    Proc::new("cmd").args(["/C", &cmd]).status()
+                let mut wake = if cfg!(windows) {
+                    let mut command = Proc::new("cmd");
+                    command.args(["/C", &cmd]);
+                    command
                 } else {
-                    Proc::new("sh").args(["-c", &cmd]).status()
+                    let mut command = Proc::new("sh");
+                    command.args(["-c", &cmd]);
+                    command
                 };
+                // Wake commands run as non-interactive work. Do not pass an
+                // open watcher stdin pipe to the harness; some headless CLIs
+                // wait for stdin EOF before creating a session, even when the
+                // prompt is already present in argv.
+                let status = wake.stdin(Stdio::null()).status();
                 match status {
                     Ok(s) => eprintln!(
                         "[mace-watch] wake exit={} delivery={}",
@@ -169,7 +239,10 @@ fn watch_binding(
                             .unwrap_or_else(|| "signal".into()),
                         did
                     ),
-                    Err(e) => eprintln!("[mace-watch] wake spawn failed delivery={did}: {e}"),
+                    Err(e) => {
+                        eprintln!("[mace-watch] wake spawn failed delivery={did}: {e}");
+                        release_wake(endpoint, &b, &did);
+                    }
                 }
                 if once {
                     return;
@@ -180,6 +253,17 @@ fn watch_binding(
                     "[mace-watch] await failed for {}: {e}; retrying in 5s",
                     b.participant_id
                 );
+                // Authority down: try to respawn it, throttled so a
+                // permanently broken spawn does not spin. `--once` is a
+                // diagnostic smoke path and must not leave a daemon behind.
+                if !once
+                    && matches!(e, RpcError::Connect(_))
+                    && !daemon::autostart_disabled()
+                    && last_ensure.elapsed() > Duration::from_secs(60)
+                {
+                    last_ensure = Instant::now();
+                    let _ = daemon::ensure(endpoint, daemon::READY_TIMEOUT);
+                }
                 if once {
                     return;
                 }
@@ -211,6 +295,75 @@ pub fn run(
         let _ = h.join();
     }
     std::process::ExitCode::SUCCESS
+}
+
+/// `mace watch --detach` (#390): respawn this watcher as a detached
+/// process in its own session so agent harnesses that reap the calling
+/// process group cannot kill it. Returns immediately with the child pid;
+/// stdout/stderr go to `.mace/watch-<bind-prefix>.log` next to the
+/// endpoint.
+pub fn detach(endpoint: &Path, json_out: bool) -> std::process::ExitCode {
+    use std::process::ExitCode;
+    let exe = match std::env::current_exe() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("error: cannot resolve own executable: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    // argv[1..] already contains the `watch` subcommand and every flag;
+    // strip only --detach so the child parses identically.
+    let args: Vec<String> = std::env::args()
+        .skip(1)
+        .filter(|a| a != "--detach")
+        .collect();
+    let dir = endpoint
+        .parent()
+        .map(Path::to_path_buf)
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| PathBuf::from("."));
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        eprintln!("error: cannot create {}: {e}", dir.display());
+        return ExitCode::FAILURE;
+    }
+    let label = args
+        .iter()
+        .position(|a| a == "--bind")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|b| b.split(':').next())
+        .unwrap_or("watch")
+        .chars()
+        .take(8)
+        .collect::<String>();
+    let log_path = dir.join(format!("watch-{label}.log"));
+    let log_err = match std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        Ok(f) => f,
+        Err(e) => {
+            eprintln!("error: cannot open {}: {e}", log_path.display());
+            return ExitCode::FAILURE;
+        }
+    };
+    match daemon::spawn_detached(&exe, &args, log_err) {
+        Ok(pid) => crate::emit(
+            json_out,
+            &json!({"pid": pid, "log": log_path.display().to_string()}),
+            |v| {
+                format!(
+                    "watch detached: pid={} log={}",
+                    v["pid"],
+                    v["log"].as_str().unwrap_or("?")
+                )
+            },
+        ),
+        Err(e) => {
+            eprintln!("error: watch detach spawn failed: {e}");
+            ExitCode::FAILURE
+        }
+    }
 }
 
 #[cfg(test)]

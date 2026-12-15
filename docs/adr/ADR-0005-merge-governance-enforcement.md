@@ -12,7 +12,7 @@ Related: ADR-0004, OPS-02 / #53, github-delivery Skill baseline。
 
 ### 1. PR base routing の CI 強制
 
-`.github/workflows/pr-governance.yml` を追加し、全 PR で `scripts/check-pr-base.sh` を実行する。
+`.github/workflows/pr-governance.yml` を追加し、全 PR で `scripts/check_pr_base.sh` を実行する。
 
 - `head == release-x-y-z` → `base == main` のみ許可
 - その他の head → `base == release-x-y-z` のみ許可
@@ -23,7 +23,7 @@ Related: ADR-0004, OPS-02 / #53, github-delivery Skill baseline。
 `scripts/merge-pr.sh` を merge の唯一の推奨経路とする。実行前に以下を順に検査する。
 
 1. PR が OPEN かつ非 draft
-2. base/head routing（`check-pr-base.sh` と同一規則）
+2. base/head routing（`check_pr_base.sh` と同一規則）
 3. required CI checks が全て pass
 4. `release-* -> main` は `--approve-release` と `MACE_RELEASE_APPROVED=<PR番号>` の両方を要求（対象 PR 固有の明示承認を env で証明）
 
@@ -35,7 +35,7 @@ ADR-0004 は「存在しない check 名を固定しない」baseline に従い 
 
 ### 4. 回帰検証
 
-`scripts/test-pr-governance.sh` が正常系・異常系（#50/#45 事案と同形の `issue branch -> main`、`release -> 自身`、`main -> *` 等）を網羅し、`pr-governance.yml` の CI job で実行する。
+`scripts/test_pr_governance.sh` が正常系・異常系（#50/#45 事案と同形の `issue branch -> main`、`release -> 自身`、`main -> *` 等）を網羅し、`pr-governance.yml` の CI job で実行する。
 
 ## 帰結
 

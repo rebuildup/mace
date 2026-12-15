@@ -88,15 +88,32 @@ fn serve_stream(stream: TcpStream, host: Arc<Host>) -> std::io::Result<()> {
 /// (reader half wrapped by caller in BufReader).
 pub fn connect(endpoint_path: &Path) -> Result<TcpStream, ConnectError> {
     let info = read_endpoint(endpoint_path)?;
-    // Stale endpoint check: pid alive?
-    if !pid_alive(info.pid) {
-        return Err(ConnectError::StaleEndpoint(format!(
-            "endpoint pid {} is not running",
-            info.pid
-        )));
-    }
     let addr = format!("127.0.0.1:{}", info.port);
-    TcpStream::connect(&addr).map_err(|e| ConnectError::Unreachable(format!("{addr}: {e}")))
+    // Connect first: the pid probe shells out to `kill -0`, which sandboxed
+    // agent shells can deny — a false "stale endpoint" while the authority
+    // is healthy (#399). The TCP connect is the authoritative check; the
+    // pid probe only classifies a refused connection as stale vs
+    // unreachable.
+    match TcpStream::connect(&addr) {
+        Ok(stream) => {
+            stream.set_nodelay(true)?;
+            Ok(stream)
+        }
+        Err(e) => {
+            // Stale requires positive evidence: a refused/failed connect
+            // plus a pid probe that *ran* and reported the process dead.
+            // Sandboxed agent shells can deny both the TCP connect and the
+            // `kill -0` probe — reporting "stale endpoint" there is a false
+            // positive while the authority is healthy (#438).
+            if pid_state(info.pid) == Some(false) {
+                return Err(ConnectError::StaleEndpoint(format!(
+                    "endpoint pid {} is not running",
+                    info.pid
+                )));
+            }
+            Err(ConnectError::Unreachable(format!("{addr}: {e}")))
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -131,28 +148,51 @@ fn read_endpoint(path: &Path) -> Result<EndpointInfo, ConnectError> {
         .map_err(|e| ConnectError::Unreachable(format!("bad endpoint file: {e}")))
 }
 
-fn pid_alive(pid: u32) -> bool {
+/// Best-effort local process liveness probe used by endpoint validation
+/// and launch reconciliation (#376).
+pub fn pid_alive(pid: u32) -> bool {
+    match pid_state(pid) {
+        Some(alive) => alive,
+        // unix probe spawn denied → dead (unchanged); platforms without a
+        // probe stay advisory-alive.
+        None => !cfg!(unix),
+    }
+}
+
+/// Tri-state liveness probe: `Some(alive)` when the probe ran,
+/// `None` when it could not (e.g. sandbox denies the `kill` spawn).
+/// `connect` needs the distinction — an unavailable probe is not proof
+/// of a dead endpoint (#438).
+fn pid_state(pid: u32) -> Option<bool> {
     #[cfg(unix)]
     {
-        // kill(pid, 0) semantics via /proc or signal 0.
+        // Linux: /proc needs no external binary (minimal containers may
+        // lack procps, so `kill -0` is not reliable there).
+        if Path::new("/proc").is_dir() {
+            return Some(Path::new(&format!("/proc/{pid}")).exists());
+        }
+        // Other unixes (macOS): `kill -0` semantics via the kill binary.
         let rc = std::process::Command::new("kill")
             .args(["-0", &pid.to_string()])
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .status();
-        matches!(rc, Ok(s) if s.success())
+        match rc {
+            Ok(s) => Some(s.success()),
+            Err(_) => None,
+        }
     }
     #[cfg(windows)]
     {
         // OpenProcess probe is heavier than the TCP connect the caller
         // performs anyway; treat the pid check as advisory on Windows.
         let _ = pid;
-        true
+        None
     }
     #[cfg(not(any(unix, windows)))]
     {
         let _ = pid;
-        true
+        None
     }
 }
 
