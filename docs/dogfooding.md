@@ -1765,3 +1765,12 @@ video-editor-concept #525（modular-foundation MF-01〜12 の受入条件×証�
 - **bearer としての完遂**: 4 成果物を検証し、実際の誤り 3 件を修正（`theme-paper-composite.png` のパス、B03/B04/B05 証跡 directory の誤参照、index.md の陳腐化した未作成記述）。commit `45f8ddd` → 4 acceptance ref に unique run id で pass evidence 記録 → `goal finish` で **marker closed（gen 4）**。MF-08/09 は「部分的」、owner acceptance は PENDING のまま正直に記録。
 - **統合**: PR #526 → `release-0-4-0` merge（`42b9357`）、vec#525 close。引用証跡が 0-4-0 系に存在するため base は release-0-4-0（前例の 0-3-1 系分析 PR とは異なる判断）。
 - **教訓**: `bearer-stale-secs 300` / `activate-timeout-secs 120` は短命 worker 構成では bearer churn を誘発する。activation を確認できる寿命のある worker（rescue）を残す運用が有効。`mace launch` の bearer 限定 prepare は impersonation を防ぐ正しい境界として機能した。
+
+## 31. #432 再オープン: session host 降下証明への構造的置換（2026-12-16, PR #451）
+
+#432 の再オープン指摘（caller 自身の pointer 欠落時、共有 infra pid だけで別 session に誤帰属する反例）を受け、ancestor pid の個数カウントを廃止して **session host process への降下証明**へ置き換えた。
+
+- **設計**: hook は祖先のうち namespace に一致する最も近い harness プロセスを `session_pid` + `session_started`（PID 再利用対策の不透明 timestamp）として pointer に記録。照合は pid・started・command line の三重一致を要求し、infra pid を騙る pointer は resolve 時の command 再検証で拒否。同一 native session の namespace alias（codex + claude-code plugin 併用）は collapse して binding 保持側を優先。
+- **e2e（local mac）**: codex exec 並行 2 セッションが各自 `goal start` → 別 marker・別 bearer・bindings 正しく分離。infra pid 偽造 pointer は拒否、同一 host 偽造 pointer は Ambiguous 拒否、旧形式 pointer は safe refusal。marker 2 件を `goal finish` で closed。
+- **運用メモ**: codex hook は `mace` を login shell の PATH で解決するため、`PATH=` 前置での検証には `~/.local/bin/mace` 自体の更新が必要だった（hook 環境は呼び出し側 env を引き継がない）。
+- **発見**: `goal finish` は caller identity を検査しない admin RPC 経路（trusted-local 前提）。bearer 検査が効くのは launch prepare・transfer 系。将来的に finish の bearer 限定化を検討する余地あり。
