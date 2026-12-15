@@ -3,6 +3,7 @@
 // injects marker context. Requires `mace authority serve`.
 import { Plugin } from "@opencode/plugin"
 import { spawnSync } from "node:child_process"
+import { createHash } from "node:crypto"
 import * as net from "node:net"
 import * as fs from "node:fs"
 import * as path from "node:path"
@@ -210,16 +211,54 @@ async function ackShown(shown: any[], deadline: number): Promise<void> {
   }
 }
 
-async function sessionContext(deadline: number): Promise<{ text: string; shown: any[] }> {
+function sessionIdentity(sessionRef: unknown): string | null {
+  if (typeof sessionRef !== "string" || sessionRef.trim().length === 0) return null
+  const pid = process.env.MACE_PARTICIPANT_ID
+  return pid?.trim()
+    ? `Mace session opencode/${sessionRef} (participant ${pid}).`
+    : `Mace session opencode/${sessionRef}; participant unidentified — if your task names a participant UUID, bind it with \`mace participant current --participant <uuid>\`.`
+}
+
+async function sessionContext(deadline: number, sessionRef?: unknown): Promise<{ text: string; shown: any[] }> {
   const parts = [await markerSummary(deadline)]
   const dn = await deliveryNotify(deadline)
   if (dn.text) parts.push(dn.text)
+  const identity = sessionIdentity(sessionRef)
+  if (identity) parts.unshift(identity)
   return { text: parts.join(" "), shown: dn.shown }
 }
 
+// Session pointer files let `mace participant current` discover this
+// session's coordinates even when MACE_PARTICIPANT_ID is sanitized out of
+// the agent's shell (#399). Mirrors crates/mace-cli/src/session_pointer.rs.
+function writeSessionPointer(sessionRef: string): void {
+  try {
+    const dir = path.dirname(endpointPath())
+    const safe = (s: string) => s.replace(/[^A-Za-z0-9._-]/g, "_").slice(0, 48)
+    const hash = createHash("sha256")
+      .update(`opencode\0${sessionRef}`)
+      .digest("hex")
+      .slice(0, 8)
+    const pointer = {
+      session_namespace: "opencode",
+      session_ref: sessionRef,
+      ...(process.env.MACE_PARTICIPANT_ID
+        ? { participant_id: process.env.MACE_PARTICIPANT_ID }
+        : {}),
+      updated_at: Math.floor(Date.now() / 1000),
+    }
+    fs.mkdirSync(dir, { recursive: true })
+    fs.writeFileSync(
+      path.join(dir, `session-opencode-${safe(sessionRef)}-${hash}.json`),
+      JSON.stringify(pointer),
+    )
+  } catch { /* pointer files are a discovery aid, never block the hook */ }
+}
+
 async function autoBindNativeSession(sessionRef: unknown): Promise<void> {
-  const participantID = process.env.MACE_PARTICIPANT_ID
   if (typeof sessionRef !== "string" || sessionRef.trim().length === 0) return
+  writeSessionPointer(sessionRef)
+  const participantID = process.env.MACE_PARTICIPANT_ID
   if (!participantID || participantID.trim().length === 0) return
   await rpc("admin.session.auto_bind", {
     session_namespace: "opencode",
@@ -380,7 +419,7 @@ export default Plugin.define({
             await autoBindNativeSession(event?.sessionID)
           } catch { /* session attribution must not block OpenCode */ }
           const deadline = Date.now() + CONTEXT_BUDGET_MS
-          const { text, shown } = await sessionContext(deadline)
+          const { text, shown } = await sessionContext(deadline, event?.sessionID)
           if (text) event.system.push({ type: "text", text })
           // Returning the updated system context is the emission: acknowledge
           // only deliveries actually included in the model request.
@@ -399,7 +438,7 @@ export default Plugin.define({
             await autoBindNativeSession(event?.sessionID ?? event?.sessionId)
           } catch { /* session attribution must not block OpenCode */ }
           const deadline = Date.now() + CONTEXT_BUDGET_MS
-          const { text, shown } = await sessionContext(deadline)
+          const { text, shown } = await sessionContext(deadline, event?.sessionID ?? event?.sessionId)
           // Returning the context is the emission: acknowledge the shown
           // deliveries only after it is composed, bounded by the same
           // deadline (mirrors `mace hook` emit-then-ack).

@@ -361,6 +361,28 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 - harness が別 ID を発行する fork/clear は新しい binding になる。session ID
   自体を participant identity や execution lifecycle の証拠として扱わない。
 
+### participant 自己識別（#399）
+
+agent の shell から `MACE_PARTICIPANT_ID` が見えない環境（env を sanitize
+する harness の tool shell 等）でも、session が担当する participant を
+製品経路で確認・確立できる。
+
+- hook は session-start で `<endpoint と同じ dir>/session-<ns>-<ref>.json`
+  の pointer file を書く。中身は session 座標と、hook 時点で env が
+  見えた場合の participant_id。pointer は発見補助であり、participant の
+  正本は常に authority の active session binding。
+- `mace participant current` は pointer file（または `--session
+  <namespace>:<session_ref>`）から座標を読み、`admin.session.resolve`
+  で binding を逆引きして participant_id を返す。pointer が複数ある
+  場合は曖昧さをエラーで示し、`--session` での明示を求める。
+- binding が無い session に対しては `mace participant current
+  --participant <uuid>` が `admin.session.auto_bind` を呼び、launch
+  prompt 等で通知された UUID をその session に束縛する。他
+  participant に bind 済みの session への再束縛は authority が拒否する。
+- hook context（SessionStart / UserPromptSubmit）には
+  `Mace session <ns>/<ref>` の identity 行が注入され、env が無い場合は
+  `--participant` での bind 手順を案内する。
+
 ### 既知制約の集約
 
 - authority は loopback TCP のみ。リモート harness からの直接接続は

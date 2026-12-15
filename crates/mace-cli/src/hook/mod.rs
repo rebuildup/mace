@@ -16,6 +16,8 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+pub(crate) mod session_pointer;
+
 /// One ensure attempt per hook invocation: a failed or slow spawn must not
 /// be retried by every context query inside the same hook budget.
 static ENSURE_TRIED: AtomicBool = AtomicBool::new(false);
@@ -252,9 +254,9 @@ fn delivery_summary(deadline: Instant) -> Option<(String, Vec<Value>)> {
 
 /// `ack` selects whether the shown deliveries may be acknowledged after
 /// emission; diagnostic-only events (Stop) pass false and leave state
-/// untouched.
-fn context(deadline: Instant, ack: bool) -> Option<(String, Vec<Value>)> {
-    let mut parts = Vec::new();
+/// untouched. `identity` is prepended to the context when present.
+fn context(deadline: Instant, ack: bool, identity: Option<String>) -> Option<(String, Vec<Value>)> {
+    let mut parts: Vec<String> = identity.into_iter().collect();
     let mut shown = Vec::new();
     if let Some(s) = marker_summary(deadline) {
         parts.push(s);
@@ -277,6 +279,33 @@ fn native_session_ref(input: &Value) -> Option<&str> {
         .get("session_id")
         .and_then(Value::as_str)
         .filter(|session_ref| !session_ref.trim().is_empty())
+}
+
+/// Session coordinates for pointer files and context injection (#399).
+/// `namespace` is only known when the hook command declares it; without it
+/// the session cannot be attributed, matching `auto_bind_session`.
+fn session_coords<'a>(namespace: Option<&'a str>, input: &'a Value) -> Option<(&'a str, &'a str)> {
+    let namespace = namespace.filter(|n| !n.trim().is_empty())?;
+    let session_ref = native_session_ref(input)?;
+    Some((namespace, session_ref))
+}
+
+/// One-line identity preamble for hook context so the agent can learn its
+/// session coordinates (and participant, when env-visible) without shell
+/// env access (#399).
+fn identity_line(
+    coords: Option<(&str, &str)>,
+    participant: Option<ParticipantId>,
+) -> Option<String> {
+    let (namespace, session_ref) = coords?;
+    match participant {
+        Some(pid) => Some(format!(
+            "Mace session {namespace}/{session_ref} (participant {pid})."
+        )),
+        None => Some(format!(
+            "Mace session {namespace}/{session_ref}; participant unidentified — if your task names a participant UUID, bind it with `mace participant current --participant <uuid>`."
+        )),
+    }
 }
 
 fn auto_bind_session(namespace: &str, input: &Value, deadline: Instant) {
@@ -314,10 +343,22 @@ fn emit_context(event: &str, context: &str) {
 pub fn session_start(namespace: Option<&str>) {
     let input = read_stdin();
     let deadline = Instant::now() + HOOK_BUDGET;
-    if let Some(namespace) = namespace.filter(|namespace| !namespace.trim().is_empty()) {
+    let participant = self_participant();
+    if let Some((namespace, session_ref)) = session_coords(namespace, &input) {
         auto_bind_session(namespace, &input, deadline);
+        // Record session coordinates for `mace participant current` even
+        // when MACE_PARTICIPANT_ID is not visible to the agent's shell
+        // (#399): hooks run outside the harness's env-sanitized tool
+        // environment.
+        session_pointer::write(
+            &endpoint(),
+            namespace,
+            session_ref,
+            participant.map(|p| p.to_string()).as_deref(),
+        );
     }
-    match context(deadline, true) {
+    let identity = identity_line(session_coords(namespace, &input), participant);
+    match context(deadline, true, identity) {
         Some((s, shown)) => {
             emit_context("SessionStart", &s);
             ack_deliveries(&shown, deadline);
@@ -327,8 +368,9 @@ pub fn session_start(namespace: Option<&str>) {
 }
 
 /// `mace hook prompt-submit`
-pub fn prompt_submit() {
+pub fn prompt_submit(namespace: Option<&str>) {
     let input = read_stdin();
+    let participant = self_participant();
     let prompt = input
         .pointer("/prompt")
         .and_then(Value::as_str)
@@ -350,7 +392,8 @@ pub fn prompt_submit() {
         return;
     }
     let deadline = Instant::now() + HOOK_BUDGET;
-    match context(deadline, true) {
+    let identity = identity_line(session_coords(namespace, &input), participant);
+    match context(deadline, true, identity) {
         Some((s, shown)) => {
             emit_context("UserPromptSubmit", &s);
             ack_deliveries(&shown, deadline);
@@ -363,10 +406,12 @@ pub fn prompt_submit() {
 /// (harness ignores stdout here); never blocks. The summary is read-only:
 /// deliveries are not acknowledged here because they were not injected
 /// into the harness context on this event.
-pub fn stop() {
-    let _input = read_stdin();
+pub fn stop(namespace: Option<&str>) {
+    let input = read_stdin();
     let deadline = Instant::now() + HOOK_BUDGET;
-    if let Some((s, _)) = context(deadline, false) {
+    let participant = self_participant();
+    let identity = identity_line(session_coords(namespace, &input), participant);
+    if let Some((s, _)) = context(deadline, false, identity) {
         eprintln!("[mace] {s}");
     }
     // Governance (#377): natural term boundary for markers this session's
