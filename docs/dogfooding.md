@@ -1365,3 +1365,47 @@ worker session（participant `70385387`、execution `d4129fbf`）へ commit
 （gen 1→2）。新 bearer の `activation_confirmed` 後に evidence 記録・
 `mace goal finish` で marker closed。Devin が bearer として開始し、任期
 再評価・責任移譲を経て Goal が完遂する連続証跡（rebuildup/mace #411）。
+
+### 追記（2026-12-15）: Windows（uuu）・WSL2（device-wsl）での実環境検証
+
+Tailscale 上の `uuu`（Windows）へ `device-windows` / `device-wsl` alias で
+SSH 到達し、新 plugin bundle を含む mace 0.0.3 を実環境へ導入・検証した。
+
+**Windows（uuu, Windows native）**
+
+- release-0-0-3 head（`ba5803e`）を git bundle → source build
+  （`cargo build --release`、49s）→ `%LOCALAPPDATA%\Mace\versions\ba5803e\`
+  へ配置し user PATH を `f8298c2` → `ba5803e` に更新（通常導入経路どおり。
+  稼働中 authority daemon は旧 binary のまま、次回 spawn で新版）
+- `mace plugin install`: opencode（plugin + `/mace-goal` command）と devin
+  （`devin plugins install --local`）を新規導入。doctor で
+  claude-code / codex / opencode / devin 全て installed
+- **opencode 実 session**: `opencode run --model opencode/deepseek-v4.1-flash-free`
+  （model session 実測）→ `mace_goal` tool で goal start → `WIN-GOAL-OK.txt`
+  → evidence → `mace goal finish`。marker `ee579e1f` closed（gen 1）。
+  opencode-go / MiniMax route は API key 失効・Token Plan 上限で使用不可、
+  `opencode/deepseek-v4.1-flash-free`（OpenCode 無料 provider）で代替
+- **codex 実 session**: `codex exec`（ChatGPT login 済み）で goal flow を実行
+  → marker `ceddc35c` closed。**`--sandbox workspace-write` は Windows で
+  process 生成に失敗（0xC0000142）するため `--dangerously-bypass-approvals-
+  and-sandbox` が必要**だった — Windows 固有の sandbox 制約として記録
+- **claude-code**: plugin installed だが `loggedIn: false` で対話実測 NOT RUN
+  （macOS local と同じ認証待ち）
+- agent 観測: opencode session 内から authority が自動起動せず手動
+  `mace authority ensure` が必要だった（`mace_status` は unreachable を報告）。
+  `mace evidence record` の JSON schema が文書化されておらず agent が
+  `smoke-goal.sh` から復元した — `mace evidence record --example` の追加を検討
+
+**WSL2（device-wsl, Ubuntu, user basic）**
+
+- Linux x86_64 binary を hoody の release build から転用し
+  `~/.local/bin/mace` を `ba5803e` 相当に更新（`mace.pre-73c4320` に旧版退避）
+- `mace plugin install --harness opencode` → plugin + `/mace-goal` command
+- **opencode 実 session**: `MACE_PARTICIPANT_ID` 付き `opencode run --standalone
+  --model opencode/deepseek-v4.1-flash-free` → plugin 自動 binding →
+  `mace_goal` tool で goal start → `WSL-GOAL-OK.txt` → evidence →
+  `mace goal finish`。marker `bd99729f` closed（gen 1）
+- **watch --auto-bind → wake**: delivery `ec334f05` に対し `mace watch
+  --auto-bind` が `opencode run --session {session_ref}` を dispatch、
+  resume session が `WSL-WAKE-OK` 応答（wake exit=0）
+- codex / claude / devin は WSL に CLI 未導入・未認証のため対象外
