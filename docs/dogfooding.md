@@ -1456,3 +1456,107 @@ release binary（md5 一致）と全 4 harness の plugin install / doctor PASS 
   marker `4b8356c9` **closed**（gen 1 / revision 3）
 - `mace plugin install --harness opencode` を v2.5.1 環境で再実行し
   doctor PASS を確認
+
+## 25. 受入監査対応: 初回起動の自動化・picker 位置づけ・異種ハーネス proof（2026-12-15, #374 監査）
+
+#374 の最新受入監査コメント（release-0-0-3 `1cf3f5a`）が指摘した未達項目への対応記録。
+
+### 25.1 初回起動・自己識別の是正（PR #429, `c1a64a3`）
+
+clean な project で通常の Goal 投入だけでは authority / session binding が
+手動なしに成立しなかった 2 つの gap を修正した。
+
+- **opencode plugin**: 従来は `mace_status` 系の `marker list` 呼出しだけが
+  blocking な ensure（4 秒 budget）を持ち、他の RPC 経路では fresh project の
+  authority が起動しなかった（Windows uuu で手動 `mace authority ensure` が
+  必要だった原因）。detached な `mace authority ensure` + endpoint readiness
+  poll に置き換え、hook / tool の全 RPC 経路で初回利用時に authority が
+  自動起動する。
+- **`mace goal start`**: `--participant` / `MACE_PARTICIPANT_ID` 非指定時に
+  hook 生成の session pointer から bearer を解決する。bound session は既存
+  participant を再利用、unbound session は fresh participant を auto-bind、
+  pointer 座標で participant の複数 binding から実行 session を一意化する。
+  複数 pointer が記録済みの場合（同一 project に stale pointer が蓄積する
+  通常状態）は最終更新が最新のものを warning 付きで採用する。
+- **clean-state 回帰**: `/private/tmp/mace-autostart-test` の fresh project で
+  opencode session → `mace_goal` tool → `goal start`（手動 identity なし）→
+  evidence record → `goal finish` → marker `6f29f01e` closed まで完走。
+  複数 pointer 環境でも最新 pointer から bound participant `33fe7818` へ正しく
+  解決（marker `725a6a30`）。Hoody で問題になった「`mace_goal` が binding
+  未了で失敗 → 手動 UUID fallback」はこの経路で解消した。
+
+### 25.2 `/` コマンド候補の正式経路と環境別 status
+
+Codex の候補は **skill picker**（`/skills` → `$` キーで開く `$` 候補一覧）で
+あり、組込み slash コマンドの palette とは別経路である点を明示する。
+`/` 単体では built-in コマンドしか出ない。
+
+| ハーネス | 正式経路 | local mac | device-mac | device-windows(uuu) | device-wsl | device-hoody |
+| --- | --- | --- | --- | --- | --- | --- |
+| claude-code | plugin `commands/goal.md` → `/mace:goal` | install/doctor PASS、対話は `loggedIn:false` で NOT RUN | 同左（同一 host） | install 済み、OAuth 未認証で NOT RUN | plugin 未導入 | plugin 未導入 |
+| codex | `/skills` → `$` picker の `mace-goal (mace-codex)` | `$mace-codex:mace-goal` で goal lifecycle 完走（§24） | 同一 host | `codex exec` lifecycle 実測、対話 `$` picker 表示は NOT RUN | codex 未導入 | codex 未認証 |
+| opencode | plugin 配布 `commands/mace-goal.md` → `/` palette `mace-goal` | 対話 palette + `opencode run` で完走（§24） | 同一 host | `opencode run` で完走、対話 palette は NOT RUN | `opencode run` で完走 | `opencode run` で完走（v2.5.1） |
+| devin | plugin skill → `/` picker `/mace:mace-goal` | 対話 TUI + `devin -p` で完走（§24） | 同一 host | `devin -p` で完走 | CLI 未導入 | CLI 未導入 |
+
+- device-mac（`ssh device-mac`）は inode が local mac と一致する同一 host で
+  あり、独立 SSH host としての再検証は実質 local mac の記録を共有する。
+- 対話 palette の実測が残るのは local mac の devin TUI と opencode TUI のみ。
+  Windows uuu / WSL / hoody の対話画面での候補表示は、各環境の harness が
+  認証済みで対話 session を開ける状態になってから実施する NOT RUN 項目とする。
+
+### 25.3 検証条件としての安全性（恒久回避ではない）
+
+- **Windows codex exec**: `--sandbox workspace-write` が process 生成で
+  `0xC0000142` により失敗したため、検証では
+  `--dangerously-bypass-approvals-and-sandbox` を使用した。これは Windows
+  固有の sandbox 障害に対する検証条件であり、通常の権限境界を恒久的に
+  回避する運用ではない。sandbox が改善された環境では通常 sandbox での
+  再検証が望ましい。
+- **devin worker**: `devin -p --permission-mode dangerous`（非対話での
+  ファイル作成・commit を許可するため）および
+  `--respect-workspace-trust false`（tmp 検証 repo の trust 確認を skip）を
+  使用した。同様に検証条件として記録し、製品が承認・sandbox を恒久回避する
+  設計ではない。
+
+### 25.4 異種ハーネス自律協調 proof（marker `5a65be8a`, gen 2 / term 2 closed）
+
+release `c1a64a3` の binary で、外部補完なしの連続実行を実測した
+（repo: `/tmp/mace-hetero-proof`、scratch git repo）。
+
+- **Goal 投入**: `devin -p` session が `mace goal start` を `--participant`
+  なしで実行し、session pointer 自動解決（§25.1, PR #429）で bearer
+  participant `6cedda20` を確立。marker `5a65be8a-61a5-4a61-bb17-12afb2561eb3`、
+  acceptance refs 3 件（`file:WORKER-{CODEX,OPENCODE,DEVIN}.txt`）。
+- **並列作業**: bearer が `mace launch` で 4 session を起動 — codex exec /
+  opencode run / devin -p の 3 worker と、bearer 候補 standby（codex exec、
+  participant `00000000-…-0001`）。3 worker が同一 marker 上の task delivery
+  を並列 consume し、`WORKER-CODEX.txt`（`bfd09be`）、
+  `WORKER-OPENCODE.txt`（`2eff10e`）、`WORKER-DEVIN.txt`（`763d090`）を
+  commit。delivery はすべて `consumed` + result-ref。
+- **任期再評価と責任移譲**: bearer の devin -p が監視 turn を終えて stale 化
+  → bearer が起動した `mace govern tick --detach --bearer-stale-secs 150`
+  が term を再評価し、決定的 candidate 選択（最小 participant UUID の
+  standby）へ transfer。standby が activation delivery を受領し
+  `activation_confirmed` を実行（gen 2 / term 2）。
+- **交代後の自律継続**: 新 bearer（standby codex session）が marker inspect
+  → 3 artifact の存在・内容を検証 → acceptance ref ごとに evidence 記録 →
+  `mace goal finish` で closed。activation / evidence / finish はすべて
+  harness session が mace CLI で実施し、#411 追証で指摘された
+  trusted-local 経路の補完はない。
+- **caveat**: 初回 codex worker は `native_accepted` が既に `delivered` の
+  delivery に対して illegal で失敗し、devin worker は workspace trust で
+  起動失敗した。operator が worker prompt/script を修正し同一 participant で
+  再 launch した（delivery は durable でそのまま consume された）。worker
+  起動の再試行は operator 操作として記録する。`bearer_stale_secs=150` は
+  proof 用の意図的な短縮。
+
+### 25.5 fleet 反映状況（`c1a64a3`）
+
+- local mac（= device-mac と同一 host）: `~/.local/bin/mace` →
+  `/opt/homebrew/bin/mace` に release binary 配置、opencode plugin を
+  `mace plugin install` で更新済み。
+- device-windows / device-wsl / device-hoody: 2026-12-15 時点で
+  `device-windows`（100.118.123.62, hoody の ProxyJump 元）への SSH が
+  connection reset で未到達。CI artifact（linux-x86_64 / windows-x86_64,
+  `c1a64a3`）は取得済みだが配置は NOT RUN。到達回復後に binary 配置 +
+  `mace plugin install` 更新 + clean-state 再検証を実施する。
