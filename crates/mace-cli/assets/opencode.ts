@@ -2,7 +2,7 @@
 // tool that queries the local Mace authority endpoint and a session hook that
 // injects marker context. Requires `mace authority serve`.
 import { Plugin } from "@opencode/plugin"
-import { spawnSync } from "node:child_process"
+import { spawn, spawnSync } from "node:child_process"
 import { createHash } from "node:crypto"
 import * as net from "node:net"
 import * as fs from "node:fs"
@@ -29,13 +29,14 @@ function readEndpoint(): { port: number } | null {
 }
 
 // On-demand authority bootstrap. The Rust hook path calls `daemon::ensure`;
-// the opencode plugin has no such helper, so a fresh project would otherwise
-// stay "unreachable" until the operator ran a CLI command manually. `marker
-// list` is an idempotent RPC command whose CLI path ensures the authority and
-// waits for it, so one bounded child invocation gives the plugin the same
-// first-use behaviour as hooks.
-const ENSURE_BUDGET_MS = 4000
+// the opencode plugin spawns `mace authority ensure` detached so a fresh
+// project reaches first-use behaviour without blocking hook/tool budgets.
 const ENSURE_THROTTLE_MS = 5000
+// Readiness wait after triggering a detached ensure: cold authority spawn
+// (db init + serve publish) can take longer than a hook budget, so the
+// first RPC after bootstrap polls for the endpoint instead of failing.
+const ENSURE_WAIT_MIN_MS = 8000
+const ENSURE_WAIT_MAX_MS = 15000
 // `mace plugin install` replaces the empty literal with the absolute path of
 // the installing binary, so the plugin still finds Mace when the harness
 // server has a different PATH (or a broken shim) than the installing shell.
@@ -53,29 +54,35 @@ function ensureAuthority(force = false): void {
   if (now - lastEnsureMs < ENSURE_THROTTLE_MS) return
   lastEnsureMs = now
   if (autostartDisabled()) return
-  const run = (bin: string, timeout: number) =>
-    spawnSync(bin, ["marker", "list"], {
-      cwd: projectDirectory,
-      env: process.env,
-      timeout,
-      stdio: "ignore",
-      windowsHide: true,
-    })
   const candidates = [
     process.env.MACE_BIN,
     MACE_BIN_DEFAULT,
     "mace",
     process.platform === "win32" ? "mace.exe" : undefined,
   ].filter((v): v is string => !!v)
-  const deadline = Date.now() + ENSURE_BUDGET_MS
-  for (const bin of new Set(candidates)) {
-    const remaining = deadline - Date.now()
-    if (remaining <= 0) break
-    const result = run(bin, Math.min(ENSURE_BUDGET_MS, remaining))
-    // A runnable binary that answered successfully is the one to use. A
-    // broken shim exits non-zero; keep trying the remaining candidates.
-    if (!result.error && result.status === 0) return
+  // Detached `mace authority ensure`: it waits for readiness internally
+  // (READY_TIMEOUT) without blocking the plugin event loop, so hook and
+  // tool callers stay inside their budgets. spawn() reports ENOENT via an
+  // async error event, so candidates are tried in order.
+  const tryNext = (i: number) => {
+    if (i >= candidates.length) return
+    let child
+    try {
+      child = spawn(candidates[i], ["authority", "ensure"], {
+        cwd: projectDirectory,
+        env: process.env,
+        stdio: "ignore",
+        windowsHide: true,
+        detached: true,
+      })
+    } catch {
+      tryNext(i + 1)
+      return
+    }
+    child.on("error", () => tryNext(i + 1))
+    child.on("spawn", () => child.unref())
   }
+  tryNext(0)
 }
 
 // Run the mace CLI with the same binary-candidate order as ensureAuthority.
@@ -108,11 +115,64 @@ function isConnectFailure(err: unknown): boolean {
   return code === "ECONNREFUSED" || code === "ENOENT" || code === "EHOSTUNREACH"
 }
 
-function rpc(method: string, params: unknown, timeoutMs = 5000, allowEnsure = true): Promise<unknown> {
+// Poll the endpoint until the freshly spawned authority accepts TCP
+// connections (or the budget expires). The endpoint file is re-read each
+// tick because a respawn may publish a new port.
+function waitForAuthority(budgetMs: number): Promise<void> {
+  const deadline = Date.now() + budgetMs
+  return new Promise((resolve) => {
+    const tick = () => {
+      const ep = readEndpoint()
+      if (ep) {
+        const s = net.connect({ host: "127.0.0.1", port: ep.port })
+        const retry = () => {
+          s.destroy()
+          if (Date.now() >= deadline) resolve()
+          else setTimeout(tick, 200)
+        }
+        s.setTimeout(400, retry)
+        s.on("connect", () => {
+          s.destroy()
+          resolve()
+        })
+        s.on("error", retry)
+      } else if (Date.now() >= deadline) {
+        resolve()
+      } else {
+        setTimeout(tick, 200)
+      }
+    }
+    tick()
+  })
+}
+
+function rpc(method: string, params: unknown, timeoutMs = 5000): Promise<unknown> {
   ensureAuthority()
+  return attempt(method, params, timeoutMs).catch((e) => {
+    if (isConnectFailure(e)) {
+      // Stale endpoint or no listener: detached ensure is already running
+      // (or starts now); wait for readiness, then retry once.
+      ensureAuthority(true)
+      const budget = Math.min(
+        Math.max(timeoutMs, ENSURE_WAIT_MIN_MS),
+        ENSURE_WAIT_MAX_MS,
+      )
+      return waitForAuthority(budget).then(() =>
+        attempt(method, params, timeoutMs),
+      )
+    }
+    throw e
+  })
+}
+
+function attempt(method: string, params: unknown, timeoutMs: number): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const ep = readEndpoint()
-    if (!ep) return reject(new Error("mace authority endpoint not found"))
+    if (!ep) {
+      const err = new Error("mace authority endpoint not found") as NodeJS.ErrnoException
+      err.code = "ENOENT"
+      return reject(err)
+    }
     const sock = net.connect({ host: "127.0.0.1", port: ep.port })
     const id = crypto.randomUUID()
     let buf = ""
@@ -139,13 +199,6 @@ function rpc(method: string, params: unknown, timeoutMs = 5000, allowEnsure = tr
     })
     sock.on("error", (e) => {
       clearTimeout(timer)
-      if (allowEnsure && isConnectFailure(e)) {
-        // Stale endpoint or no listener: run the CLI ensure once, then retry
-        // this RPC with a fresh endpoint read.
-        ensureAuthority(true)
-        rpc(method, params, timeoutMs, false).then(resolve, reject)
-        return
-      }
       reject(e)
     })
   })
