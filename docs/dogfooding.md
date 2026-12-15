@@ -1614,3 +1614,51 @@ repo: `/Users/rebui/work/vec-513`、branch `513`、release-0-3-1 線。
   SSH が依然 connection reset で未到達（hoody は ProxyJump 経由のため
   同時に不可）。CI artifact（windows-x86_64 / linux-x86_64）は
   `69351fc` で取得済み。ホスト復旧後に配置 + plugin 更新 + 再検証。
+
+## 27. worker-side 自律 bearer 完遂 proof（2026-12-15, marker `b31e27a5` closed gen 3）
+
+§26 の caveat（task delivery の worker-side complete が devin -p のみ）を
+解消するため、video-editor-concept #514（verification index 整備）で
+測り直した。repo: `/Users/rebui/work/vec-513`、branch `514`。
+
+- **Goal 投入**: bearer（devin `cli-proof-bearer`）が `goal start
+  --participant` で marker `b31e27a5` を開始。acceptance refs 6 件
+  （成果物 3 + 異種 worker delivery + governance + bearer finish）。
+- **worker 起動**: `mace launch` で codex exec / opencode run /
+  devin -p の 3 worker を起動。初回は worker prompt 内の backquote が
+  shell で command substitution され手順が欠落する失敗を観測し、
+  prompt を修正して再 launch（placeholder `{participant_id}`/`{marker_id}`
+  は command template 側に置く必要があることを確認）。kill した
+  execution は `admin.execution.report` で failed に reconcile して
+  同一 participant で再 launch した。
+- **worker-side 自律完了**: devin -p worker が index.md を作成し
+  `delivery await` → `delivery complete` で `consumed`。opencode run
+  worker（`nemotron-3.5-lightning-free`）が coverage-map.md を作成し
+  自律 complete。**両者とも prompt の手順どおりに session を自己
+  識別し delivery を完遂した**（§26 で欠けていた worker-side
+  consume+complete の異種ハーネス実測）。
+- **codex exec の sandbox 阻害（#438）**: codex worker は
+  `workspace-write` sandbox 内で `mace delivery await` が
+  `stale endpoint: endpoint pid ... is not running` を返し
+  coordination RPC を打てず終了。pid は実際には生存しており、
+  sandbox が pid 生存確認または localhost TCP を阻害したと判断。
+  inventory.md は最終的に bearer（opencode）が引き取り作成。
+  codex delivery は bearer が `native_accepted`→`complete` で
+  `consumed` に回収。
+- **任期再評価・責任移譲と dead-target wedge（#439）**: bearer stale
+  検出で gen 1→2 transfer が commit されたが activation target
+  （devin worker、仕事完了で exit）が confirm せず wedged。
+  `activation_failed_or_unknown` を手動発行 → Evaluating →
+  `mace transfer run` で live candidate（opencode worker
+  execution `273ae190`）へ gen 3 transfer を commit。
+- **worker bearer の自律完遂**: opencode session
+  `ses_d86803259ffe5Y5H5p87mJHq6J` を `mace session bind` で
+  bearer execution に紐付け、`opencode run --session` で resume。
+  activation_confirmed → inventory.md 作成 → evidence 6 件記録
+  （codex sandbox 阻害と bearer recovery を正直に記録）→ commit
+  `28c2b35` → push → PR rebuildup/video-editor-concept#523 →
+  `goal finish` closed。**worker が governance 経由で bearer に
+  昇格し、goal 全工程を自律完遂した**。§26 の残存 caveat を解消。
+- **残る製品 gap**: #438（sandbox と endpoint probe）、#439
+  （committed transfer の dead-target 自動 reconcile なし）は
+  本 proof で顕在化した実課題として issue 化済み。
