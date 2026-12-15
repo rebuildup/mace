@@ -1307,3 +1307,18 @@ command）を local Mac の release binary（`~/.local/bin/mace`、0.0.3）へ�
   再検証は各環境での `mace plugin install` 更新後に実施する。
 - release→main・crates.io publish・GitHub Release asset は release 承認待ちで
   変更なし（#342）。
+
+### 追記（2026-12-15 後半）: Devin worker の実プロジェクト完遂
+
+実 repo video-editor-concept の worktree（branch `mace-devin-proof`、
+release-0-3-1 起点）で、goal `ec10a8b7-830f-457a-8ba6-7295f7ab653e` を bearer
+（対話 devin-cli session、participant `411d19b3`）が開始し、
+`mace launch ... devin -p --permission-mode dangerous` で worker participant
+`4e7b682c` を自動起動した。worker は task delivery `291cc568` を
+`delivery await` → `native_accepted` → 実作業（`mockups/**/*.html` の
+viewport meta audit）→ `docs/verification/2026-12-15-devin-worker-proof/REPORT.md`
+作成 → `delivery complete`（`consumed` + result-ref）まで完走した。
+bearer が成果物を検証して evidence 記録・`mace goal finish` で marker closed。
+成果物は rebuildup/video-editor-concept PR #521 として release-0-3-1 に
+landing 済み。Devin の対話 TUI では `/` picker から `/mace:mace-goal` を選択し
+marker `38d187c8` の goal lifecycle を完走（`/tmp/devin-tui-check`）。
