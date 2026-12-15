@@ -1322,3 +1322,15 @@ bearer が成果物を検証して evidence 記録・`mace goal finish` で mark
 成果物は rebuildup/video-editor-concept PR #521 として release-0-3-1 に
 landing 済み。Devin の対話 TUI では `/` picker から `/mace:mace-goal` を選択し
 marker `38d187c8` の goal lifecycle を完走（`/tmp/devin-tui-check`）。
+
+### 追記（2026-12-15 最終）: local Mac の watch --auto-bind literal resume
+
+隔離 state（`/tmp/oc-watch-test`、`MACE_STATE_DIR` 分離）で #346 の残件を実測した。
+`MACE_PARTICIPANT_ID` 付き `opencode run --standalone`（model
+`opencode/deepseek-v4.1-flash-free`）が作成した native session が plugin 経由で
+participant `A9FB366B` へ自動 binding され、`session.find` で解決。goal
+`78119ad2` 宛の delivery `5c8ff8e1` に対し `mace watch --auto-bind` が wake
+command（`opencode run --session {session_ref} …`）を dispatch し、resume した
+session が `WAKE-OK` と応答（wake exit=0）。local Mac での
+「session start → 自動登録 → session.find → watch --auto-bind → delivery wake →
+model response」全経路が PASS。
