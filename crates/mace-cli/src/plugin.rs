@@ -295,6 +295,105 @@ fn which(name: &str) -> bool {
     std::env::split_paths(&path_var).any(|dir| names.iter().any(|n| dir.join(n).is_file()))
 }
 
+/// Codex plugin hook trust binds approvals to a fingerprint of the whole
+/// plugin bundle (#434): any content change invalidates `trusted_content_hash`
+/// and hooks fail in non-interactive `codex exec`. This mirrors codex's
+/// `plugin_content_hash` (codex-rs/hooks/src/engine/plugin_fingerprint.rs)
+/// so `doctor` can detect the drift. Returns `sha256:<hex>`.
+fn codex_plugin_content_hash(root: &Path) -> Option<String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+
+    fn excluded(path: &Path) -> bool {
+        path.file_name().and_then(|n| n.to_str()).is_some_and(|n| {
+            matches!(n, "__pycache__" | ".venv") || n.ends_with(".pyc") || n.ends_with(".egg-info")
+        })
+    }
+
+    let mut hash = Sha256::new();
+    hash.update(b"codex-plugin-bundle-v1");
+    let mut pending = vec![root.to_path_buf()];
+    while let Some(path) = pending.pop() {
+        let rel = path.strip_prefix(root).ok()?;
+        if excluded(rel) {
+            continue;
+        }
+        let name = rel.as_os_str().as_encoded_bytes();
+        hash.update((name.len() as u64).to_le_bytes());
+        hash.update(name);
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        let ft = meta.file_type();
+        if ft.is_dir() {
+            hash.update(b"directory");
+            let mut entries: Vec<PathBuf> = std::fs::read_dir(&path)
+                .ok()?
+                .filter_map(|e| e.ok().map(|e| e.path()))
+                .collect();
+            entries.sort();
+            pending.extend(entries.into_iter().rev());
+        } else if ft.is_file() {
+            hash.update(b"file");
+            let len = meta.len();
+            hash.update(len.to_le_bytes());
+            let mut file = std::fs::File::open(&path).ok()?;
+            let mut buf = Vec::new();
+            file.by_ref().take(len + 1).read_to_end(&mut buf).ok()?;
+            if buf.len() as u64 != len {
+                return None;
+            }
+            hash.update(&buf);
+        } else {
+            return None;
+        }
+    }
+    Some(format!("sha256:{:x}", hash.finalize()))
+}
+
+/// `trusted_content_hash` values recorded in `~/.codex/config.toml` for
+/// `mace-codex@mace` plugin hooks (#434).
+fn codex_trusted_content_hashes(cfg: &Path) -> Vec<String> {
+    let Ok(text) = std::fs::read_to_string(cfg) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    let mut in_mace_section = false;
+    for line in text.lines() {
+        let t = line.trim();
+        if t.starts_with('[') {
+            in_mace_section = t.contains("mace-codex@mace");
+            continue;
+        }
+        if in_mace_section && t.starts_with("trusted_content_hash") {
+            if let Some(v) = t.split('"').nth(1) {
+                out.push(v.to_string());
+            }
+        }
+    }
+    out
+}
+
+/// Whether any installed `mace-codex` plugin version still matches a
+/// recorded hook-trust content hash. `None` when there is nothing to
+/// compare (no cache dir or no trust entries yet).
+fn codex_hook_trust_stale(cache_root: &Path, cfg: &Path) -> Option<bool> {
+    let trusted = codex_trusted_content_hashes(cfg);
+    if trusted.is_empty() {
+        return None;
+    }
+    let mut installed = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(cache_root) {
+        for e in rd.flatten() {
+            if let Some(h) = codex_plugin_content_hash(&e.path()) {
+                installed.push(h);
+            }
+        }
+    }
+    if installed.is_empty() {
+        return None;
+    }
+    Some(!installed.iter().any(|h| trusted.contains(h)))
+}
+
 fn pack_one(h: &str, out: &Path) -> Result<(), String> {
     match h {
         // One marketplace bundle serves claude-code and codex (codex reads
@@ -430,6 +529,11 @@ fn install(harness: &str, source: Option<PathBuf>, json_out: bool) -> ExitCode {
                         println!("{}", o.trim());
                     } else {
                         println!("installed mace-codex@mace for codex");
+                        println!(
+                            "note: codex hook trust binds to plugin contents — \
+                             after future mace plugin updates, re-approve hooks \
+                             in the codex TUI or they fail under `codex exec` (#434)"
+                        );
                     }
                     ExitCode::SUCCESS
                 }
@@ -732,16 +836,26 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                 let declared = std::fs::read_to_string(&cfg)
                     .map(|c| c.contains("mace-codex@mace"))
                     .unwrap_or(false);
-                let cached = dirs_home()
+                let cache_root = dirs_home()
                     .join(".codex")
                     .join("plugins")
                     .join("cache")
                     .join("mace")
-                    .join("mace-codex")
-                    .is_dir();
+                    .join("mace-codex");
+                let cached = cache_root.is_dir();
                 let installed = cli && declared && cached;
+                // Codex binds hook trust to plugin contents (#434): after a
+                // bundle update the recorded trusted_content_hash no longer
+                // matches and hooks fail in non-interactive `codex exec`.
+                let trust_note = if installed
+                    && codex_hook_trust_stale(&cache_root, &cfg) == Some(true)
+                {
+                    "; hook trust stale — re-approve in codex TUI or hooks fail under codex exec"
+                } else {
+                    ""
+                };
                 let state = match (cli, installed) {
-                    (true, true) => "plugin installed".to_string(),
+                    (true, true) => format!("plugin installed{trust_note}"),
                     (true, false) if declared || cached => {
                         "cli present, plugin partially installed (config/cache mismatch)"
                             .to_string()
@@ -882,5 +996,66 @@ mod tests {
             plugin_cache_dir_for(Path::new("/home/example")),
             Path::new("/home/example/.local/share/mace/plugin-bundle")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn codex_content_hash_matches_codex_fingerprint() {
+        // Fixture hash computed with codex's plugin_content_hash algorithm
+        // (verified against a real install: mace bundle reproduces the
+        // trusted_content_hash recorded by codex).
+        let dir = std::env::temp_dir().join(format!("mace-hash-test-{}", std::process::id()));
+        let sub = dir.join("sub");
+        let pyc = dir.join("__pycache__");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::create_dir_all(&pyc).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello").unwrap();
+        std::fs::write(sub.join("b.txt"), "world").unwrap();
+        std::fs::write(pyc.join("c.pyc"), "junk").unwrap();
+        assert_eq!(
+            codex_plugin_content_hash(&dir).as_deref(),
+            Some("sha256:5460646744e2285f7b24804b7f27dfc450df9159ebeb157eeb067c9961389122")
+        );
+        // Excluded entries must not affect the fingerprint.
+        std::fs::remove_dir_all(&pyc).unwrap();
+        assert_eq!(
+            codex_plugin_content_hash(&dir).as_deref(),
+            Some("sha256:5460646744e2285f7b24804b7f27dfc450df9159ebeb157eeb067c9961389122")
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn codex_trust_hashes_parse_and_stale_detects() {
+        let dir = std::env::temp_dir().join(format!("mace-trust-test-{}", std::process::id()));
+        let plugin = dir.join("plugins/cache/mace/mace-codex/0.0.3");
+        std::fs::create_dir_all(&plugin).unwrap();
+        std::fs::write(plugin.join("hooks.json"), "{}").unwrap();
+        let cfg = dir.join("config.toml");
+        std::fs::write(
+            &cfg,
+            "[hooks.state.\"mace-codex@mace:hooks/hooks.json:session_start:0:0\"]\n\
+             enabled = true\n\
+             trusted_content_hash = \"sha256:deadbeef\"\n\
+             [hooks.state.\"other@x:y\"]\n\
+             trusted_content_hash = \"sha256:ignored\"\n",
+        )
+        .unwrap();
+        assert_eq!(
+            codex_trusted_content_hashes(&cfg),
+            vec!["sha256:deadbeef".to_string()]
+        );
+        // Recorded hash cannot match real contents -> stale.
+        assert_eq!(
+            codex_hook_trust_stale(plugin.parent().unwrap(), &cfg),
+            Some(true)
+        );
+        // No trust entries -> nothing to compare.
+        std::fs::write(&cfg, "[plugins.\"mace-codex@mace\"]\nenabled = true\n").unwrap();
+        assert_eq!(
+            codex_hook_trust_stale(plugin.parent().unwrap(), &cfg),
+            None
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }
