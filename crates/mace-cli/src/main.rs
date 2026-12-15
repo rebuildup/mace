@@ -1816,9 +1816,7 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs() as i64)
         .unwrap_or(0);
-    let seen = bindings
-        .first()
-        .and_then(|b| b["last_seen_at"].as_i64());
+    let seen = bindings.first().and_then(|b| b["last_seen_at"].as_i64());
     match seen {
         Some(t) if now.saturating_sub(t) > 300 => eprintln!(
             "warning: participant {pid} binding last seen {}s ago — this may be a dead session, not yours. If you are inside a live harness session, pass its own participant id instead",
