@@ -713,30 +713,15 @@ fn participant_current(
                 return ExitCode::from(2);
             }
         },
-        None => {
-            let pointers = hook::session_pointer::scan(ep);
-            match pointers.len() {
-                0 => {
-                    eprintln!(
-                        "error: no mace session pointer found; run inside a hooked harness session or pass --session <namespace>:<session_ref>"
-                    );
-                    return ExitCode::from(2);
-                }
-                1 => (
-                    pointers[0].session_namespace.clone(),
-                    pointers[0].session_ref.clone(),
-                ),
-                _ => {
-                    eprintln!(
-                        "error: multiple mace sessions recorded; pass --session <namespace>:<session_ref>:"
-                    );
-                    for p in &pointers {
-                        eprintln!("  {}:{}", p.session_namespace, p.session_ref);
-                    }
-                    return ExitCode::from(2);
-                }
+        None => match session_coords_from_pointers(ep) {
+            Some(coords) => coords,
+            None => {
+                eprintln!(
+                    "error: no mace session pointer found; run inside a hooked harness session or pass --session <namespace>:<session_ref>"
+                );
+                return ExitCode::from(2);
             }
-        }
+        },
     };
     let coords_label = hook::session_pointer::format_coords(&namespace, &session_ref);
 
@@ -794,33 +779,21 @@ fn participant_current(
     }
 }
 
-/// Bearer participant for `goal start` when neither `--participant` nor
-/// `MACE_PARTICIPANT_ID` is present (#346 audit): resolve the caller's
-/// hook-written session pointer. A bound session reuses its participant;
-/// an unbound session auto-binds a fresh participant id, so normal goal
-/// entry needs no manual identity step. Returns the participant and the
-/// session coordinates for binding disambiguation.
-fn bearer_from_session_pointer(
-    ep: &Path,
-) -> Result<(mace_core::ids::ParticipantId, Option<(String, String)>), ExitCode> {
+/// Session coordinates from hook-written pointers, or `None` when no
+/// pointer is recorded. Stale pointers accumulate across sessions in the
+/// same project, so "multiple" is the common case rather than true
+/// ambiguity: the caller's context hook rewrites its pointer on every
+/// model dispatch, making it the freshest entry. Pick it and say so,
+/// instead of forcing a manual --session dance.
+fn session_coords_from_pointers(ep: &Path) -> Option<(String, String)> {
     let pointers = hook::session_pointer::scan(ep);
-    let (namespace, session_ref) = match pointers.len() {
-        0 => {
-            eprintln!(
-                "error: bearer participant required — pass --participant <uuid>, set MACE_PARTICIPANT_ID, or run inside a hooked harness session"
-            );
-            return Err(ExitCode::from(2));
-        }
-        1 => (
+    match pointers.len() {
+        0 => None,
+        1 => Some((
             pointers[0].session_namespace.clone(),
             pointers[0].session_ref.clone(),
-        ),
+        )),
         _ => {
-            // Stale pointers accumulate across sessions in the same
-            // project, so "multiple" is the common case rather than true
-            // ambiguity: the caller's context hook rewrites its pointer on
-            // every model dispatch, making it the freshest entry. Pick it
-            // and say so, instead of forcing a manual --session dance.
             let newest = pointers
                 .iter()
                 .max_by_key(|p| p.updated_at)
@@ -831,7 +804,27 @@ fn bearer_from_session_pointer(
                 newest.session_namespace,
                 newest.session_ref
             );
-            (newest.session_namespace.clone(), newest.session_ref.clone())
+            Some((newest.session_namespace.clone(), newest.session_ref.clone()))
+        }
+    }
+}
+
+/// Bearer participant for `goal start` when neither `--participant` nor
+/// `MACE_PARTICIPANT_ID` is present (#346 audit): resolve the caller's
+/// hook-written session pointer. A bound session reuses its participant;
+/// an unbound session auto-binds a fresh participant id, so normal goal
+/// entry needs no manual identity step. Returns the participant and the
+/// session coordinates for binding disambiguation.
+fn bearer_from_session_pointer(
+    ep: &Path,
+) -> Result<(mace_core::ids::ParticipantId, Option<(String, String)>), ExitCode> {
+    let (namespace, session_ref) = match session_coords_from_pointers(ep) {
+        Some(coords) => coords,
+        None => {
+            eprintln!(
+                "error: bearer participant required — pass --participant <uuid>, set MACE_PARTICIPANT_ID, or run inside a hooked harness session"
+            );
+            return Err(ExitCode::from(2));
         }
     };
     let coords = Some((namespace.clone(), session_ref.clone()));
@@ -886,17 +879,13 @@ fn session_touch(ep: &Path, json_out: bool) -> ExitCode {
         .ok()
         .filter(|s| !s.trim().is_empty())
         .or_else(|| {
-            let pointers = hook::session_pointer::scan(ep);
-            if pointers.len() != 1 {
-                return None;
-            }
-            let p = &pointers[0];
+            let (namespace, session_ref) = session_coords_from_pointers(ep)?;
             rpc(
                 ep,
                 methods::method::ADMIN_SESSION_RESOLVE,
                 json!({
-                    "session_namespace": p.session_namespace,
-                    "session_ref": p.session_ref,
+                    "session_namespace": namespace,
+                    "session_ref": session_ref,
                 }),
             )
             .ok()
