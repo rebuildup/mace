@@ -540,9 +540,10 @@ fn list(harness: Option<&str>, json_out: bool) -> ExitCode {
                 if which("codex") {
                     // Same rationale as doctor: `plugin list` is too slow;
                     // report the config/cache state instead.
-                    let declared = std::fs::read_to_string(dirs_home().join(".codex").join("config.toml"))
-                        .map(|c| c.contains("mace-codex@mace"))
-                        .unwrap_or(false);
+                    let declared =
+                        std::fs::read_to_string(dirs_home().join(".codex").join("config.toml"))
+                            .map(|c| c.contains("mace-codex@mace"))
+                            .unwrap_or(false);
                     let cached = dirs_home()
                         .join(".codex")
                         .join("plugins")
@@ -708,7 +709,8 @@ fn doctor(harness: Option<&str>, json_out: bool) -> ExitCode {
                 let state = match (cli, installed) {
                     (true, true) => "plugin installed".to_string(),
                     (true, false) if declared || cached => {
-                        "cli present, plugin partially installed (config/cache mismatch)".to_string()
+                        "cli present, plugin partially installed (config/cache mismatch)"
+                            .to_string()
                     }
                     (true, false) => "cli present, plugin not detected".to_string(),
                     (false, _) => "cli not found".to_string(),
