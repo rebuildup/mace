@@ -1774,3 +1774,12 @@ video-editor-concept #525（modular-foundation MF-01〜12 の受入条件×証�
 - **e2e（local mac）**: codex exec 並行 2 セッションが各自 `goal start` → 別 marker・別 bearer・bindings 正しく分離。infra pid 偽造 pointer は拒否、同一 host 偽造 pointer は Ambiguous 拒否、旧形式 pointer は safe refusal。marker 2 件を `goal finish` で closed。
 - **運用メモ**: codex hook は `mace` を login shell の PATH で解決するため、`PATH=` 前置での検証には `~/.local/bin/mace` 自体の更新が必要だった（hook 環境は呼び出し側 env を引き継がない）。
 - **発見**: `goal finish` は caller identity を検査しない admin RPC 経路（trusted-local 前提）。bearer 検査が効くのは launch prepare・transfer 系。将来的に finish の bearer 限定化を検討する余地あり。
+
+## 32. #453 candidate 全滅時の自律復旧契約（2026-12-16, PR #454）
+
+#374 収束条件の未達「手動救援に依存しない障害復旧」を解消。§30 で operator が rescue worker を手動 spawn した経路を、govern driver の `--launch-command` 自律起動と TD 定義の待機/失敗状態で置き換えた。
+
+- **契約**: Evaluating で candidate 不在 → launch 設定時は自律 worker 起動→transfer、未設定/失敗時は actionable delivery の有無で Awaiting（`wait_accepted`）か Blocked（`no_safe_transition`）。Awaiting は bearer stale 時のみ fresh candidate で `reevaluation_required` 復帰、delivery 尽きで Blocked。launch 失敗は遅延 bind を見越して常に Awaiting 起点。
+- **e2e（/tmp/mace-432e2e）**: bearer 死亡→`blocked_no_candidate`→`condition_resolved` 復帰。delivery pending→`awaiting_no_candidate`→新規 participant bind で `wake_candidate_available`→transfer gen 2→activation_confirmed→`goal finish` closed。govern `--launch-command` の自律 spawn worker が bearer 昇格→closed。`false` コマンドの bind timeout→force wait を確認。全 marker が closed に収束し churn なし。
+- **運用メモ**: `govern tick --detach` は `--marker` 省略時に全 marker を対象にする。複数 driver の併存は各 pass が決定論的で安全だが、検証時は scope を絞ること。`delivery await` の timeout 引数は `--timeout-ms`。
+- **発見**: `goal finish` の `wait_accepted`（証跡待ち Awaiting）と governance の candidate 待ち Awaiting は同一 status を共有するが、awaiting arm は bearer 心拍の有無で介入を制限するため混同しない設計とした。
