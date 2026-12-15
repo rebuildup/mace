@@ -1560,3 +1560,57 @@ release `c1a64a3` の binary で、外部補完なしの連続実行を実測し
   connection reset で未到達。CI artifact（linux-x86_64 / windows-x86_64,
   `c1a64a3`）は取得済みだが配置は NOT RUN。到達回復後に binary 配置 +
   `mace plugin install` 更新 + clean-state 再検証を実施する。
+
+## 26. #432 受入 + 実開発課題での自律協調 proof やり直し（2026-12-15, marker `5d2cc96d` closed gen 5）
+
+§25.4 の `5a65be8a` が scratch repo・operator 補完ありの部分証跡だったため、
+#374 再監査の要求どおり実開発課題で測り直した。対象は
+video-editor-concept #513（mockup/spec 対応分析の調査成果物 3 件作成）。
+repo: `/Users/rebui/work/vec-513`、branch `513`、release-0-3-1 線。
+
+- **caller identity（#432）**: PR #433（`69bc152`）で session pointer に
+  `ancestor_pids` を持たせ、unix `ps` / Windows CIM / fallback の 3 経路で
+  caller を process ancestry で一意証明。`MIN_SHARED_ANCESTORS=2` 未満は
+  証明とみなさず ambiguous は候補列挙つきで拒否。並行 2 `codex exec` で
+  互いに別 participant へ正しく自己帰属することを e2e 実測。
+  PR #435（`69351fc`）で opencode.ts にも `ancestorPids()` を追加し
+  4 harness の pointer が ancestry を持つ状態に揃えた。
+- **Goal 投入**: devin session が `--participant` なしで `goal start`、
+  pointer 解決で bearer 確立。goal brief は 3 delivery 分解 +
+  起動失敗復旧 + `govern tick --detach --interval-secs 20
+  --bearer-stale-secs 120` + 3 分無干渉検証を要求。
+- **worker 起動と障害復旧**: `mace launch` で codex exec / opencode run /
+  devin -p を起動。故意失敗（nonexistent binary）を確認後、実失敗を
+  連鎖的に観測・復旧: opencode/devin への mace flag 誤渡し、codex
+  `--full-auto` 非対応、OpenRouter credits 枯渇。devin -p は recovery で
+  binding 成功（`impartial-marquess`）。opencode は別 session が 2 件
+  binding され transfer candidate にもなった。codex exec / opencode run は
+  quota 枯渇で task delivery を完遂できず、bearer が `native_accepted` →
+  `complete` で 3 delivery を `consumed` + result-ref に回収した。
+- **任期再評価・責任移譲**: bearer stale 検出で term 再評価、TD §15
+  transfer が gen 1→5 まで進行（efa0397a → devin bearer、dd63875a →
+  opencode candidate は confirm せず失敗→再移譲）。最終 bearer は
+  devin `cli-proof-bearer`（c137641f）。bearer は activation を尊重し、
+  引き継ぎ後に artifact 検証→evidence 6 件→`goal finish` closed。
+- **独立検証**: bearer 検証で codex exec が gap-notes の事実誤認 2 件を
+  検出（SC/MS/FC namespace・camera layer の記述）→ 修正後、codex exec と
+  opencode run（`nemotron-3.5-lightning-free`）が独立に 3 ファイル全て
+  PASS を返した。証跡は PR #522（merge `abc59ed`）と vec#513 close。
+- **caveat（正直な記録）**: task delivery の worker-side `complete` は
+  quota 起因で成立せず bearer 回収となった。異種ハーネスの「起動・
+  binding・session 動作」は codex/opencode/devin すべてで実測済みだが、
+  「worker が delivery を自律 consume して complete」は devin -p のみ。
+  provider quota による worker 死亡から bearer が delivery を durable に
+  回収して goal を閉じた点は、障害復旧の実測としては有効な証跡。
+
+### 26.1 fleet 反映状況（`69351fc`）
+
+- local mac: `/opt/homebrew/bin/mace` を `69351fc` build に更新、
+  4 harness の `mace plugin install` 済み（opencode.ts の ancestorPids
+  を含む）。
+- device-wsl: CI artifact `mace-linux-x86_64` を `~/.local/bin/mace` に配置。
+- device-mac: local mac と同一 host のため上記で充足。
+- device-windows / device-hoody: device-windows（100.118.123.62）への
+  SSH が依然 connection reset で未到達（hoody は ProxyJump 経由のため
+  同時に不可）。CI artifact（windows-x86_64 / linux-x86_64）は
+  `69351fc` で取得済み。ホスト復旧後に配置 + plugin 更新 + 再検証。
