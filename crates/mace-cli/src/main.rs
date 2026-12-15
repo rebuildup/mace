@@ -537,7 +537,13 @@ enum StreamsCmd {
 #[derive(Subcommand)]
 enum EvidenceCmd {
     /// Record verification evidence from a JSON file (WireVerificationResult shape).
-    Record { file: PathBuf },
+    Record {
+        /// Print a WireVerificationResult JSON template and exit.
+        #[arg(long)]
+        example: bool,
+        /// Path to the evidence JSON file. Required unless --example is given.
+        file: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -1310,8 +1316,32 @@ fn main() -> ExitCode {
             Err(c) => c,
         },
         Command::Evidence {
-            cmd: EvidenceCmd::Record { file },
+            cmd: EvidenceCmd::Record { example, file },
         } => {
+            if example {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "evidence_id": "00000000-0000-4000-8000-000000000001",
+                        "marker_id": "00000000-0000-4000-8000-000000000000",
+                        "objective_revision": "1",
+                        "acceptance_ref": "file:<path> exists",
+                        "artifact_ref": "file:<path>",
+                        "commit_oid": "<commit-sha>",
+                        "verification_run_id": "<unique-run-id>",
+                        "verifier_id": "<verifier-id>",
+                        "outcome": "pass",
+                        "summary_ref": "file:<path>",
+                        "verified_at": "2026-01-01T00:00:00Z"
+                    }))
+                    .unwrap()
+                );
+                return ExitCode::SUCCESS;
+            }
+            let Some(file) = file else {
+                eprintln!("error: evidence file required (or pass --example)");
+                return ExitCode::from(2);
+            };
             let v = match read_json_file(&file) {
                 Ok(v) => v,
                 Err(c) => return c,
