@@ -133,6 +133,21 @@ pub struct Delivery {
     /// Attempts already made; retries reuse the same delivery_id (idempotent
     /// receive returns recorded state, INV-07/F-26).
     pub attempt: u32,
+    /// Originator participant attribution (wire-level ownership, #110).
+    /// Validated at submit: must reference a registered participant.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub originator: Option<ParticipantId>,
+    /// Delivery this one replies to (native_reply correlation, #110).
+    /// Validated at submit: must exist on the same marker.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reply_to: Option<DeliveryId>,
+    /// Result reference recorded by `delivery.complete` (CAS-style ref or
+    /// inline locator). Absent until the delivery is consumed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_ref: Option<String>,
+    /// Digest of the result payload, when supplied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub result_digest: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
