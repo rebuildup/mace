@@ -356,6 +356,51 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
             if marker["committed_transfer_id"].is_string() && !reconcile {
                 return json!({"marker_id": marker_id, "action": "awaiting_activation_reconcile"});
             }
+            // Same-bearer renew (#399): reevaluation is often a false
+            // positive — the bearer was mid-generation when the stale
+            // threshold tripped and has since heartbeated again. TD §15
+            // permits same-bearer re-acquisition as a new epoch and lists
+            // `renew_accepted` as the Evaluating resolution for "same
+            // bearer continues". Renew in place when the bearer is
+            // provably fresh and the consecutive-term cap is not reached;
+            // otherwise fall through to candidate selection/transfer.
+            if consecutive < max_terms {
+                if let Some(bearer) = bearer_exec.clone() {
+                    let fresh_secs = spec
+                        .bearer_stale_secs
+                        .filter(|s| *s > 0)
+                        .unwrap_or(spec.activate_timeout_secs);
+                    let fresh = bearer_last_seen(ep, Some(&bearer))
+                        .flatten()
+                        .is_some_and(|seen| !bearer_stale(Some(seen), now_unix, fresh_secs));
+                    if fresh {
+                        if spec.dry_run {
+                            return json!({
+                                "marker_id": marker_id,
+                                "action": "would_renew_same_bearer",
+                            });
+                        }
+                        return match marker_event(
+                            ep,
+                            marker_id,
+                            json!({
+                                "event": "renew_accepted",
+                                "term_id": uuid::Uuid::new_v4().to_string(),
+                            }),
+                        ) {
+                            Ok(_) => json!({
+                                "marker_id": marker_id,
+                                "action": "renewed_same_bearer",
+                            }),
+                            Err(_) => json!({
+                                "marker_id": marker_id,
+                                "action": "error",
+                                "detail": "renew_accepted rejected",
+                            }),
+                        };
+                    }
+                }
+            }
             // Candidate: existing bound participant first, launch fallback.
             let candidate = select_candidate(
                 ep,
