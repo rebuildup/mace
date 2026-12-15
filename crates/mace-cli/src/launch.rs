@@ -49,16 +49,40 @@ pub struct LaunchSpec {
 /// Render the launch command template. Unknown `{...}` groups are left
 /// untouched so harness commands can keep their own arguments.
 pub fn render_launch_command(template: &str, spec: &LaunchSpec) -> String {
+    render_with_prompt(template, spec, spec.prompt.as_deref().unwrap_or(""))
+}
+
+fn render_with_prompt(template: &str, spec: &LaunchSpec, prompt: &str) -> String {
     let fields: [(&str, String); 3] = [
         ("participant_id", spec.participant_id.clone()),
         ("marker_id", spec.marker_id.clone().unwrap_or_default()),
-        ("prompt", spec.prompt.clone().unwrap_or_default()),
+        ("prompt", prompt.to_string()),
     ];
     let mut out = template.to_string();
     for (name, value) in fields {
         out = out.replace(&format!("{{{name}}}"), &value);
     }
     out
+}
+
+/// Shell expansion that resolves to the `MACE_LAUNCH_PROMPT` env var at
+/// spawn time. `{prompt}` in the *spawned* command line is rendered to
+/// this reference instead of the literal prompt so prompt text never
+/// passes through shell parsing — backticks, `$()`, quotes and
+/// newlines in a prompt must not corrupt or inject into the worker
+/// command (#444). Templates must still quote the placeholder
+/// (`"{prompt}"`), exactly as before.
+#[cfg(unix)]
+const SPAWN_PROMPT_REF: &str = "${MACE_LAUNCH_PROMPT}";
+#[cfg(windows)]
+const SPAWN_PROMPT_REF: &str = "%MACE_LAUNCH_PROMPT%";
+#[cfg(not(any(unix, windows)))]
+const SPAWN_PROMPT_REF: &str = "${MACE_LAUNCH_PROMPT}";
+
+/// Command line actually handed to the spawn shell: identical to
+/// `render_launch_command` except `{prompt}` becomes `SPAWN_PROMPT_REF`.
+fn render_spawn_command(template: &str, spec: &LaunchSpec) -> String {
+    render_with_prompt(template, spec, SPAWN_PROMPT_REF)
 }
 
 /// Spawn the rendered command detached so it survives this CLI process.
@@ -68,6 +92,7 @@ fn spawn_detached_shell(
     cwd: &Path,
     log_path: &Path,
     participant_id: &str,
+    prompt: Option<&str>,
 ) -> std::io::Result<u32> {
     let log = std::fs::OpenOptions::new()
         .create(true)
@@ -85,6 +110,7 @@ fn spawn_detached_shell(
             .arg(line)
             .current_dir(cwd)
             .env("MACE_PARTICIPANT_ID", participant_id)
+            .env("MACE_LAUNCH_PROMPT", prompt.unwrap_or(""))
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(log_err));
@@ -96,15 +122,16 @@ fn spawn_detached_shell(
         use std::os::windows::process::CommandExt;
         const DETACHED_PROCESS: u32 = 0x0000_0008;
         const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        Command::new("cmd")
-            .args(["/C", line])
+        let mut cmd = Command::new("cmd");
+        cmd.args(["/C", line])
             .current_dir(cwd)
             .env("MACE_PARTICIPANT_ID", participant_id)
+            .env("MACE_LAUNCH_PROMPT", prompt.unwrap_or(""))
             .stdin(Stdio::null())
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(log_err))
-            .creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW)
-            .spawn()?
+            .creation_flags(DETACHED_PROCESS | CREATE_NO_WINDOW);
+        cmd.spawn()?
     };
     #[cfg(not(any(unix, windows)))]
     let child = {
@@ -114,6 +141,7 @@ fn spawn_detached_shell(
             .arg(line)
             .current_dir(cwd)
             .env("MACE_PARTICIPANT_ID", participant_id)
+            .env("MACE_LAUNCH_PROMPT", prompt.unwrap_or(""))
             .stdin(Stdio::null())
             .spawn()?
     };
@@ -375,7 +403,14 @@ fn run_execution_launch(
         eprintln!("error: {e}");
         return ExitCode::FAILURE;
     }
-    match spawn_detached_shell(rendered, &spec.cwd, log_path, &spec.participant_id) {
+    let spawn_line = render_spawn_command(&spec.command, spec);
+    match spawn_detached_shell(
+        &spawn_line,
+        &spec.cwd,
+        log_path,
+        &spec.participant_id,
+        spec.prompt.as_deref(),
+    ) {
         Ok(pid_num) => {
             let spawned = SpawnRecord {
                 stage: "spawned".into(),
@@ -497,7 +532,16 @@ pub fn run(endpoint: &Path, json_out: bool, spec: LaunchSpec) -> std::process::E
 
     // MACE_PARTICIPANT_ID is injected into the child environment so plugin
     // hooks auto-bind the new native session to the declared participant.
-    match spawn_detached_shell(&rendered, &spec.cwd, &log_path, &spec.participant_id) {
+    // The prompt travels via MACE_LAUNCH_PROMPT, never through shell
+    // parsing (#444); `rendered` stays literal for the launch record.
+    let spawn_line = render_spawn_command(&spec.command, &spec);
+    match spawn_detached_shell(
+        &spawn_line,
+        &spec.cwd,
+        &log_path,
+        &spec.participant_id,
+        spec.prompt.as_deref(),
+    ) {
         Ok(pid_num) => {
             let record = json!({
                 "participant_id": spec.participant_id,
@@ -561,5 +605,23 @@ mod tests {
         s.marker_id = None;
         s.command = "run {prompt} {custom} {marker_id}".into();
         assert_eq!(render_launch_command(&s.command, &s), "run do it {custom} ");
+    }
+
+    #[test]
+    fn spawn_line_routes_prompt_through_env_ref() {
+        // #444: the spawned command must not embed prompt text — shell
+        // metacharacters in a prompt would otherwise be interpreted.
+        let mut s = spec();
+        s.prompt = Some("echo `id` $(whoami) \"quoted\"".into());
+        s.command = "agent --run \"{prompt}\" --for {participant_id}".into();
+        let spawn = render_spawn_command(&s.command, &s);
+        assert!(!spawn.contains("`id`"));
+        assert!(
+            spawn.contains("\"${MACE_LAUNCH_PROMPT}\"")
+                || spawn.contains("\"%MACE_LAUNCH_PROMPT%\"")
+        );
+        assert!(spawn.contains("--for pid-1"));
+        // The record-facing render still shows the literal prompt.
+        assert!(render_launch_command(&s.command, &s).contains("`id`"));
     }
 }
