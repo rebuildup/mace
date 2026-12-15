@@ -167,9 +167,10 @@ fn wait_response(
         if remaining.is_zero() {
             return Err(format!("timeout waiting for response id={want_id}"));
         }
-        let msg = match acp.recv(remaining.min(Duration::from_secs(5)))? {
-            Some(v) => v,
-            None => return Err("acp closed stdout".to_string()),
+        let msg = match acp.recv(remaining) {
+            Ok(Some(v)) => v,
+            Ok(None) => return Err("acp closed stdout".to_string()),
+            Err(_) => continue, // recv timeout slice; re-check deadlines
         };
         if msg.get("id").and_then(Value::as_u64) == Some(want_id) {
             if let Some(err) = msg.get("error") {
