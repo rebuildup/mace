@@ -1355,3 +1355,13 @@ release-0-0-3 head（`2f8220a`）を git bundle 経由で source install した�
   `loggedIn: false`）。Goal 投入以降の実 session 検証は credential の持ち出しを
   行わない方針のため未実施。credential 設定後に `/mace-goal`（opencode）・
   `$mace-codex:mace-goal`（codex）・`/mace:goal`（claude-code）の再検証が可能
+
+### 追記（2026-12-15 最終）: Devin bearer の任期再評価・責任移譲
+
+`/tmp/macetest` で Devin session を初期 bearer とする goal
+（marker `d09835fa`）を開始し、bearer を heartbeat なしで stale 化させた。
+`mace govern tick --bearer-stale-secs 45` が再評価して transfer を codex
+worker session（participant `70385387`、execution `d4129fbf`）へ commit
+（gen 1→2）。新 bearer の `activation_confirmed` 後に evidence 記録・
+`mace goal finish` で marker closed。Devin が bearer として開始し、任期
+再評価・責任移譲を経て Goal が完遂する連続証跡（rebuildup/mace #411）。
