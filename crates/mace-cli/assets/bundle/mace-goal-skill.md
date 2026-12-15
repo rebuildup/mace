@@ -1,0 +1,12 @@
+---
+name: mace-goal
+description: Start a Mace goal from a normal development session — bootstrap the Marker/ObjectiveAnchor, claim bearer for the bound session, and begin autonomous multi-agent coordination. Use when the user asks to set a goal, coordinate agents on an objective, or run a Mace goal.
+---
+
+# Mace goal entry
+
+When the user gives a goal that should be coordinated by Mace:
+
+1. Run `mace goal start --goal "<goal text>"` — add `--acceptance <ref>` for each acceptance criterion. If `mace` is not on PATH, try `~/.local/bin/mace` or `cargo run -p mace-cli --manifest-path <repo>/Cargo.toml --`.
+2. The command creates the Marker + ObjectiveAnchor, binds the caller's session as bearer, and delivers a goal brief through the ordinary delivery path. If it reports the goal is already active, coordinate the existing marker instead of restarting.
+3. Follow the delivered goal brief (`mace marker inspect <marker_id>`, `mace delivery list`) for the coordination loop: decompose work, launch workers, collect results, record evidence, and finish with `mace goal finish`.

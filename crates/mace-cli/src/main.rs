@@ -2008,6 +2008,52 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
             "acceptance_refs": acceptances.clone(),
         }),
     };
+    // Idempotent goal entry (#375): repeating `goal start` for the same
+    // goal text derives the same anchor source_ref, so hand back the
+    // existing non-terminal marker instead of forking a duplicate goal.
+    if let Some(src) = anchor_json["source_ref"].as_str() {
+        if let Ok(listed) = rpc(
+            ep,
+            methods::method::ADMIN_MARKER_LIST,
+            json!({"anchor_source_ref": src}),
+        ) {
+            for id in listed["markers"].as_array().into_iter().flatten() {
+                let mid = id.as_str().unwrap_or_default().to_string();
+                if mid.is_empty() {
+                    continue;
+                }
+                let got = rpc(
+                    ep,
+                    methods::method::ADMIN_MARKER_GET,
+                    json!({"marker_id": mid}),
+                );
+                let Ok(got) = got else { continue };
+                let status = got["marker"]["status"].as_str().unwrap_or_default();
+                // Same goal text with different acceptance refs is a
+                // different goal — do not dedupe across them.
+                let refs_match = got["marker"]["objective_anchor"]["acceptance_refs"]
+                    == anchor_json["acceptance_refs"];
+                if status != "closed" && refs_match {
+                    let result = json!({
+                        "marker_id": mid,
+                        "bearer_participant_id": pid,
+                        "bearer_execution_id": execution_id,
+                        "policy_ref": policy,
+                        "status": status,
+                        "deduplicated": true,
+                    });
+                    return emit(json_out, &result, |v| {
+                        format!(
+                            "goal already active: marker {} (status {})",
+                            v["marker_id"].as_str().unwrap_or("?"),
+                            v["status"].as_str().unwrap_or("?")
+                        )
+                    });
+                }
+            }
+        }
+    }
+
     let created = match rpc(
         ep,
         methods::method::ADMIN_MARKER_CREATE,

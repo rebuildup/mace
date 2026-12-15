@@ -83,6 +83,14 @@ DELIVERY="$(jq -r '.delivery_id // empty' goal.json)"
 [ -n "$DELIVERY" ] || fail "no delivery_id in: $GOAL_OUT"
 echo "marker=$MARKER delivery=$DELIVERY"
 
+step "goal start is idempotent for the same goal"
+GOAL_AGAIN="$(MACE_PARTICIPANT_ID="$PID" "$MACE" --json goal start \
+  --goal "smoke goal: write .tmp/goal-proof.txt" \
+  --acceptance "file:.tmp/goal-proof.txt exists")" || fail "goal start (repeat)"
+echo "$GOAL_AGAIN" > goal-again.json
+jq -e --arg m "$MARKER" '.marker_id == $m and .deduplicated == true' goal-again.json >/dev/null \
+  || fail "repeat goal start did not dedupe: $GOAL_AGAIN"
+
 step "marker is active with bearer execution"
 "$MACE" --json marker inspect "$MARKER" > marker.json || fail "marker inspect"
 jq -e '.marker.status == "active"' marker.json >/dev/null \

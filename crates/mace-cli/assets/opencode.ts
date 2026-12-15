@@ -78,6 +78,31 @@ function ensureAuthority(force = false): void {
   }
 }
 
+// Run the mace CLI with the same binary-candidate order as ensureAuthority.
+// Returns the first candidate that spawns at all; a broken shim surfaces as
+// a non-zero status the caller can report.
+function maceCli(args: string[]): { status: number | null; stdout: string; stderr: string } {
+  const candidates = [
+    process.env.MACE_BIN,
+    MACE_BIN_DEFAULT,
+    "mace",
+    process.platform === "win32" ? "mace.exe" : undefined,
+  ].filter((v): v is string => !!v)
+  for (const bin of new Set(candidates)) {
+    const r = spawnSync(bin, args, {
+      cwd: projectDirectory,
+      env: process.env,
+      timeout: 30000,
+      encoding: "utf8",
+      windowsHide: true,
+    })
+    if (!r.error) {
+      return { status: r.status, stdout: r.stdout ?? "", stderr: r.stderr ?? "" }
+    }
+  }
+  return { status: null, stdout: "", stderr: "mace binary not found" }
+}
+
 function isConnectFailure(err: unknown): boolean {
   const code = (err as NodeJS.ErrnoException | undefined)?.code
   return code === "ECONNREFUSED" || code === "ENOENT" || code === "EHOSTUNREACH"
@@ -407,6 +432,32 @@ export default Plugin.define({
         },
       })
     })
+    // Goal entry (#375): `mace goal start` orchestrates several RPCs plus a
+    // brief file write, so the tool delegates to the CLI binary rather than
+    // re-implementing the bootstrap in-process.
+    await ctx.tool.transform((editor) => {
+      editor.add({
+        name: "mace_goal",
+        description: "Start a Mace goal: creates the Marker + ObjectiveAnchor, claims bearer for this session, and delivers the goal brief. Idempotent — repeating the same goal returns the existing marker.",
+        input: {
+          type: "object",
+          properties: {
+            goal: { type: "string", description: "Goal text from the user" },
+            acceptance_refs: { type: "array", items: { type: "string" }, description: "Optional acceptance refs (repeatable --acceptance)" },
+          },
+          required: ["goal"],
+        },
+        output: { type: "string" },
+        async execute(args: any) {
+          const cliArgs = ["goal", "start", "--goal", String(args?.goal ?? "")]
+          for (const a of args?.acceptance_refs ?? []) cliArgs.push("--acceptance", String(a))
+          const r = maceCli(cliArgs)
+          const out = `${r.stdout ?? ""}${r.stderr ? `\nstderr: ${r.stderr}` : ""}`.trim()
+          return { output: out || `mace goal start exited ${r.status}` }
+        },
+      })
+    })
+
     // The context hook is the supported V2 session boundary. It runs before
     // model dispatch and supplies the native session ID for an idempotent
     // binding if the session.created event was missed during plugin startup.

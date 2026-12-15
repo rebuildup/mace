@@ -64,12 +64,24 @@ const BUNDLE: &[(&str, &str)] = &[
         include_str!("../assets/bundle/claude/hooks.json"),
     ),
     (
+        "mace-claude/commands/goal.md",
+        include_str!("../assets/bundle/claude/goal-command.md"),
+    ),
+    (
+        "mace-claude/skills/mace-goal/SKILL.md",
+        include_str!("../assets/bundle/mace-goal-skill.md"),
+    ),
+    (
         "mace-codex/.codex-plugin/plugin.json",
         include_str!("../assets/bundle/codex/plugin.json"),
     ),
     (
         "mace-codex/hooks/hooks.json",
         include_str!("../assets/bundle/codex/hooks.json"),
+    ),
+    (
+        "mace-codex/skills/mace-goal/SKILL.md",
+        include_str!("../assets/bundle/mace-goal-skill.md"),
     ),
 ];
 
