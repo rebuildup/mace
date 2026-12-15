@@ -306,6 +306,56 @@ async function sessionContext(deadline: number, sessionRef?: unknown): Promise<{
   return { text: parts.join(" "), shown: dn.shown }
 }
 
+// Ancestor pids of this plugin host process, nearest first, including the
+// host pid itself — the same "session host and its ancestors" set the Rust
+// hook records from its parent chain (#432). Empty when the platform cannot
+// provide a process table; such pointers never match a caller.
+function ancestorPids(): number[] {
+  try {
+    if (process.platform === "win32") {
+      const script = `$map=@{}; Get-CimInstance Win32_Process | ForEach-Object { $map[[uint32]$_.ProcessId]=[uint32]$_.ParentProcessId }; $cur=[uint32]${process.pid}; $out=New-Object System.Collections.Generic.List[uint32]; $out.Add($cur); $seen=@{}; while($cur -gt 0 -and -not $seen.ContainsKey($cur)){ $seen[$cur]=$true; if(-not $map.ContainsKey($cur)){break}; $pp=$map[$cur]; if($pp -gt 0 -and $pp -ne $cur){$out.Add($pp)}; $cur=$pp }; ($out -join ',')`
+      for (const shell of ["powershell", "pwsh"]) {
+        const r = spawnSync(shell, ["-NoProfile", "-NonInteractive", "-Command", script], {
+          encoding: "utf8",
+          timeout: 5000,
+        })
+        if (r.status === 0 && r.stdout) {
+          const chain = r.stdout
+            .trim()
+            .split(",")
+            .map((s) => parseInt(s.trim(), 10))
+            .filter((n) => Number.isInteger(n) && n > 0)
+            .slice(0, 32)
+          if (chain.length > 0) return chain
+        }
+      }
+      return []
+    }
+    const r = spawnSync("ps", ["-eo", "pid=,ppid="], { encoding: "utf8", timeout: 5000 })
+    if (r.status !== 0 || !r.stdout) return []
+    const ppidOf = new Map<number, number>()
+    for (const line of r.stdout.split("\n")) {
+      const cols = line.trim().split(/\s+/)
+      if (cols.length >= 2) {
+        const p = Number(cols[0])
+        const pp = Number(cols[1])
+        if (Number.isInteger(p) && Number.isInteger(pp)) ppidOf.set(p, pp)
+      }
+    }
+    const chain = [process.pid]
+    const seen = new Set<number>([process.pid])
+    let cur = ppidOf.get(process.pid)
+    while (cur !== undefined && cur > 0 && !seen.has(cur) && chain.length < 32) {
+      chain.push(cur)
+      seen.add(cur)
+      cur = ppidOf.get(cur)
+    }
+    return chain
+  } catch {
+    return []
+  }
+}
+
 // Session pointer files let `mace participant current` discover this
 // session's coordinates even when MACE_PARTICIPANT_ID is sanitized out of
 // the agent's shell (#399). Mirrors crates/mace-cli/src/session_pointer.rs.
@@ -317,12 +367,14 @@ function writeSessionPointer(sessionRef: string): void {
       .update(`opencode\0${sessionRef}`)
       .digest("hex")
       .slice(0, 8)
+    const ancestors = ancestorPids()
     const pointer = {
       session_namespace: "opencode",
       session_ref: sessionRef,
       ...(process.env.MACE_PARTICIPANT_ID
         ? { participant_id: process.env.MACE_PARTICIPANT_ID }
         : {}),
+      ...(ancestors.length > 0 ? { ancestor_pids: ancestors } : {}),
       updated_at: Math.floor(Date.now() / 1000),
     }
     fs.mkdirSync(dir, { recursive: true })
