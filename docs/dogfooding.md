@@ -1433,3 +1433,26 @@ release binary（md5 一致）と全 4 harness の plugin install / doctor PASS 
 - **device-hoody 再確認**: plugin doctor は claude-code / codex / opencode
   installed を維持。model session は依然全て未認証のため goal 実測は NOT RUN
   （credential の持ち出しを行わない方針を継続）
+
+### 追記（2026-12-15）: device-hoody で OpenCode 実 Goal を達成
+
+前項で「model session 全て未認証のため NOT RUN」としていた device-hoody
+（Linux x86_64、root）で、OpenCode 経路の goal lifecycle を実測した。
+
+- **opencode v1 → v2 移行**: hoody の opencode は 1.19.6 で、mace plugin が
+  import する `@opencode/plugin`（v2 API）が解決できず tool が登録されなかった。
+  `opencode upgrade --major` で **v2.5.1** へ更新（npm global
+  `@opencode/cli`、`/usr/bin/opencode` symlink が新規作成された）。
+  v1 系は `opencode upgrade` では上がらず `--major` が必要だった点も記録
+- **model route**: `opencode/deepseek-v4.1-flash-free`（OpenCode 無料
+  provider、credential 不要）で実 session が応答。codex / claude は
+  引き続き未認証のため対象外
+- **goal lifecycle**: `opencode run` から `mace_goal` tool 呼出 →
+  session binding 未了で tool が失敗したため、agent が
+  `mace participant current --participant <uuid>` + `mace goal start`
+  の CLI fallback で自己識別・goal 開始（participant `242865b4`）
+  → `HOODY_GOAL_OK.txt` 作成・commit `9bb4090` → evidence `fd2d4e86`
+  （outcome pass）→ goal brief delivery `consumed` → `mace goal finish`。
+  marker `4b8356c9` **closed**（gen 1 / revision 3）
+- `mace plugin install --harness opencode` を v2.5.1 環境で再実行し
+  doctor PASS を確認
