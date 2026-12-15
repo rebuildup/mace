@@ -274,7 +274,7 @@ crates.io 公開前の配布契約確認として、release-0-0-2 freeze と同�
 | --- | --- | --- | --- |
 | Windows | §5, §7, §9, §12, §19, §22 — global user PATH / Startup launcher を release-source build `f8298c2` に更新。binary は `%LOCALAPPDATA%\Mace\versions\f8298c2\mace.exe`（SHA-256 `04C178F179D6127E58473DC2864E15314F0B843A883302BE69DF1B4D1A976006`）。旧 `mise` binary は保持 | 新 binary の Codex CLI 実タスクで SessionStart 自動帰属、同 session wake、delivery `0c7a9548-ddaa-4138-b40f-8016a280e7da` の `consumed` / result-ref まで PASS。global `agent opencode requesty` route では実 task、participant/session 自動帰属、同 session wake、host artifact/hash 確認まで PASS。OpenCode `mace_complete` による自動結果 handoff は未確認（詳細は下記） | INCOMPLETE. Dotfiles PR #334 は release-sot-reconciliation に merge 済み（f3f22aa）。OpenCode の自動 result handoff と literal reboot は NOT RUN。共有 OpenCode PID `34200` は維持 |
 | WSL/Linux | source install と OpenCode v2.4.5 の install/plugin doctor — PASS。CLI present / skew=false | `agent opencode requesty` の2実タスクで同一 session を自動帰属。delivery wake、result-ref 回収、6 / 7 tests PASS（§22） | INCOMPLETE。配布 package / Release asset は未検証 |
-| macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS | native Codex 2実タスクと global `~/.dotfiles` `agent` shim の通常 OpenCode session で実タスク→自動帰属→wake→delivery `consumed` / result-ref を確認。wake stdin 修正後の Mace binary も global path に更新済み | INCOMPLETE。独立 SSH host、Dotfiles branch の cross-device integration、LaunchAgent login/reboot は NOT RUN |
+| macOS | §16/17/21/22 — local ARM64 artifact と3 harness plugin doctor は PASS。2026-12-15 に release binary で 4 harness（claude-code/codex/opencode/devin）install・doctor PASS（§24） | native Codex 2実タスクと global `~/.dotfiles` `agent` shim の通常 OpenCode session で実タスク→自動帰属→wake→delivery `consumed` / result-ref を確認。wake stdin 修正後の Mace binary も global path に更新済み。2026-12-15 追記: local Mac の通常 OpenCode TUI session `ses_d87be…` が native ID を自動登録し `session.find` で解決、同一 session が goal brief delivery を consume（§24） | INCOMPLETE。独立 SSH host、Dotfiles branch の cross-device integration、LaunchAgent login/reboot は NOT RUN。claude-code 対話 session は OAuth 未認証で NOT RUN（§24） |
 | SSH 先 | alias `wsl-ubuntu` は `device-wsl` と同じ WSL2 host `UUU`。CLI / plugin doctor PASS | OpenCode agent-router run は約243秒で timeout exit 124、binding / delivery wake なし。Mac への `device-mac` SSH 経由タスクは macOS 行に記録 | INCOMPLETE。独立 SSH host は NOT RUN |
 
 ### 正式対応ハーネスと接続手順（#316）
@@ -1262,3 +1262,48 @@ Codex CLI は未導入だった。
 - requesty 既定 model の 503、zen の 429、kilo の 401、modelscope の断続的 500、
   logfare の unavailable は provider 側の状態として残る。日常利用では minimax
   （MiniMax-M3）route が現時点で応答する。
+
+## 24. ハーネス別 Goal 開始経路の実環境検証（2026-12-15, local macOS, #411/#412/#346）
+
+release-0-0-3 の plugin bundle（PR #413 devin 対応、PR #414 opencode slash
+command）を local Mac の release binary（`~/.local/bin/mace`、0.0.3）へ導入し、
+各ハーネスの通常起動経路から Goal を投入して #374 の製品経路
+（goal start → `mace launch` worker → delivery → evidence → goal finish）を
+実測した。検証 repo は `/tmp/macetest`（devin/codex/opencode/opencode-worker）
+と `/tmp/mace412-proof`（codex worker goal）。
+
+### ハーネス別の Goal 開始候補と実動作
+
+| ハーネス | コマンド候補の正式経路 | 実測 |
+| --- | --- | --- |
+| claude-code | plugin の `commands/goal.md` → `/mace:goal`（bundle は install 先から live read） | plugin install / doctor PASS。**対話 session は `loggedIn: false`（OAuth 未認証）のため NOT RUN** |
+| codex | `/` は built-in のみ。`/skills` → 「press $」→ `$` 候補一覧の先頭に `mace-goal (mace-codex)` | PASS。`$mace-codex:mace-goal` で Goal 投入 → session agent が `mace launch` で worker 2 名を自律起動 → 成果物統合・commit `903682a`（branch `goal-proof`）→ `python3 -m unittest discover -s tests` 5 tests PASS → evidence 記録 → goal finish。marker `23cb272f-0688-4030-8b28-32ada9063af5` closed（gen 1）。検証者側の手動 `mace goal start` / `launch` / `watch` / `govern` なし |
+| opencode | `mace plugin install` が `~/.config/opencode/commands/mace-goal.md` を配布し `/` palette に `mace-goal` を表示 | PASS ×2。`/mace-goal`（最小 goal）→ marker `18e9cc89` closed。`/mace-goal`（worker goal）→ session agent が `mace launch` で worker 2 名を自律起動 → `oc_stats.py` / `oc_test_stats.py` / `oc_usage.md` 生成 → `python3 -m unittest oc_test_stats` 4 tests PASS → evidence 2 件 → goal finish。marker `c3e3acc8-6b65-4741-bc94-0695a84724f4` closed |
+| devin | plugin bundle の skill `mace-goal` → `/mace:mace-goal`（`devin plugins install --local` で導入、`devin plugins list` に `mace v0.0.3`） | PASS。`devin -p` session で `/mace:mace-goal` → marker `9bc51792` closed。別 `devin -p` worker を `mace launch ... devin -p` で起動し task delivery を consume → goal `d6a7f2fa` closed |
+
+### native session ID 自動帰属（#346 追証）
+
+- local Mac の通常 OpenCode TUI session `ses_d87be3083ffeoyKb0SNFYVP3YY` が
+  plugin の `session.created` event から participant
+  `5c9a7b1e-3f2d-4a6b-8c1d-2e3f4a5b6c7d` へ自動 binding された
+  （`session_bindings` に `opencode|ses_d87be…` を確認）。
+- `mace session find --participant 5c9a7b1e…` が active binding 1 件を解決。
+- 同一 session が goal brief delivery を consume し goal lifecycle を完走
+  （marker `18e9cc89` / `c3e3acc8` closed）— plugin 経路の wake / delivery
+  消費を local Mac の実 TUI で確認。
+- `mace watch --auto-bind` の literal resume dispatch を local Mac の実
+  OpenCode TUI session に対して行う試験は NOT RUN（TUI session が live の
+  まま `opencode run --session` での resume が競合し得るため。WSL/SSH/Windows
+  では §19/§22 の実測済み）。
+
+### 環境別の到達状況（#412 受入条件との対応）
+
+- macOS local: 上表のとおり codex / opencode / devin で Goal 投入→自律協調→
+  成果達成まで連続証跡あり。claude-code は認証待ちで NOT RUN。
+- Windows（uuu）/ WSL/Linux / 独立 SSH host: 本 session の作業環境から各 host
+  への接続経路がなく（`ssh wsl-ubuntu` 名前解決不可）、実環境別の再検証は
+  NOT RUN。既存の §11 matrix・§19・§22 の記録を有効な証跡として維持し、
+  本節の plugin bundle 変更（devin 追加・opencode command 追加）に伴う
+  再検証は各環境での `mace plugin install` 更新後に実施する。
+- release→main・crates.io publish・GitHub Release asset は release 承認待ちで
+  変更なし（#342）。
