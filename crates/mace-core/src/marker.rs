@@ -196,6 +196,7 @@ impl Marker {
                 }
                 self.status = MarkerStatus::Transferring;
                 self.active_transfer_id = Some(*transfer_id);
+                self.transfer_started_at = Some(now);
                 // Bearer remains the old execution until commit; the candidate
                 // is recorded via the transfer record, not bearer_execution_id.
                 let _ = candidate;
@@ -217,11 +218,13 @@ impl Marker {
                 self.status = MarkerStatus::Active;
                 self.active_transfer_id = None;
                 self.committed_transfer_id = None;
+                self.transfer_started_at = None;
                 fx.hold_normal_delivery = false;
             }
             (MarkerStatus::Transferring, MarkerEvent::PreCommitFailure) => {
                 self.status = MarkerStatus::Evaluating;
                 self.active_transfer_id = None;
+                self.transfer_started_at = None;
                 fx.hold_normal_delivery = false;
             }
             (MarkerStatus::Transferring, MarkerEvent::ActivationFailedOrUnknown) => {
@@ -229,6 +232,7 @@ impl Marker {
                 // generation silently (TD section 15).
                 self.status = MarkerStatus::Evaluating;
                 self.active_transfer_id = None;
+                self.transfer_started_at = None;
                 fx.hold_normal_delivery = true;
             }
             (status, MarkerEvent::NoSafeTransition) if status.is_non_terminal() => {
@@ -439,6 +443,7 @@ mod tests {
             },
             active_transfer_id: None,
             committed_transfer_id: None,
+            transfer_started_at: None,
             current_term: None,
             revision: 0,
         }

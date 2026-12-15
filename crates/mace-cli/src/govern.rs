@@ -275,6 +275,14 @@ fn term_age_secs(marker: &Value, now: i64) -> u64 {
     now.saturating_sub(started).max(0) as u64
 }
 
+/// Seconds since the in-flight transfer was selected (#436). Only set
+/// while `active_transfer_id` is outstanding and cleared with it.
+fn transfer_age_secs(marker: &Value, now: i64) -> Option<u64> {
+    marker["transfer_started_at"]
+        .as_i64()
+        .map(|started| now.saturating_sub(started).max(0) as u64)
+}
+
 fn bearer_last_seen(ep: &Path, bearer_execution_id: Option<&str>) -> Option<Option<i64>> {
     let exec = bearer_execution_id?;
     rpc(
@@ -435,6 +443,35 @@ fn process_marker(ep: &Path, spec: &TickSpec, marker_id: &str) -> Value {
                         "marker_id": marker_id,
                         "action": "error",
                         "detail": "activation_failed_or_unknown rejected",
+                    }),
+                };
+            }
+            // Uncommitted Transferring: transfer_selected landed but the
+            // driver died (or its commit RPC failed) before commit. The
+            // selection→commit window is a single RPC, so anything older
+            // than the activation timeout means no live driver remains;
+            // abort pre-commit and let the next pass re-select (#436).
+            if !marker["committed_transfer_id"].is_string()
+                && transfer_age_secs(marker, now_unix)
+                    .is_some_and(|age| age > spec.activate_timeout_secs)
+            {
+                if spec.dry_run {
+                    return json!({
+                        "marker_id": marker_id,
+                        "action": "would_abort_stale_transfer",
+                        "active_transfer_id": marker["active_transfer_id"],
+                    });
+                }
+                return match marker_event(ep, marker_id, json!({"event": "pre_commit_failure"})) {
+                    Ok(_) => json!({
+                        "marker_id": marker_id,
+                        "action": "stale_transfer_aborted",
+                        "active_transfer_id": marker["active_transfer_id"],
+                    }),
+                    Err(_) => json!({
+                        "marker_id": marker_id,
+                        "action": "error",
+                        "detail": "pre_commit_failure rejected",
                     }),
                 };
             }
