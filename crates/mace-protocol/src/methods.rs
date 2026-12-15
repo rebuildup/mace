@@ -54,6 +54,12 @@ pub mod method {
     pub const ADMIN_MARKER_EVENT: &str = "admin.marker.event";
     pub const ADMIN_MARKER_COMMIT: &str = "admin.marker.commit";
     pub const ADMIN_EXECUTION_GET: &str = "admin.execution.get";
+    /// `admin.execution.prepare` — bearer-authorized spawn request with
+    /// operation_id idempotency (#376, TD §12.3 local target).
+    pub const ADMIN_EXECUTION_PREPARE: &str = "admin.execution.prepare";
+    /// `admin.execution.report` — host-side observed state report for a
+    /// prepared execution (#376).
+    pub const ADMIN_EXECUTION_REPORT: &str = "admin.execution.report";
 }
 
 // ---------- host.* ----------
@@ -696,6 +702,51 @@ pub struct AdminExecutionGetParams {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AdminExecutionGetResult {
     pub execution: Option<Execution>,
+}
+
+/// `admin.execution.prepare` — record a bearer-authorized participant
+/// spawn request. `operation_id` makes retries idempotent: replaying the
+/// same operation returns the existing execution instead of forking a
+/// second spawn (#376).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionPrepareParams {
+    /// Idempotency key chosen by the requester (UUID recommended).
+    pub operation_id: String,
+    pub marker_id: MarkerId,
+    pub participant_id: ParticipantId,
+    /// Execution of the session issuing the request; must equal the
+    /// marker's current bearer_execution_id (only the bearer may spawn).
+    pub requester_execution_id: ExecutionId,
+    /// Optional explicit target; absent means the local target.
+    #[serde(default)]
+    pub target_id: Option<TargetId>,
+    #[serde(default)]
+    pub permission_profile_ref: Option<String>,
+    #[serde(default)]
+    pub workspace_ref: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionPrepareResult {
+    pub execution_id: ExecutionId,
+    pub operation_id: String,
+    pub state: ExecutionState,
+    /// True when the operation_id was already recorded (idempotent replay).
+    pub deduplicated: bool,
+}
+
+/// `admin.execution.report` — the spawning side reports the observed
+/// execution state (running/failed/unknown) back to the authority.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionReportParams {
+    pub execution_id: ExecutionId,
+    pub state: ExecutionState,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AdminExecutionReportResult {
+    pub execution_id: ExecutionId,
+    pub state: ExecutionState,
 }
 
 /// Catch-all for methods not yet typed: params/result stay opaque JSON.

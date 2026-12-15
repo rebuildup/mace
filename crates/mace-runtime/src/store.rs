@@ -16,7 +16,7 @@ use std::path::Path;
 use std::str::FromStr;
 use std::sync::Mutex;
 
-const SCHEMA_VERSION: i64 = 5;
+const SCHEMA_VERSION: i64 = 6;
 
 const MIGRATIONS: &[&str] = &[
     // v1: initial schema
@@ -189,6 +189,14 @@ const MIGRATIONS: &[&str] = &[
     "
     ALTER TABLE session_bindings ADD COLUMN last_seen_at INTEGER;
     ",
+    // v6: execution spawn operations (#376) — operation_id idempotency for
+    // bearer-authorized participant launches (TD §12.3 local target).
+    "
+    CREATE TABLE IF NOT EXISTS execution_operations (
+        operation_id TEXT PRIMARY KEY,
+        execution_id TEXT NOT NULL
+    );
+    ",
 ];
 
 /// SQLite-backed store. `Mutex` serializes writers; reads take `&self`.
@@ -206,6 +214,15 @@ pub enum DeliveryCreate {
     /// `delivery_id` already existed; the stored record is returned
     /// untouched (idempotent replay).
     Existing(Delivery),
+}
+
+/// Result of `SqliteStore::prepare_execution` (#376).
+pub enum ExecutionPrepare {
+    /// New execution recorded for this operation_id.
+    Created(Execution),
+    /// operation_id was already recorded; the stored execution is
+    /// returned untouched (idempotent replay).
+    Existing(Execution),
 }
 
 impl SqliteStore {
@@ -511,6 +528,184 @@ impl SqliteStore {
         .map_err(db_err)?
         .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
         .transpose()
+    }
+
+    /// Non-terminal executions for one (marker, participant) pair — the
+    /// candidate-eligibility check for spawn requests (#376).
+    pub fn active_executions_for(
+        &self,
+        marker_id: MarkerId,
+        participant_id: ParticipantId,
+    ) -> Result<Vec<Execution>, StoreError> {
+        let c = self.lock()?;
+        let mut stmt = c
+            .prepare("SELECT record FROM executions WHERE marker_id=?1 AND participant_id=?2")
+            .map_err(db_err)?;
+        let rows = stmt
+            .query_map(
+                params![marker_id.to_string(), participant_id.to_string()],
+                |r| r.get::<_, String>(0),
+            )
+            .map_err(db_err)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(db_err)?;
+        rows.iter()
+            .map(|s| {
+                serde_json::from_str::<Execution>(s).map_err(|e| StoreError::Corrupt(e.to_string()))
+            })
+            .filter(|e| {
+                e.as_ref()
+                    .map(|ex| !ex.state.is_terminal())
+                    .unwrap_or(false)
+            })
+            .collect()
+    }
+
+    /// Resolve the execution recorded for a spawn `operation_id`, if any
+    /// (#376). Used for the idempotent-replay fast path.
+    pub fn execution_for_operation(
+        &self,
+        operation_id: &str,
+    ) -> Result<Option<Execution>, StoreError> {
+        let c = self.lock()?;
+        let id_str: Option<String> = c
+            .query_row(
+                "SELECT execution_id FROM execution_operations WHERE operation_id=?1",
+                params![operation_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        drop(c);
+        match id_str {
+            Some(s) => self.get_execution(
+                s.parse()
+                    .map_err(|_| StoreError::Corrupt("bad execution id".into()))?,
+            ),
+            None => Ok(None),
+        }
+    }
+
+    /// Idempotent spawn prepare (#376): the first call for an
+    /// `operation_id` inserts the execution and the operation mapping in
+    /// one transaction; replays return the recorded execution.
+    pub fn prepare_execution(
+        &self,
+        operation_id: &str,
+        exec: &Execution,
+    ) -> Result<ExecutionPrepare, StoreError> {
+        let c = self.lock()?;
+        let tx = c.unchecked_transaction().map_err(db_err)?;
+        let existing: Option<String> = tx
+            .query_row(
+                "SELECT execution_id FROM execution_operations WHERE operation_id=?1",
+                params![operation_id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        if let Some(id_str) = existing {
+            let rec: Option<String> = tx
+                .query_row(
+                    "SELECT record FROM executions WHERE execution_id=?1",
+                    params![id_str],
+                    |r| r.get(0),
+                )
+                .optional()
+                .map_err(db_err)?;
+            let exec = rec
+                .map(|s| serde_json::from_str(&s).map_err(|e| StoreError::Corrupt(e.to_string())))
+                .transpose()?
+                .ok_or_else(|| StoreError::Corrupt("operation without execution".into()))?;
+            tx.commit().map_err(db_err)?;
+            return Ok(ExecutionPrepare::Existing(exec));
+        }
+        let record = serde_json::to_string(exec).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        tx.execute(
+            "INSERT INTO executions (execution_id, marker_id, participant_id, target_id, record)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                exec.execution_id.to_string(),
+                exec.marker_id.to_string(),
+                exec.participant_id.to_string(),
+                exec.target_id.to_string(),
+                record
+            ],
+        )
+        .map_err(db_err)?;
+        tx.execute(
+            "INSERT INTO execution_operations (operation_id, execution_id) VALUES (?1, ?2)",
+            params![operation_id, exec.execution_id.to_string()],
+        )
+        .map_err(db_err)?;
+        tx.commit().map_err(db_err)?;
+        Ok(ExecutionPrepare::Created(exec.clone()))
+    }
+
+    /// Host-side state report (#376): updates state, marks connectivity
+    /// observed, and stamps last_observed_at. Returns the updated record.
+    pub fn report_execution(
+        &self,
+        id: ExecutionId,
+        state: ExecutionState,
+    ) -> Result<Option<Execution>, StoreError> {
+        let c = self.lock()?;
+        let rec: Option<String> = c
+            .query_row(
+                "SELECT record FROM executions WHERE execution_id=?1",
+                params![id.to_string()],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        let Some(rec) = rec else { return Ok(None) };
+        let mut e: Execution =
+            serde_json::from_str(&rec).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+        e.state = state;
+        e.connectivity = ConnectivityState::Connected;
+        e.last_observed_at = Some(Timestamp(time::OffsetDateTime::now_utc().unix_timestamp()));
+        let record = serde_json::to_string(&e).map_err(|er| StoreError::Corrupt(er.to_string()))?;
+        c.execute(
+            "UPDATE executions SET record=?2 WHERE execution_id=?1",
+            params![id.to_string(), record],
+        )
+        .map_err(db_err)?;
+        Ok(Some(e))
+    }
+
+    /// Get-or-create the conventional local target (#376): a stable
+    /// `identity_fingerprint = "local"` row reused across launches.
+    pub fn ensure_local_target(&self) -> Result<Target, StoreError> {
+        let c = self.lock()?;
+        let rec: Option<String> = c
+            .query_row(
+                "SELECT record FROM targets WHERE identity_fingerprint='local'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(db_err)?;
+        if let Some(rec) = rec {
+            return serde_json::from_str(&rec).map_err(|e| StoreError::Corrupt(e.to_string()));
+        }
+        let target = Target {
+            target_id: TargetId::new(),
+            identity_fingerprint: "local".into(),
+            transport_config: serde_json::json!({"kind": "local"}),
+            capability_profile_ref: "default".into(),
+        };
+        let record =
+            serde_json::to_string(&target).map_err(|e| StoreError::Corrupt(e.to_string()))?;
+        c.execute(
+            "INSERT INTO targets (target_id, identity_fingerprint, record) VALUES (?1, ?2, ?3)",
+            params![
+                target.target_id.to_string(),
+                target.identity_fingerprint,
+                record
+            ],
+        )
+        .map_err(db_err)?;
+        Ok(target)
     }
 
     // ---------- mailbox ----------

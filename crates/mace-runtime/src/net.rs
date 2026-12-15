@@ -143,7 +143,9 @@ fn read_endpoint(path: &Path) -> Result<EndpointInfo, ConnectError> {
         .map_err(|e| ConnectError::Unreachable(format!("bad endpoint file: {e}")))
 }
 
-fn pid_alive(pid: u32) -> bool {
+/// Best-effort local process liveness probe used by endpoint validation
+/// and launch reconciliation (#376).
+pub fn pid_alive(pid: u32) -> bool {
     #[cfg(unix)]
     {
         // Linux: /proc needs no external binary (minimal containers may

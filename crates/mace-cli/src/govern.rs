@@ -191,6 +191,20 @@ fn launch_worker(
         .replace("{marker_id}", marker_id);
     // Worker cwd must be the project root so the spawned session's hooks
     // resolve `<cwd>/.mace/authority.json` (endpoint default).
+    // Marker-scoped launches now record an authority execution (#376);
+    // the requester must be the marker's current bearer execution, which
+    // governance reads from the marker itself.
+    let bearer_execution_id = rpc(
+        ep,
+        methods::method::ADMIN_MARKER_GET,
+        json!({"marker_id": marker_id}),
+    )
+    .ok()
+    .and_then(|r| {
+        r["marker"]["bearer_execution_id"]
+            .as_str()
+            .map(str::to_string)
+    });
     let cwd = ep
         .parent()
         .map(|state_dir| {
@@ -211,6 +225,8 @@ fn launch_worker(
             prompt: Some(prompt),
             cwd,
             label: Some(format!("govern-{marker_id}")),
+            operation_id: Some(uuid::Uuid::new_v4().to_string()),
+            requester_execution_id: bearer_execution_id,
         },
     );
     // Wait for the session's first hook-driven binding.
