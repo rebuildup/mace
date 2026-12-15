@@ -1412,3 +1412,24 @@ SSH 到達し、新 plugin bundle を含む mace 0.0.3 を実環境へ導入・�
   --auto-bind` が `opencode run --session {session_ref}` を dispatch、
   resume session が `WSL-WAKE-OK` 応答（wake exit=0）
 - codex / claude / devin は WSL に CLI 未導入・未認証のため対象外
+
+### 追記（2026-12-15）: 独立 macOS host（device-mac）での Goal 投入実測
+
+SSH alias `device-mac`（macOS 27.2 arm64、独立 host）で、local と byte 同一の
+release binary（md5 一致）と全 4 harness の plugin install / doctor PASS を確認し、
+認証済み harness で Goal lifecycle を実測した。
+
+- **devin**: `devin -p "/mace:mace-goal …"`（workspace trust は home 配下で回避）
+  → `mace launch` なしの単独 goal で `REMOTE-MAC-OK.txt` 作成・commit `38e4964`・
+  evidence `dc6fb057` → `mace goal finish`。marker `00c09935` closed（gen 1）。
+  participant `ae21e78f` / session `devin:sugared-guest` を自己識別
+- **codex**: `codex exec` で mace-goal skill を指定した goal 実行
+  → `CODEX-REMOTE-OK.txt` 作成・commit `22e849b`・evidence 2 件 →
+  `mace goal finish`。marker `306d7a11` closed（gen 1）
+- 両 session とも guard の `naming/no-multiple-hyphens` が指示ファイル名を
+  拒否し、agent が理由を commit message に記録した一時 hook 例外で commit。
+  policy file の改変や恒久的 bypass は行われていない
+- **claude-code**: `loggedIn: false` で NOT RUN（local / uuu / hoody と同じ）
+- **device-hoody 再確認**: plugin doctor は claude-code / codex / opencode
+  installed を維持。model session は依然全て未認証のため goal 実測は NOT RUN
+  （credential の持ち出しを行わない方針を継続）
