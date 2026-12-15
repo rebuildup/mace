@@ -364,6 +364,14 @@ pub fn dispatch(store: &SqliteStore, req: &JsonRpcRequest) -> Result<Value, Json
             let execution = store.get_execution(p.execution_id).map_err(store_err)?;
             Ok(serde_json::to_value(AdminExecutionGetResult { execution }).unwrap())
         }
+        methods::method::ADMIN_EXECUTION_PREPARE => {
+            let p: AdminExecutionPrepareParams = parse(params)?;
+            prepare_execution(store, p)
+        }
+        methods::method::ADMIN_EXECUTION_REPORT => {
+            let p: AdminExecutionReportParams = parse(params)?;
+            report_execution(store, p)
+        }
         methods::method::ADMIN_SESSION_BIND => {
             let p: AdminSessionBindParams = parse(params)?;
             let binding_id = SessionBindingId::new();
@@ -912,6 +920,121 @@ fn commit_marker_transfer(
         marker_id: marker.marker_id,
         status: marker.status,
         generation: marker.current_generation,
+    })
+    .unwrap())
+}
+
+/// `admin.execution.prepare` (#376): bearer-authorized, operation_id-
+/// idempotent spawn request for the local target. Mechanical checks:
+/// marker live, requester is the current bearer, participant registered,
+/// and no other live execution already covers (marker, participant).
+fn prepare_execution(
+    store: &SqliteStore,
+    p: AdminExecutionPrepareParams,
+) -> Result<Value, JsonRpcError> {
+    if p.operation_id.trim().is_empty() {
+        return Err(err(ErrorCode::InvalidArgument, "operation_id required"));
+    }
+    let marker = store
+        .get_marker(p.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    if marker.status.is_terminal() {
+        return Err(err(ErrorCode::PreconditionFailed, "marker closed"));
+    }
+    // Permission: only the marker's current bearer may spawn participants.
+    match marker.bearer_execution_id {
+        Some(bearer) if bearer == p.requester_execution_id => {}
+        _ => {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                "only the current bearer may prepare participant executions",
+            ));
+        }
+    }
+    let participant = store
+        .get_participant(p.participant_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "participant not found"))?;
+    if participant.status != ParticipantStatus::Registered {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            format!("participant is {:?}", participant.status),
+        ));
+    }
+    // Idempotent replay fast path: a recorded operation returns its
+    // execution before eligibility is re-checked — a retried prepare must
+    // not fail because the participant now has a live execution (its own).
+    if let Some(existing) = store
+        .execution_for_operation(&p.operation_id)
+        .map_err(store_err)?
+    {
+        return Ok(serde_json::to_value(AdminExecutionPrepareResult {
+            execution_id: existing.execution_id,
+            operation_id: p.operation_id,
+            state: existing.state,
+            deduplicated: true,
+        })
+        .unwrap());
+    }
+    // Candidate eligibility: one live execution per (marker, participant).
+    if !store
+        .active_executions_for(p.marker_id, p.participant_id)
+        .map_err(store_err)?
+        .is_empty()
+    {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "participant already has a live execution on this marker",
+        ));
+    }
+    let target_id = match p.target_id {
+        Some(t) => t,
+        None => store.ensure_local_target().map_err(store_err)?.target_id,
+    };
+    let exec = Execution {
+        execution_id: ExecutionId::new(),
+        marker_id: p.marker_id,
+        participant_id: p.participant_id,
+        target_id,
+        native_ref: None,
+        native_invocation_ref: None,
+        initiated_generation: marker.current_generation,
+        state: ExecutionState::Preparing,
+        connectivity: ConnectivityState::Disconnected,
+        current_grant_id: None,
+        last_observed_at: None,
+    };
+    match store
+        .prepare_execution(&p.operation_id, &exec)
+        .map_err(store_err)?
+    {
+        crate::store::ExecutionPrepare::Created(e)
+        | crate::store::ExecutionPrepare::Existing(e) => {
+            Ok(serde_json::to_value(AdminExecutionPrepareResult {
+                execution_id: e.execution_id,
+                operation_id: p.operation_id,
+                state: e.state,
+                deduplicated: false,
+            })
+            .unwrap())
+        }
+    }
+}
+
+/// `admin.execution.report` (#376): the spawning side reports the observed
+/// state; the authority stamps connectivity/last_observed_at.
+fn report_execution(
+    store: &SqliteStore,
+    p: AdminExecutionReportParams,
+) -> Result<Value, JsonRpcError> {
+    let execution = store
+        .report_execution(p.execution_id, p.state)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "execution not found"))?;
+    Ok(serde_json::to_value(AdminExecutionReportResult {
+        execution_id: execution.execution_id,
+        state: execution.state,
     })
     .unwrap())
 }
@@ -1910,6 +2033,164 @@ mod tests {
         )
         .unwrap();
         assert!(none["execution"].is_null());
+    }
+
+    /// Marker with an acquired bearer for execution.prepare tests (#376).
+    fn bearer_marker(store: &SqliteStore) -> (MarkerId, ExecutionId) {
+        let res = call(
+            store,
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+        )
+        .unwrap();
+        let mid: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let bearer = ExecutionId::new();
+        call(
+            store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({
+                "marker_id": mid,
+                "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
+            }),
+        )
+        .unwrap();
+        (mid, bearer)
+    }
+
+    fn register(store: &SqliteStore, pid: ParticipantId) {
+        call(
+            store,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+            serde_json::json!({"participant": {
+                "participant_id": pid,
+                "binding_kinds": ["cli"],
+                "wait_refs": [],
+                "capability_profile_ref": "default",
+                "status": "registered",
+            }}),
+        )
+        .unwrap();
+    }
+
+    fn prepare_params(
+        mid: MarkerId,
+        pid: ParticipantId,
+        requester: ExecutionId,
+        op: &str,
+    ) -> Value {
+        serde_json::json!({
+            "operation_id": op,
+            "marker_id": mid,
+            "participant_id": pid,
+            "requester_execution_id": requester,
+        })
+    }
+
+    /// `admin.execution.prepare`: bearer-only permission, operation_id
+    /// idempotency, one live execution per (marker, participant) (#376).
+    #[test]
+    fn execution_prepare_permission_idempotency_eligibility() {
+        let store = SqliteStore::in_memory().unwrap();
+        let (mid, bearer) = bearer_marker(&store);
+        let pid = ParticipantId::new();
+        register(&store, pid);
+
+        // Non-bearer requester is rejected.
+        let denied = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, ExecutionId::new(), "op-denied"),
+        );
+        assert!(denied.is_err());
+
+        // Bearer prepares; replay with the same operation_id dedupes.
+        let res = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-1"),
+        )
+        .unwrap();
+        assert_eq!(res["state"], "preparing");
+        assert_eq!(res["deduplicated"], false);
+        let exec_id = res["execution_id"].as_str().unwrap().to_string();
+        let res2 = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-1"),
+        )
+        .unwrap();
+        assert_eq!(res2["execution_id"].as_str().unwrap(), exec_id);
+        assert_eq!(res2["deduplicated"], true);
+
+        // A different operation for the same participant is rejected while
+        // the first execution is still live.
+        let dup = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-2"),
+        );
+        assert!(dup.is_err());
+
+        // Unregistered participant is rejected.
+        let ghost = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, ParticipantId::new(), bearer, "op-3"),
+        );
+        assert!(ghost.is_err());
+
+        // A different participant prepares fine.
+        let pid2 = ParticipantId::new();
+        register(&store, pid2);
+        let res3 = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid2, bearer, "op-4"),
+        )
+        .unwrap();
+        assert_ne!(res3["execution_id"].as_str().unwrap(), exec_id);
+    }
+
+    /// `admin.execution.report` records host-observed state (#376).
+    #[test]
+    fn execution_report_updates_state() {
+        let store = SqliteStore::in_memory().unwrap();
+        let (mid, bearer) = bearer_marker(&store);
+        let pid = ParticipantId::new();
+        register(&store, pid);
+        let res = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-r"),
+        )
+        .unwrap();
+        let exec_id = res["execution_id"].clone();
+
+        let rep = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_REPORT,
+            serde_json::json!({"execution_id": exec_id, "state": "running"}),
+        )
+        .unwrap();
+        assert_eq!(rep["state"], "running");
+
+        let got = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_GET,
+            serde_json::json!({"execution_id": exec_id}),
+        )
+        .unwrap();
+        assert_eq!(got["execution"]["state"], "running");
+        assert_eq!(got["execution"]["connectivity"], "connected");
+        assert!(got["execution"]["last_observed_at"].is_i64());
+
+        // Unknown execution id is rejected.
+        let missing = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_REPORT,
+            serde_json::json!({"execution_id": ExecutionId::new(), "state": "running"}),
+        );
+        assert!(missing.is_err());
     }
 
     fn submit_mode(

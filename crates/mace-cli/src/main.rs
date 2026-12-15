@@ -153,6 +153,14 @@ enum Command {
         /// Log label (default: participant id prefix).
         #[arg(long)]
         label: Option<String>,
+        /// Idempotency key for the authority-side spawn record; reuse it
+        /// to reconcile a retried launch (default: fresh UUID).
+        #[arg(long)]
+        operation_id: Option<String>,
+        /// Bearer execution issuing the launch (default: resolved from
+        /// $MACE_PARTICIPANT_ID's session binding).
+        #[arg(long)]
+        requester_execution: Option<String>,
     },
     /// Ownership transfer lifecycle (TD §15, #378).
     Transfer {
@@ -1378,6 +1386,8 @@ fn main() -> ExitCode {
             marker,
             cwd,
             label,
+            operation_id,
+            requester_execution,
         } => {
             let prompt_text = match (prompt, prompt_file) {
                 (Some(p), None) => Some(p),
@@ -1404,6 +1414,8 @@ fn main() -> ExitCode {
                     prompt: prompt_text,
                     cwd: cwd.unwrap_or_else(|| PathBuf::from(".")),
                     label,
+                    operation_id,
+                    requester_execution_id: requester_execution,
                 },
             )
         }
