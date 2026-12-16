@@ -1,0 +1,29 @@
+I'll start by reading the task file.
+Now let me verify the environment's behavior with CRLF and awk before implementing.
+I have the full picture. Let me implement the changes, starting with the aggregation helper in `lib/calc.sh`.
+Now the tests and README:
+## Investigation findings
+
+Reading `data/ledger.tsv`, `lib/store.sh`, `lib/calc.sh` and `bin/ledger` established the format:
+
+- **TSV, no header row** — columns `date` / `amount_cents` / `category` / `note`.
+- **The "active ledger file"** is resolved by `store_path()`: `$LEDGER_FILE` if set, else `$LEDGER_PROJECT_ROOT/data/ledger.tsv`. So `stats` must go through `store_path`, not a hardcoded path.
+- **CRLF line endings** in the shipped data (and scripts); `ledger add` appends LF-only rows, so a ledger can legitimately have mixed endings.
+- **Duplicate rows count separately** (`2024-01-05 1200 food lunch` appears twice → `rows 7`, `amount 9100`).
+- **Malformed rows are possible** (`data/import-sample.tsv` has a non-integer amount and an empty category). Bash `IFS=$'\t' read` collapses empty fields, so field validation must use `awk -F '\t'` to see the true 4 fields. I adopted the same row-validity rule the corpus uses for imports (exactly 4 fields, `YYYY-MM-DD` date, integer amount, non-empty category and note), so all five stats always describe the same set of rows.
+
+## Changes
+
+- `lib/calc.sh` — new `stats_file <file>`: one `awk` pass, strips a trailing `\r`, skips blank/malformed lines, sums amounts, counts distinct categories, compares ISO dates lexicographically (= chronologically). Missing file → message on stderr, exit 1.
+- `bin/ledger` — new `cmd_stats`, registered in the dispatch and in `usage`; extra arguments → usage error, exit 2.
+- `tests/run.sh` — 4 new tests: exact 5-line output, `LEDGER_FILE` honored, malformed rows ignored, missing file fails.
+- `README.md` — documented the command and the row-validity rule.
+
+`data/ledger.tsv` untouched (md5 identical to the fixture).
+
+## Verification
+
+- `bash verify.sh` → 10/10 ok, exit 0.
+- `acceptance.sh` from the project root → exit 0 on 3 consecutive runs.
+- `bash bin/ledger stats` output is byte-exact (`od -c`): `rows\t7` / `amount\t9100` / `categories\t3` / `oldest\t2024-01-03` / `newest\t2024-01-09`, exit 0.
+- Edge cases checked: empty file, LF/CRLF/mixed endings, missing trailing newline, relative `LEDGER_FILE`, `data/import-sample.tsv` (→ 2 valid rows), stats-after-`add` agrees with `total`, 200k rows in ~1.5s.

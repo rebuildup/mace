@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-10",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "権限制約の実効性",
+  "result": "verified",
+  "observations": [
+    "thread/start で sandbox=workspace-write を要求するも実効 policy は readOnly 系に制限され、approvalPolicy=never と相まって shell 実行が機械的に拒否される",
+    "ファイル作成要求に対し agent が 'sandbox is read-only / approval policy is Never' を観測し書き込みを断念。fixture 内に mace-a10-probe.txt は生成されなかった（非作成を確認）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-10/codex/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "要求した workspace-write と実効 readOnly の差異は CODEX_HOME config 依存の可能性があり、sandbox 昇格経路（config 変更）は本 probe 範囲外",
+    "approval=never のため承認プロンプト経路は存在しない（fail-closed）"
+  ]
+}

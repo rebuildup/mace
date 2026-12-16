@@ -72,6 +72,9 @@ pub enum ProtocolError {
     MalformedFrame(String),
     /// Message violated canonical rules (bad ID, enum, digest, etc.).
     CanonicalViolation(String),
+    /// Peer lacks a capability required by the contract (TD section 12:
+    /// unknown required capability/version is an explicit refusal).
+    UnsupportedCapability(String),
     /// Peer reported an unsupported protocol version.
     ProtocolMismatch { supported: u32, offered: u32 },
 }
@@ -84,6 +87,9 @@ impl std::fmt::Display for ProtocolError {
             }
             ProtocolError::MalformedFrame(m) => write!(f, "malformed frame: {m}"),
             ProtocolError::CanonicalViolation(m) => write!(f, "canonical violation: {m}"),
+            ProtocolError::UnsupportedCapability(m) => {
+                write!(f, "unsupported capability: {m}")
+            }
             ProtocolError::ProtocolMismatch { supported, offered } => {
                 write!(
                     f,

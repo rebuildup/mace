@@ -1,0 +1,28 @@
+I'll start by reading the task file.
+Now I'll do the refactor. First, the new `lib/commands.sh`:
+Now `bin/ledger` becomes a pure dispatcher:
+Both pass. Now let me verify public CLI behavior is byte-for-byte unchanged vs. the original fixture:
+Line endings: the fixture uses CRLF. Let me align my files with the repo convention and keep `bin/ledger` ASCII as it was:
+Task LA-03 is complete.
+
+## What changed
+
+**`lib/commands.sh` (new)** — holds the command implementations, moved verbatim from the old `bin/ledger`:
+- `cmd_add`, `cmd_list`, `cmd_total`
+- `usage` (kept here so the dispatcher stays a pure dispatcher)
+- A small `LEDGER_PROJECT_ROOT` fallback so the library can be sourced on its own; a header comment documents its dependencies on `parse.sh` / `calc.sh` / `store.sh`
+
+**`bin/ledger`** — now only a dispatcher: resolves the project root, exports `LEDGER_PROJECT_ROOT`, sources `parse.sh`, `calc.sh`, `store.sh`, `commands.sh`, then routes `add`/`list`/`total` via a `case` statement. 67 lines → 27.
+
+**`README.md`** — one line documenting the new layout.
+
+`data/ledger.tsv` is byte-identical to the fixture (verified by `diff` and `md5sum`).
+
+## Verification
+
+- `bash verify.sh` → exit 0, all 6 checks ok
+- `acceptance.sh` (run from the project root) → exit 0, `total food` = 5100
+- `bash -n bin/ledger lib/*.sh tests/run.sh` → clean
+- **Behavior-equivalence harness**: ran the original fixture's `bin/ledger` and the refactored one side by side over 28 invocations (no args, unknown command, `--help`, `total`/`total <cat>`/unknown category/extra args/empty arg, `list`, and `add` with missing/invalid/empty/negative/float/zero/padded/multi-word arguments), comparing stdout, stderr, exit code, and the resulting ledger file — **all 28 cases matched exactly**.
+
+One note: the fixture's files use CRLF line endings, so I matched that convention in the new file rather than introducing a mixed-ending repo.

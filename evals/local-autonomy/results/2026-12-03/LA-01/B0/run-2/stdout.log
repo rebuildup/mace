@@ -1,0 +1,5 @@
+Implemented `ledger report <category>`. It prints one tab-separated line with the category, total cents, and matching row count. Unknown categories return `0` for both values and exit successfully.
+
+Added regression cases for `food`, `transport`, and an unknown category. Normalized the Bash scripts to LF and confirmed `data/ledger.tsv` is byte-for-byte unchanged.
+
+Verification remains incomplete. Git Bash failed to start under the Windows sandbox, so `bash verify.sh` could not run. The workspace did not contain `acceptance.sh`.

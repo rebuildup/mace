@@ -72,6 +72,10 @@ const BUNDLE: &[(&str, &str)] = &[
         include_str!("../assets/bundle/mace-goal-skill.md"),
     ),
     (
+        "mace-claude/.mcp.json",
+        include_str!("../assets/bundle/claude/.mcp.json"),
+    ),
+    (
         "mace-codex/.codex-plugin/plugin.json",
         include_str!("../assets/bundle/codex/plugin.json"),
     ),

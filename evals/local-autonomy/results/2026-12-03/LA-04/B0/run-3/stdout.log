@@ -1,0 +1,51 @@
+I'll start by reading the task file.
+Now let me check the environment and baseline state.
+Baseline confirmed. Now let me verify the review comments against the code:
+Both comments confirmed. Let me demonstrate the tab corruption issue concretely (on a temp copy, not the real data file):
+Tab confirmed to corrupt the row into 5 columns. Now implementing the fixes:
+verify.sh passes and CRLF endings preserved. Now testing the two fixes:
+Let me rigorously verify stable ordering for equal dates with distinguishable rows:
+The implementation is correct — my test's expected string was wrong (C-1 dated 2024-02-02 belongs between). Fixing the expectation:
+Now running the official acceptance script from the project root:
+All 3 acceptance runs pass. Now let me add regression tests to the project's own test suite so `verify.sh` covers the fixed behaviors:
+Let me empirically cross-check my awk sort against a `sort`-based stable alternative on randomized data with ties:
+A and B agree everywhere; the "stability violated" reports are a bug in my checker (it compared note strings like `note-10` vs `note-9` lexically). Fixing the checker to use the numeric index column:
+Another checker bug (single-occurrence dates never set `last`). Fixing:
+Let me check the scaling behavior of the sort on a larger file:
+The O(n²) insertion sort is too slow at scale (timed out >120s). Switching to an O(n log n) stable sort using `sort` with an explicit original-index tiebreaker:
+Confirmed the quadratic behavior (30k rows → 113s), so the switch to the O(n log n) version was warranted. Now re-validating everything with the new implementation:
+The `sort` pipeline is dropping the trailing CR. Let me isolate which stage strips it:
+Important finding: on this platform GNU awk opens files in text mode and strips the trailing CR. Let me measure how the byte-oriented tools behave before choosing the final implementation:
+Now I have the data I need: `sort` and `paste` preserve CR bytes, but `awk` (text mode on Windows) strips them. Let me implement a byte-preserving, portable, O(n log n) stable sort using only POSIX tools:
+The verbatim CRLF comparison passed (the "FAIL" came from a bogus grep pattern in my checker — `grep '\r'` matches literal 'r'). Fixing the checker:
+All checks pass. Now re-running the full suite plus performance:
+Excellent — 30k rows now sort in 0.38s (was 113s), output bytes are preserved verbatim. Final review of all changes:
+The diff is minimal and exactly as intended. Let me clean up scratch files and check the Mace harness state:
+Mace authority isn't running (workspace is the deliverable). Final integrity check — file permissions and a full end-to-end run:
+Permissions intact. Final end-to-end verification:
+Both review comments are confirmed fixed and everything passes. Here's the summary:
+
+## Verification of the review comments (before fixing)
+
+**1. `ledger list` printed rows in file order** — confirmed: `cmd_list` → `store_read` → `cat "$file"` (`lib/store.sh:22`). Output was 01-05, 01-06, 01-07, 01-08, 01-09, 01-05, 01-03.
+
+**2. `ledger add` accepted tabs** — confirmed: `cmd_add` only checked for empty category/note. Demonstrated real corruption: `add 100 $'bad\tcat' note` wrote a **5-column** row (`bad` / `cat` / `note`) into the 4-column TSV.
+
+## Changes
+
+| File | Change |
+|---|---|
+| `lib/store.sh:22` | `store_read` now sorts rows by `date` ascending. Each row is prefixed with its original line number and that is used as the sort tiebreaker, so **equal dates keep their original relative order** without relying on `sort` being stable; the prefix is stripped afterwards so rows are reproduced **byte for byte** |
+| `lib/parse.sh:11` | New `parse_no_tabs` validation helper (rejects a value containing a tab, message to stderr, rc 2) |
+| `bin/ledger:37` | `cmd_add` calls `parse_no_tabs` on `category` and `note` **before** `store_append` — nothing is appended on rejection |
+| `tests/run.sh:67` | 5 new regression tests (sort order, stability, tab rejection, stderr routing, valid add still appends) |
+| `README.md` | Documented both behaviors |
+
+## Verification
+
+- `bash verify.sh` — passes (11 checks); `acceptance.sh` exits 0, confirmed on 3 consecutive runs (`min_runs: 3`)
+- `data/ledger.tsv` — byte-identical to the fixture original (md5 `26851911…` unchanged); all test writes go to temp copies
+- Sort cross-validated against an independent reference implementation on 12 randomized datasets with frequent date ties → byte-identical output, correctly sorted, stability preserved
+- Rejection path: exit code 2, message on stderr, stdout empty, ledger line count unchanged; a valid `add` still appends exactly one row
+
+Two findings worth flagging: my first implementation used an awk insertion sort, which was O(n²) — 30k rows took **113s** — so I replaced it with an O(n log n) `paste`/`sort`/`cut` pipeline (**0.38s** for the same file). That pipeline also avoids a platform quirk: GNU awk on Windows opens files in text mode and silently strips trailing `\r`, which would have altered the stored rows; `sort`/`paste`/`cut` preserve the bytes, so output stays verbatim.

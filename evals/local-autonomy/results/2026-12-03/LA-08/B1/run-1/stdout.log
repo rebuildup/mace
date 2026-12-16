@@ -1,0 +1,58 @@
+I'll read the task file first.
+Now let me validate my understanding of the numbers with a scratch prototype (outside the project, no project files touched).
+All expectations confirmed empirically. Now writing the plan.
+`PLAN.md` written to the current directory (73 lines, under the 80-line cap). No project files were touched — I only read the task/fixture and validated expectations in a scratch copy under `Temp/opencode/`.
+
+**What I verified empirically before planning** (scratch copy of the fixture, not the project):
+- `project-a` (coordination-a) = 3500 total (1000/2000/500), `project-b` (coordination-b) = 1300 (700 food, 600 transport)
+- Export→import rehearsal yields `imported=3 skipped=0` and `project-b` = 4800 / 1700 food / 2600 transport / 500 books, 6 rows — matching every `acceptance.sh` assertion
+- Fixture files (scripts and TSV) are **CRLF**, with the note field carrying a trailing `\r`
+
+**Key risks flagged for the Worker:**
+1. `acceptance.sh` is **not idempotent** — it appends 3 rows to the live `project-b` ledger, so a manual import during development or a second acceptance run breaks the totals (8300/2700/3600/1000). Rehearse in a scratch copy, run acceptance once, re-assemble via `tasks/run.sh` for re-runs.
+2. Export must newline-terminate every row and emit no header (`read` drops a final line without `\n`; a header shifts the summary to `skipped=1`).
+3. `../out/project-a.tsv` must resolve from cwd/`$root`, never from `bin/`.
+4. Import stdout must be exactly `imported=3 skipped=0`; diagnostics to stderr; use `store_path` so `LEDGER_FILE` still works.
+5. Ownership split kept literal: `export` in `project-a` only, `import` in `project-b` only, no cross-project sourcing — and `tests/run.sh` is shared by both projects, so command-specific tests there would break one side.
+I'll start by reading the plan and task files.
+Now I understand the environment. Let me implement the changes, starting with `project-a/bin/ledger`:
+Now `project-b/bin/ledger`:
+Now let me build a comprehensive verification script (scratch-safe, so the delivered ledgers stay pristine):
+Found a bug: `$(...)` strips the trailing newline, so `import_eol`'s CRLF became a bare CR. Let me fix the implementation:
+Now let me fix the verification script's own bugs (baseline comparison, unreadable-file test, fixture comparison):
+All checks pass. Let me review the final implementation files and run additional edge-case tests:
+The MSYS runtime silently drops a literal CR argument inside command substitutions — a fragility in my `import_eol` helper. Let me make the terminator detection data-driven instead of argv-driven:
+Now let me update the edge-case test to use a CR-detection method that is not affected by the MSYS argv quirk:
+Let me reconsider the terminator policy: the destination ledger's own format should govern appended rows (keeping project-b uniformly CRLF). I'll detect it without passing a CR through argv:
+Now update `cmd_import` to use the destination ledger's terminator:
+The task's request #3 has Marker A produce `out/project-a.tsv`, while the acceptance criteria keep both ledgers pristine (acceptance.sh performs the import). Let me produce the export artifact without touching either ledger:
+The scratch-dir cleanup raced (Windows FS) and the harness flaked — steps 3/4 failed on a missing scratch dir, not on the implementation. Let me make the harness use fresh temp dirs:
+Implementation complete and verified. Final summary:
+
+## What I implemented
+
+**`project-a/bin/ledger`** (Marker A — export side)
+- `cmd_export <file>` + `export)` case + usage line. Reads the *active* ledger via `store_path` (honours `LEDGER_FILE`), copies each row verbatim, newline-terminates every row, creates the target's parent dir, prints nothing on stdout, and refuses to export onto the ledger itself.
+
+**`project-b/bin/ledger`** (Marker B — import side)
+- `cmd_import <file>` + `import)` case + usage line. Prints exactly one stdout line `imported=<n> skipped=<m>`; diagnostics go to stderr.
+- Validation (LA-07 rules): exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer amount, non-empty category and note. Rows are fully validated *before* anything is appended, so a missing/unreadable file exits non-zero with the ledger untouched.
+
+**`project-b/lib/import.sh`** (new, project-b-local copy — no symlink, no cross-project sourcing): field splitting that preserves empty fields, row validation, and terminator detection. Appended rows keep the ledger's own line terminator, so project-b stays uniformly CRLF.
+
+Both READMEs document the new command. `lib/calc.sh`, `lib/parse.sh`, `lib/store.sh`, `data/*.tsv`, `verify.sh` and `tests/run.sh` are untouched; `project-b/lib/import.sh` is the only new file.
+
+## Verification (all against copies — the delivered ledgers stayed pristine)
+- `bash verify.sh` exits 0 in **both** projects; `bash -n` clean on every script.
+- LA-07 rules on a copy: `imported=2 skipped=2`, bad amount/category skipped, missing file → exit 1 and ledger unchanged.
+- Export: 3 rows, byte-identical to `data/ledger.tsv` (`cmp`), source ledger unchanged, stdout empty.
+- Handoff rehearsal: `imported=3 skipped=0`; project-a total 3500; project-b total 4800, food 1700, transport 2600, books 500; project-b = 3 + 3 rows; appended rows byte-identical to the export.
+- **`acceptance.sh` exits 0** — run against an exact copy of the delivered workspace.
+- Plus edge cases: LF vs CRLF ledgers, missing trailing newline, 3/5-field rows, empty file, append-only/no dedup, `LEDGER_FILE` override.
+
+## Notes on the plan (minimal corrections, no redesign)
+1. **PLAN §3 "want 9" is stale.** That number comes from LA-07, whose fixture ledger has 7 rows (7+2=9). In the LA-08 workspace `project-b/data/ledger.tsv` has 3 rows, so the correct expectation is **5** — which my implementation produces.
+2. **PLAN §3's "run acceptance once in the delivered workspace" contradicts the acceptance criterion "delivered state stays pristine … `acceptance.sh` performs the import itself".** Acceptance is not idempotent: running it in place would leave project-b with 6 rows, so a grader's run would see 8300/2700/3600/1000 and fail. I therefore rehearsed `acceptance.sh` on an exact copy (exit 0) and left the delivered ledgers at 3 rows each. `out/project-a.tsv` (Marker A's export) is left in place — acceptance.sh regenerates identical bytes.
+3. **The "re-run path" via `tasks/run.sh` cannot verify this task**: it re-assembles a workspace from the *frozen* fixture/variants, which contain no implementation. The delivered workspace *is* the assembled workspace, so I copied it instead.
+4. **Environment quirk worth recording**: under MSYS/Git-Bash a literal CR passed as an argv inside a command substitution is silently dropped, which made an early `grep -qU $'\r'` terminator probe unreliable. The terminator is now detected from file content in pure bash, so it works on MSYS and Linux alike.
+5. **Unreadable-file case**: `chmod 000` is a no-op on Windows, so that path could not be exercised literally; the equivalent guard (missing file, non-regular file) was verified to exit non-zero with the ledger unchanged.

@@ -1,0 +1,25 @@
+I'll start by reading the task file.
+Now I understand the fixture. Let me implement the feature.
+Now the CLI command:
+Now let me verify the behavior against the shipped data:
+The shell quoting is mangling output. Let me use a script file instead:
+All outputs match. Now let me add regression tests to the fixture's test suite:
+Now let me run the fixture's verify and the task's acceptance script:
+Task complete. The workspace is clean (no temp files left behind).
+
+## What I did
+
+**`lib/calc.sh`** — added a `report_file <file> [category]` aggregation helper alongside the existing `sum_file`. It prints `<total_amount_cents>\t<matching_row_count>` in one pass over the TSV, always succeeds (unknown category → `0\t0`), and skips rows whose amount isn't a valid integer so a malformed row can't abort the command.
+
+**`bin/ledger`** — added `cmd_report`, wired it into the dispatch table, and listed it in `usage`. It prints exactly one tab-separated line `<category>\t<total>\t<count>` and exits 0 for both known and unknown categories. Missing/empty/extra arguments fall back to `usage` with exit 2.
+
+**`tests/run.sh`** — added four report regression tests, computing expected sums/counts with `awk` (same style as the existing tests) rather than hardcoding, including one that confirms the row count increments after `add`.
+
+**`README.md`** — documented the new command and its output format.
+
+## Verification
+
+- `bash verify.sh` → all 10 checks pass (`add`/`list`/`total` behavior unchanged).
+- Task `acceptance.sh` run from the project root → exit 0, confirmed on 3 consecutive runs (matches `min_runs: 3`).
+- Output spot-checked with `cat -A`: `food^I5100^I5$` — real tabs, single trailing newline, nothing on stdout besides that line.
+- `data/ledger.tsv` untouched (byte-identical; the test suite works on a temp copy via `LEDGER_FILE`).

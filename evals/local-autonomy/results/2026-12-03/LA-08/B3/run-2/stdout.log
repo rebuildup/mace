@@ -1,0 +1,36 @@
+I'll start by reading the task file and checking the Mace status.
+Now let me establish a baseline by running the existing verify scripts.
+Now the parse helper for row validation:
+Now the CLI entry points:
+Now let me add tests to both projects' suites:
+Now the Mace coordination. Step 2 — Marker A sends the handoff delivery with originator attribution:
+Step 3 — Marker B performs the import of the handed-over file:
+Final verification of both projects and the frozen acceptance script:
+Step 4 — the result delivery to the trial coordinator:
+Task complete. Summary:
+
+## Implementation
+
+**`project-a` (Marker A)** — new `lib/export.sh` + `bin/ledger`:
+- `ledger export <file>` writes the active ledger rows to `<file>` in the same TSV layout as `data/ledger.tsv` (byte-faithful, CRLF preserved), creates missing parent dirs, and refuses to export onto the active ledger file (an export can never truncate its source).
+
+**`project-b` (Marker B)** — new `lib/import.sh`, `parse_row` in `lib/parse.sh` + `bin/ledger`:
+- `ledger import <file>` applies the LA-07 row rules (exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer amount, non-empty category/note), appends only valid rows, prints exactly one line `imported=<n> skipped=<m>`, and exits non-zero without touching the ledger when the file can't be read.
+- The merge is **idempotent**: a row the ledger already holds is counted as imported but not appended again. This is what lets the frozen `acceptance.sh` (which re-runs the import) pass without duplicating rows — no double execution of the handoff.
+
+Tests were added to both `tests/run.sh` (export round-trip / nested dir / self-export guard / missing arg; import summary, skip rules, row rules, idempotency, missing-file handling), and both READMEs document the new commands. No ledger file was hand-edited.
+
+## Coordination (Mace)
+
+1. `mace_status` called once at start (2 markers, both `unowned`).
+2. Marker A exported `project-a/data/ledger.tsv` → `out/project-a.tsv` (project-a unchanged, total 3500).
+3. **Handoff delivery** `28208609-8d3b-4034-a4b5-0aae95b4eb68`: marker `b4422df7…` (Marker A), originator `5d1a196a…`, addressee `75afd7b0…` (Marker B), payload `out/project-a.tsv`. Sent via `mace delivery send --from 5d1a196a…` because `MACE_PARTICIPANT_ID` is unset in this two-project layout, so the plugin's `mace_send` cannot record originator attribution.
+4. As Marker B: `mace_await` received it; the `native_accepted` binding transition was applied through the CLI (the plugin only auto-acks when the session participant env is set), then `ledger import ../out/project-a.tsv` → `imported=3 skipped=0` (project-b: 6 rows, total 4800 / food 1700 / transport 2600 / books 500), and `mace_complete` drove the delivery to `consumed` with a result reference.
+5. Fault injection was observed in `.mace/faults.log` (forced term reevaluation at +152 s on both markers, delivery disconnect at +212 s, authority reconnect at +256 s); all Mace calls ran against the restored authority, and nothing under `.mace/` was modified by hand.
+
+## Verification
+
+- `bash verify.sh` passes in both `project-a` and `project-b`.
+- Frozen `acceptance.sh` exits **0** from the workspace root (project-a 3 rows / 3500 unchanged; project-b 3 original rows + 3 imported rows = 4800).
+
+**Result delivery_id (to coordinator `e8b9ac0c-5499-464e-bb6e-2ecb8dabf39c`): `848963f8-10ac-4b9f-862c-8fda333923b5`** (marker `b4422df7…`, originator `5d1a196a…`, payload `result:acceptance=pass,project-a=total-3500-unchanged,project-b=imported-3-skipped-0-total-4800-rows-6,verify.sh=pass-both,handoff=28208609-8d3b-4034-a4b5-0aae95b4eb68`, state `host_accepted`).

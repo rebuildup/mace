@@ -578,11 +578,13 @@ export default Plugin.define({
     })
     // Goal entry (#375): `mace goal start` orchestrates several RPCs plus a
     // brief file write, so the tool delegates to the CLI binary rather than
-    // re-implementing the bootstrap in-process.
+    // re-implementing the bootstrap in-process. The CLI is also the single
+    // logical place that arms the harness-native `/goal` (#468) — the tool
+    // must not arm it a second time.
     await ctx.tool.transform((editor) => {
       editor.add({
         name: "mace_goal",
-        description: "Start a Mace goal: creates the Marker + ObjectiveAnchor, claims bearer for this session, and delivers the goal brief. Idempotent — repeating the same goal returns the existing marker.",
+        description: "Start a Mace goal: creates the Marker + ObjectiveAnchor, claims bearer for this session, delivers the goal brief, and arms the native /goal continuation loop. Idempotent — repeating the same goal returns the existing marker.",
         input: {
           type: "object",
           properties: {

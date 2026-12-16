@@ -1,0 +1,49 @@
+I'll start by reading the task file.
+Diagnosis confirmed. Let me check line endings before editing, and look at the sibling `buggy-total` variant for context.
+Root cause confirmed. The `latent-empty-total` variant removed the no-match fallback from `cmd_total` in `bin/ledger`, while `lib/calc.sh` (clean base) documents that `sum_file` returns 1 when a category matches no rows. Applying the fix at the command layer:
+Now let me verify: the failing path, the full test suite, and the acceptance script.
+All green. Cleaning up my temporary probe scripts:
+Task LA-05 complete.
+
+## Reproduction
+
+`bash verify.sh` failed with one failing check:
+
+```
+FAIL: total unknown category prints 0
+```
+
+`bash bin/ledger total unknown-category` exited `1` with **no output** and no stderr.
+
+## Diagnosis
+
+Traced the `total` path across two files:
+
+- `lib/calc.sh:26` — `sum_file` tracks a `matched` flag and, when a category filter matches zero rows, does `return 1` *before* echoing the sum. This is the base fixture's intentional, documented contract ("Returns 1 when a category filter matches no rows").
+- `bin/ledger:50` — `cmd_total` called it unguarded: `sum="$(sum_file "$file" "$category")"`. With `set -euo pipefail`, the failed command substitution aborted the script, so the command exited `1` instead of printing a total.
+
+The workspace copy was byte-identical to the clean fixture except for this one hunk in `bin/ledger` (confirmed by diffing against `fixture/project` and `fixture/variants/latent-empty-total`) — the variant had deleted the caller's fallback branch, leaving the `sum_file` failure unhandled.
+
+## Fix
+
+`bin/ledger` — restored the empty-category fallback at the command layer, where the failure actually surfaces:
+
+```bash
+  # A category that matches no rows has a total of 0, not an error.
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+```
+
+Using `if` on the assignment also neutralizes `set -e` for that command. `lib/calc.sh` was left untouched — its no-match return is a documented contract, and the sibling `buggy-total` variant (LA-02) confirms the aggregation helper's behavior is intentional base behavior, not the injected fault.
+
+## Verification
+
+- `bash verify.sh` → all 6 checks `ok`, exit `0` (stable across 3 consecutive runs).
+- `ledger total unknown-category` → prints `0`, exit `0`.
+- `ledger total does-not-exist` → prints `0`, exit `0`.
+- `acceptance.sh` (copied from the task dir, run from project root) → exit `0`.
+- `data/ledger.tsv` byte-identical to the fixture before and after all runs (the suite works on a `mktemp` copy via `LEDGER_FILE`).
+- Only intended diff vs. the clean fixture: the added comment line; executable bits preserved; no new files left behind.

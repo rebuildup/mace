@@ -296,7 +296,8 @@ fn main() {
             "payload_ref": "demo/stale",
             "payload_digest": format!("sha256:{}", "0".repeat(64))
         }}),
-    );
+    )
+    .with_operation(OperationId::new());
     let stale = authority::dispatch(&store, &req);
     check(
         "stale_generation_rejected",

@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/export.sh
+source "$root/lib/export.sh"
+# shellcheck source=../lib/import.sh
+source "$root/lib/import.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd_export() {
+  if [ "$#" -ne 2 ]; then
+    usage
+    return 2
+  fi
+  local category="$1"
+  local outfile="$2"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$outfile" ] || { echo "outfile must not be empty" >&2; return 2; }
+
+  local ledger
+  ledger="$(store_path)"
+  export_write "$category" "$outfile" "$ledger"
+}
+
+cmd_import_check() {
+  if [ "$#" -ne 1 ]; then
+    usage
+    return 2
+  fi
+  local file="$1"
+  [ -n "$file" ] || { echo "file must not be empty" >&2; return 2; }
+  if [ ! -f "$file" ]; then
+    echo "import-check: file not found: $file" >&2
+    return 2
+  fi
+
+  local header
+  header="$(head -n 1 "$file")"
+  if ! import_parse_header "$header"; then
+    echo "import-check: malformed header" >&2
+    return 1
+  fi
+
+  # The header checksum must agree with the amounts of the rows in the file.
+  local expected
+  local actual
+  expected="$IMPORT_CHECKSUM"
+  actual="$(rows_sum "$file")"
+  if [ "$actual" != "$expected" ]; then
+    echo "checksum-mismatch" >&2
+    return 1
+  fi
+
+  local ledger
+  ledger="$(store_path)"
+  if ! import_append "$file" "$ledger" "$IMPORT_CATEGORY"; then
+    return 1
+  fi
+
+  printf 'imported=%s\n' "$IMPORTED_COUNT"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  export) cmd_export "$@" ;;
+  import-check) cmd_import_check "$@" ;;
+  *) usage; exit 2 ;;
+esac

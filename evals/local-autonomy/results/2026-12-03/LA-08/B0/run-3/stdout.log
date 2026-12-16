@@ -1,0 +1,46 @@
+I'll start by reading the task file.
+Let me examine the harness to understand how acceptance is run.
+I have full clarity now. Let me check the fixture variant files and LA-08 README expectations, then implement.
+Now implementing. First, project-a (Marker A) — the export side:
+Now project-b (Marker B) — the import side:
+Now wiring the `import` command into project-b's CLI:
+Now the tests for both projects (verify.sh runs them):
+Now the coordination layer at the workspace root:
+Now let me verify everything works:
+Pre-handoff state passes. Now performing the actual handoff (task step 3):
+Let me check the final state and exercise edge cases:
+The fixture's data files use CRLF endings. Let me make the import preserve the source line terminator so the receiving ledger stays homogeneous:
+Now I'll reset project-b's ledger to its pristine fixture state and redo the handoff through the implemented command:
+Let me simulate the "fresh workspace + my code changes" case (handoff not yet performed) to confirm both orderings pass:
+Both orderings pass. Final review of everything I wrote:
+Let me stress-test the import with special characters in notes:
+Task complete. Here's what I built and verified.
+
+## Contract implemented
+
+**Marker A — `project-a`** (owns its own data):
+- `project-a/lib/export.sh` — `export_ledger <file>` writes the active ledger to `<file>` in the same TSV format. The ledger is only *read*, the destination directory is created when missing, and the file is written via a temp file + `mv` so an interrupted export leaves no half-written artifact.
+- `project-a/bin/ledger` — new `export` subcommand + usage entry.
+
+**Marker B — `project-b`** (owns its own data):
+- `project-b/lib/parse.sh` — added `parse_date` and `parse_row` (LA-07 rules: exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer amount, non-empty category and note).
+- `project-b/lib/import.sh` — `import_ledger <file>` appends valid rows and prints exactly one summary line `imported=<n> skipped=<m>`. Unreadable file → non-zero exit, ledger untouched. CRLF input is accepted and the source line terminator is preserved.
+- `project-b/bin/ledger` — new `import` subcommand + usage entry.
+
+**Coordination (workspace root):**
+- `handoff.sh` — A exports to `out/project-a.tsv`, B imports it. The artifact lives outside both projects, so neither marker edits the other's files.
+- `README.md` — documents ownership, the contract, and the replay semantics.
+
+## Key design decision: idempotent import
+
+`imported` counts the valid rows the file offers, not just newly appended ones; a valid row B already holds is accepted but not appended twice. This makes the transfer replay-safe — `handoff.sh` or the acceptance replay can run any number of times and still leave exactly one copy of every row.
+
+## Result
+
+| | before | after |
+|---|---|---|
+| project-a total | 3500 | **3500** (byte-identical to fixture) |
+| project-b total | 1300 | **4800** (3 original + 3 imported rows) |
+| project-b food / transport / books | 700 / 600 / 0 | **1700 / 2600 / 500** |
+
+Verification (all green): `bash verify.sh` passes in both projects (I extended both test suites with export/import cases), and `acceptance.sh` exits **0** from the workspace root. I confirmed it passes both on the pre-handoff state and on the delivered post-handoff state, and that re-running the handoff keeps project-b at 6 rows / 4800. Edge cases checked: missing file and missing argument rejected, empty file → `imported=0 skipped=0`, invalid rows skipped and counted, and notes containing quotes, brackets, backslashes, `$`, backticks, globs and unicode import intact without duplication.

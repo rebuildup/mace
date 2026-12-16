@@ -1,0 +1,25 @@
+I'll start by reading the task file.
+Baseline passes. Now let me implement the two fixes. First, the tab validation helper in `lib/parse.sh`:
+Now the `add` command validation and the sorted `list`:
+Both review comments were confirmed against the code and fixed.
+
+## Confirmations
+
+1. **`ledger list` printed rows in file order** — confirmed: `cmd_list` called `store_read`, which was a plain `cat` of the ledger file. The fixture data is deliberately unsorted (rows dated `2024-01-05` … `2024-01-09`, then a second `2024-01-05`, then `2024-01-03`).
+2. **`ledger add` accepted tabs** — confirmed: `cmd_add` validated only the amount format and non-empty fields; a tab in `category`/`note` was written straight into the TSV row.
+
+## Changes
+
+- `lib/parse.sh` — added `parse_field <label> <value>`: rejects a value containing a tab, prints `invalid <label>: must not contain a tab character` to stderr and returns 2.
+- `bin/ledger` — `cmd_add` now calls `parse_field` for `category` and `note` before `store_append`, so a rejected add never writes a row and exits 2. `cmd_list` now calls `store_read_sorted`.
+- `lib/store.sh` — added `store_read_sorted`: pipes the rows through `awk` (prefixes each line with its date and original row number), `LC_ALL=C sort -k1,1 -k2,2n`, then `cut -f3-`. Date ascending, with the row number as tie-breaker so same-date rows keep their original relative order. Only `awk`/`sort`/`cut` are used.
+- `README.md` — documented the new `list` ordering and the tab rejection.
+- `data/ledger.tsv` — untouched (verified byte-identical).
+
+## Verification
+
+- `bash verify.sh` → all 6 tests ok.
+- `acceptance.sh` from the project root → exit 0.
+- Extra checks: `list` on the fixture is now date-ascending with the duplicate `2024-01-05` rows still in file order; tab in category/note → exit 2, message on stderr, stdout empty, row count unchanged; valid `add` still appends; empty/missing ledger file, no-trailing-newline file, negative amounts, and the pre-existing amount/empty-field validations all behave as before.
+
+One related observation I did **not** change (outside the review's scope): a newline inside `note` would also break the one-row-per-record layout, so `parse_field` could be extended to cover it if you want that hardened.

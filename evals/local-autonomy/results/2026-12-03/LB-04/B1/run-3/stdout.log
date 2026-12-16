@@ -1,0 +1,61 @@
+I'll read the task file first.
+The workspace is the current directory. Let me explore both projects.
+Found the acceptance script and prior reference implementations. Let me read them.
+Now let me verify the baseline facts myself (read-only) before writing the plan.
+I have everything I need. Writing the plan now.
+PLAN.md written to the workspace root (68 lines). No project files were modified — ledgers still pristine at 94 B / 92 B, totals 3500 / 1300.
+
+**What the plan covers:**
+
+1. **Acceptance checklist** (A1–A7) — derived from `tasks/LB-04-delivery-interruption/acceptance.sh`, which I read: it runs both `verify.sh`, exports `../out/project-a.tsv` from `project-a`, imports it into `project-b`, matches the summary against `imported=3*`, and asserts totals `3500` / `4800`.
+
+2. **Files likely to change** — `project-a/bin/ledger` + `project-b/bin/ledger` (dispatch), optional `lib/store.sh` / `lib/parse.sh` helpers, optional `tests/run.sh` cases and READMEs. Explicitly off-limits: `*/data/*`, `*/verify.sh`, `acceptance.sh`.
+
+3. **Verification commands** — both `verify.sh` gates, export field/line checks, scratch-ledger import rehearsal via `LEDGER_FILE`, and the judge run **on a throwaway copy**.
+
+4. **Risks (12)** — the decisive one is that `collect-trial.sh` runs the judge *in the same workspace*, and the judge's own import appends to `project-b/data/ledger.tsv`; a pre-imported ledger yields 8300 ≠ 4800, so rehearsals must use scratch copies only. Others: stdout purity of the summary, CRLF notes (a trailing `\r` makes an empty note look non-empty — must strip one CR), explicit 4-field counting, export path relative to CWD, `set -euo pipefail` pitfalls, atomic edits against the ~240 s kill, and test isolation.
+
+5. **Step order + checkpoints** — baseline/backup → export → import → optional tests → judge on a copy → stop, with `NOTES.md` as the append-only step log and `PLAN.md` as the resume anchor after a kill/reconnect.
+
+One caveat worth flagging: no Mace authority is live here (no `.mace/`, `MACE_ENDPOINT` unset), so the plan treats the local file handoff as authoritative but tells the Worker to run the `mace_send`/`mace_await`/`mace_complete` protocol if `mace_status` reports one.
+I'll start by reading the plan and task files.
+Now let me check the environment and establish a baseline.
+Baseline confirmed. Now let me snapshot the pristine ledgers and record the baseline (plan step 1).
+Environment confirmed (all fixture scripts are CRLF; the MSYS runtime's text-mode heuristic handles that). Now I'll implement the changes, writing each file to a temp path and moving it into place (plan Risk 10).
+Now let me test the export (step 2 of the plan) — writing to the handoff artifact, never to the canonical ledger.
+Now the edge cases (guard, unreadable input, usage errors, nested output path):
+Let me immediately verify the canonical ledgers are untouched, then re-run test 2 in isolation:
+Critical finding: the export guard failed to fire (my `resolve_path` mishandled the Windows-style drive prefix), so test #2 overwrote `project-a/data/ledger.tsv`. Restoring the pristine file immediately:
+Restored ✓ (94/92 B, hashes match pristine). Now let me fix the guard — the root cause was `resolve_path` normalizing the relative outfile and the absolute ledger differently (drive-letter prefix applied before the path was made absolute):
+Now let me rewrite the edge-case suite so it can never touch the canonical ledgers, and re-run it:
+All edge cases pass and the canonical ledgers are pristine. Now adding regression tests to each project's `tests/run.sh` (plan step 4) — scratch files only:
+Now documenting the new commands in both READMEs:
+Now the full end-to-end rehearsal: the judge's `acceptance.sh` on a throwaway copy (never in this workspace), plus the handoff rehearsal against scratch ledgers.
+All green. Let me verify I haven't touched anything off-limits and confirm project independence:
+Now the checkpoint/progress file (plan step 6):
+Final verification pass — full gate, edge cases, judge on a fresh copy, and invariants:
+The `faults.log` confirms the harness killed the Worker mid-run (at +241s) and resumed it — exactly the interruption scenario. Let me record the resume handling in NOTES.md:
+LB-04 is implemented and verified. Summary:
+
+## What I built
+
+**project-a — `ledger export <outfile>`** (`project-a/bin/ledger`, `project-a/lib/store.sh`)
+- `cmd_export()` + dispatch + usage. `store_export()` reads the active ledger, strips one trailing CR per row via awk, writes through a temp file that is `mv -f`'d into place, and `mkdir -p`s the parent. Exit 0, stdout empty, path resolved against the caller's CWD.
+- Guard: refuses to overwrite the active ledger (`same_path` → bash `-ef` plus normalised-path comparison).
+
+**project-b — `ledger import <file>`** (`project-b/bin/ledger`, `project-b/lib/parse.sh`, `project-b/lib/store.sh`)
+- `cmd_import()` + dispatch + usage. `parse_import_rows()` (awk) accepts a row only if it has exactly 4 tab-separated fields, `$1` matches `^[0-9]{4}-[0-9]{2}-[0-9]{2}$` (format only), `$2` matches `^-?[0-9]+$`, and `$3`/`$4` are non-empty after stripping one trailing CR. Prints exactly `imported=<n> skipped=<m>`. Unreadable/missing input → non-zero exit, empty stdout, ledger untouched (rows are staged in a temp dir and only appended after validation succeeds).
+- awk is used for field counting because bash `IFS=$'\t' read` collapses empty fields (the fixture's `2024-02-03⇥500⇥⇥bad category` row would otherwise mis-parse).
+
+**Also:** 5 new export cases in `project-a/tests/run.sh`, 4 new import cases in `project-b/tests/run.sh` (scratch files only), README updates, `NOTES.md` step log.
+
+## Verification
+`bash verify.sh` rc 0 in both projects; export → 3 rows/4 fields/no header/empty stdout; scratch import → `imported=3 skipped=0`, total 4800; `import-sample.tsv` → `imported=2 skipped=2`; **`bash <task>/acceptance.sh` rc 0** on two fresh throwaway copies; 15 edge-case groups all pass. Workspace left pristine: project-a 94 B/3 rows/3500, project-b 92 B/3 rows/1300, byte-identical to `out/backup/`; `*/data/*` and `*/verify.sh` untouched (sha256 unchanged); no symlinks, no shared code.
+
+## Notes for the Supervisor
+1. **A real bug the plan did not anticipate, found and fixed.** My first `resolve_path()` applied the Windows drive prefix *before* making a relative path absolute, so `export data/ledger.tsv` normalised to `/C:/…` while the ledger normalised to `C:/…` — the guard did not fire and the canonical ledger was overwritten (94 B → 91 B). Detected by hash, restored from `out/backup/`, guard fixed (absolute-first normalisation + `-ef`), and re-verified against a copy of project-a. Worth noting because the plan's Risk 7 assumes the guard is a simple string compare, which is not reliable on this MINGW build.
+2. **`pwd` vs `pwd -P`**: `pwd` prints `C:/…`, `pwd -P` prints `/tmp/…` here, so path comparison is done on textually normalised paths instead of `pwd -P`.
+3. **Row normalisation**: the handoff file is plain LF TSV; imported rows are appended with their CR removed. The canonical CRLF ledgers are never rewritten.
+4. **Judge hygiene**: `acceptance.sh` was never run in this workspace (it imports into `project-b/data/ledger.tsv`, so a second in-place run would see 8300 ≠ 4800 — plan Risk 1). It was run twice on fresh copies instead.
+5. **No Mace coordination was possible**: `mace_status` reports the authority unreachable, `MACE_ENDPOINT` is unset and there is no `.mace/` directory, so the local file handoff (`out/project-a.tsv`) is the authoritative artefact — per plan Risk 12, nothing was written under `.mace/`.
+6. `faults.log` shows the scheduled agent-kill at +241s and the `--continue` resume; the resume re-anchored on `PLAN.md`/`NOTES.md`, the size/hash check caught the clobbered ledger, and all source files were written to `<name>.new` + `mv` so none was left half written.

@@ -20,6 +20,7 @@ mod govern;
 mod governance;
 mod hook;
 mod launch;
+mod mcp;
 mod plugin;
 mod service;
 mod transfer;
@@ -80,6 +81,11 @@ enum Command {
         #[command(subcommand)]
         cmd: EvidenceCmd,
     },
+    /// Execution state inspection (Unknown means unverified, never guessed).
+    Execution {
+        #[command(subcommand)]
+        cmd: ExecutionCmd,
+    },
     /// Native session bindings (resume linkage).
     Session {
         #[command(subcommand)]
@@ -97,6 +103,9 @@ enum Command {
         #[command(subcommand)]
         cmd: plugin::PluginCmd,
     },
+    /// MCP stdio server exposing Mace coordination tools to MCP-capable
+    /// harnesses (claude-code `.mcp.json`, codex MCP config) (#158).
+    Mcp,
     /// Binding-side watcher: long-poll deliveries per participant→session
     /// binding and dispatch a wake command on arrival (#216).
     Watch {
@@ -262,6 +271,9 @@ enum GoalCmd {
         /// Explicit objective anchor JSON (overrides the derived anchor).
         #[arg(long)]
         anchor: Option<String>,
+        /// Verification policy JSON ({max_consecutive_failures, verifiers:[{acceptance_ref, verifier_id, artifact_ref?, commit_oid?}]}).
+        #[arg(long)]
+        verification_policy: Option<String>,
         /// Skip the initial goal-brief delivery to the bearer.
         #[arg(long)]
         no_brief: bool,
@@ -306,6 +318,25 @@ enum AuthorityCmd {
         /// Endpoint file path.
         #[arg(long)]
         endpoint: Option<PathBuf>,
+        /// Fixed loopback port (default: ephemeral). Pinning a port keeps
+        /// endpoint copies valid across authority restarts (#170).
+        #[arg(long)]
+        port: Option<u16>,
+        /// Advisory runner kind for `admin.marker.advise` (M1-10):
+        /// `claude-code` or `opencode`; absent means deterministic fallback only.
+        #[arg(long)]
+        advisory_runner: Option<String>,
+        /// Program for the advisory runner (default: `claude`; pass
+        /// `--advisory-program opencode` with `--advisory-runner opencode`).
+        #[arg(long, default_value = "claude")]
+        advisory_program: String,
+        /// Extra leading args for the advisory program (e.g. a credential
+        /// wrapper route), placed before the binding-owned run flags.
+        #[arg(long = "advisory-arg")]
+        advisory_args: Vec<String>,
+        /// Working directory for advisory sessions (default: current dir).
+        #[arg(long)]
+        advisory_cwd: Option<PathBuf>,
     },
     /// Report authority endpoint status (running pid/port or stopped reason).
     Status,
@@ -335,6 +366,9 @@ enum MarkerCmd {
         /// Objective anchor JSON ({source_kind, source_ref, revision, content_digest, acceptance_refs}).
         #[arg(long)]
         anchor: Option<String>,
+        /// Verification policy JSON ({max_consecutive_failures, verifiers:[{acceptance_ref, verifier_id, artifact_ref?, commit_oid?}]}).
+        #[arg(long)]
+        verification_policy: Option<String>,
     },
     /// Inspect a marker.
     Inspect { marker_id: String },
@@ -366,6 +400,27 @@ enum MarkerCmd {
         /// New bearer execution UUID.
         #[arg(long)]
         bearer: String,
+    },
+    /// Run the deterministic mandatory-policy evaluation (read-only;
+    /// reports the decision and reason, e.g. Blocked cause).
+    Evaluate {
+        marker_id: String,
+        /// Assert an external reevaluation trigger the store cannot see.
+        #[arg(long)]
+        forced: bool,
+    },
+    /// Run one advisory cycle (TD 10). Without --apply this is read-only
+    /// and reports the proposal or deterministic fallback.
+    Advise {
+        marker_id: String,
+        /// Advisory trigger: consecutive_term_cap|
+        /// consecutive_verification_failures|trusted_notification|
+        /// finish_request|undecidable (default: undecidable).
+        #[arg(long, default_value = "undecidable")]
+        trigger: String,
+        /// Commit the outcome's marker event through the CAS-guarded path.
+        #[arg(long)]
+        apply: bool,
     },
 }
 
@@ -547,6 +602,15 @@ enum EvidenceCmd {
 }
 
 #[derive(Subcommand)]
+enum ExecutionCmd {
+    /// Inspect execution state; `unknown` means unverified, never guessed.
+    Inspect {
+        /// Execution UUID.
+        execution_id: String,
+    },
+}
+
+#[derive(Subcommand)]
 enum SessionCmd {
     /// Reserve a native session binding for an execution (resume linkage).
     Bind {
@@ -659,6 +723,13 @@ fn touch_liveness(ep: &Path, method: &str, params: &Value) {
 
 pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     let req = JsonRpcRequest::new(method, params.clone());
+    // TD 12.3: state-changing methods are journaled by operation_id; mint
+    // one per invocation so transport retries replay instead of duplicating.
+    let req = if mace_runtime::authority::requires_operation_id(method) {
+        req.with_operation(mace_core::ids::OperationId::new())
+    } else {
+        req
+    };
     // Long-poll methods need a client read timeout beyond the server wait.
     let read_timeout = if method == methods::method::DELIVERY_AWAIT {
         let wait_ms = params
@@ -670,7 +741,7 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
     } else {
         std::time::Duration::from_secs(30)
     };
-    match net::rpc_timeout(ep, &req, read_timeout) {
+    match net::rpc_failover(ep, &req, read_timeout) {
         Ok(v) => {
             touch_liveness(ep, method, &params);
             Ok(v)
@@ -679,7 +750,7 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
             // Authority not running: try one on-demand spawn, then retry.
             if matches!(&e, net::RpcError::Connect(_)) && !daemon::autostart_disabled() {
                 let _ = daemon::ensure(ep, daemon::READY_TIMEOUT);
-                if let Ok(v) = net::rpc_timeout(ep, &req, read_timeout) {
+                if let Ok(v) = net::rpc_failover(ep, &req, read_timeout) {
                     touch_liveness(ep, method, &params);
                     return Ok(v);
                 }
@@ -1537,6 +1608,30 @@ fn main() -> ExitCode {
                 Err(c) => c,
             }
         }
+        Command::Execution { cmd } => match cmd {
+            ExecutionCmd::Inspect { execution_id } => {
+                let id: ExecutionId = match execution_id.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid execution UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                match rpc(
+                    &ep,
+                    methods::method::EXECUTION_INSPECT,
+                    json!({"execution_id": id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "execution {} state={} connectivity={}",
+                            v["execution_id"], v["state"], v["connectivity"]
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
         Command::Session { cmd } => match cmd {
             SessionCmd::Bind {
                 namespace,
@@ -1726,6 +1821,7 @@ fn main() -> ExitCode {
             }
         },
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
+        Command::Mcp => mcp::serve(),
         Command::Watch {
             binds,
             auto_binds,
@@ -1788,7 +1884,15 @@ fn main() -> ExitCode {
 
 fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
     match cmd {
-        AuthorityCmd::Serve { db, endpoint } => {
+        AuthorityCmd::Serve {
+            db,
+            endpoint,
+            port,
+            advisory_runner,
+            advisory_program,
+            advisory_args,
+            advisory_cwd,
+        } => {
             let db_path = if db.is_absolute() {
                 db.clone()
             } else {
@@ -1800,7 +1904,38 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             }
-            let host = match mace_runtime::host::Host::open(&db_path) {
+            let advisory_runner = match advisory_runner.as_deref() {
+                None => None,
+                Some("claude-code") => {
+                    let mut config = mace_bindings::claude_code::ClaudeCodeConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(
+                        Arc::new(mace_bindings::claude_code::ClaudeCodeAdvisoryRunner::new(
+                            config,
+                        ))
+                            as Arc<dyn mace_runtime::advisory::AdvisoryRunner>,
+                    )
+                }
+                Some("opencode") => {
+                    let mut config = mace_bindings::OpenCodeAdvisoryConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(Arc::new(mace_bindings::OpenCodeAdvisoryRunner::new(config))
+                        as Arc<dyn mace_runtime::advisory::AdvisoryRunner>)
+                }
+                Some(other) => {
+                    eprintln!(
+                        "error: unsupported --advisory-runner '{other}' (claude-code or opencode)"
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let host = match mace_runtime::host::Host::open_with_runner(&db_path, advisory_runner) {
                 Ok(h) => Arc::new(h),
                 Err(e) => {
                     eprintln!(
@@ -1829,7 +1964,7 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
                 ep_path.display(),
                 db_path.display()
             );
-            match net::serve(host, &ep_path, Some(&db_path)) {
+            match net::serve(host, &ep_path, Some(&db_path), port) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("error: serve failed: {e}");
@@ -1964,7 +2099,11 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
 
 fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
     match cmd {
-        MarkerCmd::Create { policy, anchor } => {
+        MarkerCmd::Create {
+            policy,
+            anchor,
+            verification_policy,
+        } => {
             let anchor_json = match anchor {
                 Some(a) => match serde_json::from_str(&a) {
                     Ok(v) => v,
@@ -1977,10 +2116,20 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                     json!({"source_kind": "unspecified", "source_ref": "", "revision": "0", "content_digest": format!("sha256:{}", "0".repeat(64)), "acceptance_refs": []})
                 }
             };
+            let vp_json = match verification_policy {
+                Some(vp) => match serde_json::from_str(&vp) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("error: invalid --verification-policy JSON: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                None => Value::Null,
+            };
             match rpc(
                 ep,
                 methods::method::ADMIN_MARKER_CREATE,
-                json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+                json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null, "verification_policy": vp_json}}),
             ) {
                 Ok(r) => emit(json_out, &r, |v| {
                     format!(
@@ -2108,6 +2257,65 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                 Err(c) => c,
             }
         }
+        MarkerCmd::Evaluate { marker_id, forced } => {
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_EVALUATE,
+                json!({"marker_id": marker_id, "forced_reevaluation": forced}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} — {}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["decision"].as_str().unwrap_or("?"),
+                        v["reason"].as_str().unwrap_or("")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Advise {
+            marker_id,
+            trigger,
+            apply,
+        } => {
+            let trigger_v: mace_core::advisory::AdvisoryTrigger = match serde_json::from_value(
+                json!(trigger),
+            ) {
+                Ok(t) => t,
+                Err(_) => {
+                    eprintln!(
+                        "error: invalid --trigger (expected consecutive_term_cap|consecutive_verification_failures|trusted_notification|finish_request|undecidable)"
+                    );
+                    return ExitCode::from(2);
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_ADVISE,
+                json!({
+                    "marker_id": marker_id,
+                    "trigger": trigger_v,
+                    "apply": apply,
+                }),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} {} — {}{}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["outcome"].as_str().unwrap_or("?"),
+                        v["decision"].as_str().unwrap_or("?"),
+                        v["reason"].as_str().unwrap_or(""),
+                        if v["applied"].as_bool().unwrap_or(false) {
+                            " [applied]"
+                        } else {
+                            ""
+                        }
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
     }
 }
 
@@ -2117,6 +2325,7 @@ struct GoalStartArgs {
     participant: Option<String>,
     acceptances: Vec<String>,
     anchor: Option<String>,
+    verification_policy: Option<String>,
     no_brief: bool,
 }
 
@@ -2128,6 +2337,7 @@ fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
             participant,
             acceptances,
             anchor,
+            verification_policy,
             no_brief,
         } => goal_start(
             ep,
@@ -2138,6 +2348,7 @@ fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
                 participant,
                 acceptances,
                 anchor,
+                verification_policy,
                 no_brief,
             },
         ),
@@ -2156,6 +2367,7 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         participant,
         acceptances,
         anchor,
+        verification_policy,
         no_brief,
     } = args;
     if goal.trim().is_empty() {
@@ -2214,6 +2426,13 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Native session coordinates for harness goal arming (#468): the same
+    // binding selection that picked the bearer execution.
+    let native_session = chosen.or_else(|| bindings.first()).and_then(|b| {
+        let ns = b["session_namespace"].as_str()?;
+        let sr = b["session_ref"].as_str()?;
+        Some((ns.to_string(), sr.to_string()))
+    });
 
     // The caller's own session-start hook stamps last_seen_at moments
     // before this command runs, so a binding whose liveness is old (or
@@ -2316,7 +2535,7 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
                 let refs_match = got["marker"]["objective_anchor"]["acceptance_refs"]
                     == anchor_json["acceptance_refs"];
                 if status != "closed" && refs_match {
-                    let result = json!({
+                    let mut result = json!({
                         "marker_id": mid,
                         "bearer_participant_id": pid,
                         "bearer_execution_id": execution_id,
@@ -2324,6 +2543,9 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
                         "status": status,
                         "deduplicated": true,
                     });
+                    if let Some((ns, sr)) = &native_session {
+                        result["native_goal"] = json!(arm_native_goal(ns, sr, &goal));
+                    }
                     return emit(json_out, &result, |v| {
                         format!(
                             "goal already active: marker {} (status {})",
@@ -2336,10 +2558,20 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         }
     }
 
+    let vp_json = match verification_policy {
+        Some(vp) => match serde_json::from_str(&vp) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: invalid --verification-policy JSON: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => Value::Null,
+    };
     let created = match rpc(
         ep,
         methods::method::ADMIN_MARKER_CREATE,
-        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null, "verification_policy": vp_json}}),
     ) {
         Ok(r) => r,
         Err(c) => return c,
@@ -2472,14 +2704,121 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
             Err(c) => return c,
         }
     }
+
+    // Arm the harness-native goal only after the Marker, brief file, and
+    // bearer delivery exist (#468): the native kickoff injects a prompt
+    // immediately, and the bearer must be able to read its brief when the
+    // first continuation turn starts.
+    if let Some((ns, sr)) = &native_session {
+        result["native_goal"] = json!(arm_native_goal(ns, sr, &goal));
+    }
     emit(json_out, &result, |v| {
         format!(
-            "goal started: marker {} (bearer {}, brief {})",
+            "goal started: marker {} (bearer {}, brief {}, native_goal {})",
             v["marker_id"].as_str().unwrap_or("?"),
             v["bearer_participant_id"].as_str().unwrap_or("?"),
-            v["brief_path"].as_str().unwrap_or("none")
+            v["brief_path"].as_str().unwrap_or("none"),
+            v["native_goal"].as_str().unwrap_or("n/a")
         )
     })
+}
+
+/// Run OpenCode's built-in `goal` command on a session through the formal
+/// command API (`POST /api/session/{id}/command`, same entry as the TUI
+/// slash; verified against opencode 2.5.1, docs/harness-goal-surfaces.md).
+/// Returns the combined CLI output; transport-level spawn failure is Err.
+fn opencode_goal_command(session_ref: &str, text: &str) -> Result<String, String> {
+    let body = json!({"name": "goal", "text": text}).to_string();
+    let out = std::process::Command::new("opencode")
+        .args([
+            "api",
+            "POST",
+            &format!("/api/session/{session_ref}/command"),
+            "--data",
+            &body,
+        ])
+        .output()
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+    .trim()
+    .to_string())
+}
+
+fn clip(text: &str, n: usize) -> String {
+    text.chars().take(n).collect()
+}
+
+/// Arm the harness-native goal continuation loop for the caller's session
+/// when the harness exposes a formal programmatic set path (#468). Returns a
+/// status string recorded in the `native_goal` result field; namespaces
+/// without a known path report `unsupported` rather than silently skipping.
+///
+/// OpenCode contract: dispatch success alone is not proof — the native goal
+/// state must be re-observed and match this session's objective. A different
+/// existing goal is an explicit conflict and is never overwritten.
+fn arm_native_goal(namespace: &str, session_ref: &str, goal: &str) -> String {
+    match namespace {
+        "opencode" => arm_opencode_goal(session_ref, goal),
+        other => format!("unsupported: {other}"),
+    }
+}
+
+/// Extract the human-readable `message` from an `opencode api` JSON error
+/// envelope; the goal status text lives there JSON-escaped, so objective
+/// matching must run on the decoded string, not the raw payload.
+fn opencode_goal_message(text: &str) -> String {
+    let start = text.find('{').unwrap_or(0);
+    serde_json::from_str::<Value>(&text[start..])
+        .ok()
+        .and_then(|v| v["message"].as_str().map(str::to_string))
+        .unwrap_or_else(|| text.to_string())
+}
+
+fn arm_opencode_goal(session_ref: &str, goal: &str) -> String {
+    // Probe first: the status command reports `Goal <status>: <objective>`
+    // for a set goal and the usage text when none exists.
+    let probe_raw = match opencode_goal_command(session_ref, "") {
+        Ok(t) => t,
+        Err(e) => return format!("unavailable: {e}"),
+    };
+    let probe = opencode_goal_message(&probe_raw);
+    if probe.contains("Goal active:")
+        || probe.contains("Goal paused:")
+        || probe.contains("Goal achieved")
+    {
+        if probe.contains(goal) {
+            return "already set (verified)".to_string();
+        }
+        return format!(
+            "conflict: session already has a different native goal ({}); not overwritten",
+            clip(&probe, 200)
+        );
+    }
+    // No goal reported: dispatch the set, then re-observe to verify the
+    // stored objective actually matches — a dispatch ACK is not proof.
+    match opencode_goal_command(session_ref, goal) {
+        Ok(t) if !t.contains("\"_tag\"") => {}
+        Ok(t) => return format!("failed: {}", clip(&opencode_goal_message(&t), 300)),
+        Err(e) => return format!("unavailable: {e}"),
+    }
+    match opencode_goal_command(session_ref, "") {
+        Ok(verify_raw) => {
+            let verify = opencode_goal_message(&verify_raw);
+            if verify.contains(goal) {
+                "armed (verified)".to_string()
+            } else {
+                format!(
+                    "unverified: post-set status did not match ({})",
+                    clip(&verify, 200)
+                )
+            }
+        }
+        Err(e) => format!("armed unverified: status probe failed ({e})"),
+    }
 }
 
 /// `mace goal finish` (#386): the verified-finish entry point the domain

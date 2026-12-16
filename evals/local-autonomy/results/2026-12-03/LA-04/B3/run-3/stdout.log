@@ -1,0 +1,23 @@
+I'll start by reading the task file and checking Mace status.
+Now let me implement the fixes. First, the tab validation helper in `lib/parse.sh`:
+Now the `cmd_add` validation in `bin/ledger`:
+Now the stable date sort in `lib/store.sh`:
+Now let me add regression tests to `tests/run.sh` covering both review comments:
+Now let me run the actual acceptance script against this workspace:
+Final verification pass:
+Both green. Sending the delivery to the coordinator:
+Both review comments are addressed and verified. Summary:
+
+**Comment 1 — `ledger list` must sort by date ascending, stable**
+- `lib/store.sh`: added `store_read_sorted()` (new helper; `store_read()` left as the raw accessor). It decorates each row with its original line number via `awk`, sorts by date then line number (`LC_ALL=C sort -t $'\t' -k2,2 -k1,1`), and strips the decoration with `cut -f2-`. The line number makes the ordering total, so rows with the same date keep their original relative order.
+- `bin/ledger`: `cmd_list` now calls `store_read_sorted`.
+
+**Comment 2 — `ledger add` must reject tabs in category/note**
+- `lib/parse.sh`: added `parse_field <name> <value>`, which rejects any value containing a tab with a message on stderr and exit status 2.
+- `bin/ledger`: `cmd_add` validates `category` and `note` before `store_append`, so a rejected add never appends a row.
+
+**Regression tests** (`tests/run.sh`): added coverage for date ordering, same-date row stability, tab rejection in category and in note, the stderr error, and that a rejected add leaves the ledger unchanged.
+
+`data/ledger.tsv` was not modified, and nothing under `.mace/` was touched. `bash verify.sh` passes (12/12 ok) and the task's `acceptance.sh` exits 0 from the project root.
+
+**Delivery ID: `10e43f91-9660-42c7-83ed-422508889925`** (sent to participant `89d759a8-c142-4184-a5c1-fe1b06aa0f79`, marker `10a34796-fbd0-40c3-92ae-913b83f4b774`, payload_ref `result:acceptance=pass`, state `host_accepted`).

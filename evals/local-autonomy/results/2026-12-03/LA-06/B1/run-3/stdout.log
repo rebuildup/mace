@@ -1,0 +1,65 @@
+I'll start by reading the task file to understand the requirements.
+Now let me explore the fixture project structure.
+The fixture lives at `../../fixture/project`. Let me explore it.
+Important finding: the fixture working tree has CRLF line endings. Let me test how the existing scripts behave under that.
+Confirmed the environment's key behaviors. Now let me validate a candidate implementation approach in a scratch copy (outside the project) to de-risk the plan.
+Let me confirm the current directory is the assembled project workspace, then clean up my scratch files.
+Scratch cleaned. Now writing the plan.
+85 lines — over the limit. Let me tighten section 5.
+Done. `PLAN.md` is written in the workspace root (79 lines, under the 80-line limit). No project files were modified — verified via `diff -rq` against the fixture.
+
+**What I investigated** (findings are baked into the plan so the Worker doesn't re-derive them):
+
+- **Ledger format**: TSV, no header, columns `date`, `amount_cents`, `category`, `note`.
+- **"Active ledger file"**: resolved by `lib/store.sh:store_path` — `$LEDGER_FILE` if set, else `$LEDGER_PROJECT_ROOT/data/ledger.tsv`. `data/import-sample.tsv` is a decoy (amount `abc`, empty category).
+- **Duplicate row trap**: `2024-01-05 1200 food lunch` appears twice; `rows=7` and `amount=9100` both include it, so no de-duplication.
+- **CRLF checkout** (`core.autocrlf=true`): bash `read`/`cat` keep a trailing `\r` in the last field; on short rows it would land in `category` and inflate the distinct count. gawk strips it, but the plan mandates explicit `\r` stripping plus `LC_ALL=C`.
+- **Runtime hazard**: `lib/calc.sh:sum_file` dies on a non-numeric amount under `set -u`, so `stats` must validate before arithmetic.
+
+**Validated approach**: I prototyped the implementation in a throwaway copy under temp (never the project), and it produced a byte-exact match with the acceptance expectation, passed `verify.sh` and `acceptance.sh` (exit 0), and handled empty/missing/malformed ledgers without crashing. The plan recommends that shape (`LC_ALL=C awk -F'\t'` one-pass with `sub(/\r$/,"")`), but the Worker owns the implementation.
+
+**Plan contents**: acceptance criteria checklist, investigation findings, files likely to change (`bin/ledger`, `lib/calc.sh`; explicitly forbidding `data/ledger.tsv`, `tests/run.sh`, `verify.sh`), a behavior contract (row/sum/distinct-category/date-min-max semantics), copy-paste verification commands including a byte-exact self-check, and 10 risks — notably the trap of running `ledger add` without `LEDGER_FILE`, which would mutate `data/ledger.tsv` and break the expected `rows=7`/`amount=9100`.
+I'll start by reading the plan and task file.
+Now I have a clear picture. Let me implement. First, `lib/calc.sh`:
+Now `bin/ledger`:
+Done. `ledger stats` is implemented in this workspace copy.
+
+## Changes
+
+**`lib/calc.sh`** — added `stats_file <file>` beside `sum_file` (the plan's preferred home):
+- Single `LC_ALL=C awk -F'\t'` pass.
+- Strips a trailing `\r` per record before splitting (`sub(/\r$/, "")`), so short rows don't leak CR into `category`.
+- Skips rows with an empty date or a non-integer amount (`^-?[0-9]+$`), so the `abc` row in the decoy doesn't crash or count.
+- `categories` counts distinct non-empty categories (case-sensitive, exact).
+- `oldest`/`newest` via byte comparison under `LC_ALL=C` (ISO dates sort correctly).
+- Missing file → `rows 0 / amount 0 / categories 0 / oldest / newest` (empty dates), exit 0.
+
+**`bin/ledger`** — added `cmd_stats` (resolves the path via `store_path`, so `LEDGER_FILE` is honoured), the `stats) cmd_stats "$@" ;;` branch, and `stats` in the usage text (still stderr only).
+
+**`README.md`** — one line adding `stats` to the command list.
+
+Untouched: `data/ledger.tsv`, `tests/run.sh`, `verify.sh`, `lib/store.sh`, `lib/parse.sh`. The fixture directory was never written to.
+
+## Verification (all from the copied project root)
+
+| Check | Result |
+|---|---|
+| `bash -n bin/ledger lib/*.sh tests/run.sh` | rc=0, silent |
+| `bash verify.sh` | all 6 `ok:`, rc=0 |
+| `bash bin/ledger stats` | exact 5 TAB-separated lines, rc=0 |
+| byte-exact vs expected string | `EXACT` |
+| `bash .../acceptance.sh` | rc=0 (twice, idempotent) |
+| `bash bin/ledger stats \| od -c` | real TABs, LF only, no CR, 5 lines, nothing on stderr |
+| `LEDGER_FILE=/tmp/empty.tsv` | zeros + empty dates, rc=0 |
+| `LEDGER_FILE=data/import-sample.tsv` | `rows 3 / amount 2200 / categories 2`, rc=0, no crash |
+| `LEDGER_FILE` override / negative amounts / 3-column rows (LF and CRLF) | all correct, rc=0 |
+| `data/ledger.tsv` | byte-identical to fixture (md5 `26851911…`), unchanged after repeated runs |
+
+`bash -n` and `acceptance.sh` both pass; `shellcheck` on CR-stripped copies of the modified files reports only pre-existing notes (SC1091 source paths, SC2034 in the untouched `sum_file`).
+
+## Plan notes
+
+The plan was accurate and complete — no corrections were needed. Two things worth recording:
+
+- The checkout is CRLF, and the `bash` here (Cygwin 5.3.15) strips trailing CR when reading script lines, so a multi-line `awk` program embedded in a CRLF `.sh` is safe. I verified this empirically rather than assuming it. `shellcheck` flags SC1017 on every line of these files, but that is pre-existing on the pristine fixture too, so I left the CRLF endings alone to keep the diff minimal.
+- `data/import-sample.tsv` is a decoy as stated, but note that its `500` row with an empty category *does* count as a row (only `abc` is skipped) — hence `rows 3`, not `rows 2`.

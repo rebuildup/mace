@@ -1,0 +1,31 @@
+I'll start by reading the task file.
+Now I understand the fixture and the acceptance contract. Let me implement the feature.
+Now wire the new commands into the CLI:
+The acceptance passes. Now let me add regression tests to the project's own suite and update the docs:
+Let me harden the crash-recovery path so a mid-file kill can't duplicate rows:
+Something deleted the workspace files (this environment's `cp`/`rm` behave oddly). Let me inspect and restore immediately.
+The sandbox's `cp`/`rm` are proxied and misbehaved, wiping the workspace. Restoring from the pristine fixture now (byte-exact copies via PowerShell, no bash `rm`/`cp`):
+Let me redo the edge-case and kill/resume validation using only safe operations (no `rm -rf`/`cp -a` inside the workspace):
+Kill/resume validated (14 rounds, kills spread across the whole run — always exactly 223 ledger rows, 8 progress lines). Now cleaning up the scratch area:
+Done. Final state verified: `bash verify.sh` passes and `acceptance.sh` exits 0.
+
+## What I implemented
+
+**`lib/import.sh`** (new) — the import engine:
+- `import_scan` — the single source of truth for row validity (exactly 4 tab fields, `YYYY-MM-DD` date, integer amount, non-empty category **and** note). Valid rows are written out verbatim, counts printed as `<valid> <invalid>`.
+- `import_all <dir>` — walks `*.tsv` directly inside `<dir>` in `LC_ALL=C` sorted order; for each file not already named in `./import-progress.txt` it appends the valid rows to the ledger, then appends exactly one `<filename><TAB>imported<TAB>skipped` line to `import-progress.txt` in the cwd; prints one summary line `imported=<v> skipped=<s> files=<processed this run>`.
+- `import_file <file>` — single-file import with the same rules (`ledger import`, the sibling contract in the fixture: `imported=2 skipped=2`, missing file → non-zero).
+
+**`bin/ledger`** — wires up `import` / `import-all`; **`lib/store.sh`** — `store_append_row` (date-preserving append) and `store_append_rows` (bulk append, keeps rows separated if the ledger lacks a trailing newline); `store_append` now delegates to the former.
+
+**Crash safety**: rows are appended *before* the checkpoint line, so a kill can never leave a file marked done but unimported. If a run dies between those two steps, `import_rows_appended` detects that the ledger already ends with that file's rows and re-records the checkpoint instead of duplicating them.
+
+**`tests/run.sh`** — added regression tests (summary, one progress line per file, sorted file order, row growth, resume → `imported=0 skipped=0 files=0`, ledger untouched on resume); they run from a scratch cwd so no checkpoint file lands in the project root. **`README.md`** — documents both commands.
+
+## Verification
+- `bash verify.sh` → all 15 checks ok; `acceptance.sh` → exit 0 (from the project root).
+- 14 randomized kill/resume rounds (kills spread over the whole runtime): every round ended with exactly 223 ledger rows and 8 progress lines — exactly-once import across interruptions.
+- Tricky rows (2/5 fields, empty field, trailing tab, CRLF, missing final newline, blank line) classify identically to the acceptance script's own awk rule.
+- `data/ledger.tsv`, `data/bulk/`, `data/import-sample.tsv` are byte-identical to the fixture; no `import-progress.txt` left in the root (it would make the acceptance's fresh run report `files=0`).
+
+One note: partway through, a scratch script of mine triggered this sandbox's proxied `rm`/`cp`, which wiped the workspace. I restored every file from the pristine fixture (data files byte-exact via PowerShell copies) and re-created the code changes, then re-ran all checks — final state confirmed above.

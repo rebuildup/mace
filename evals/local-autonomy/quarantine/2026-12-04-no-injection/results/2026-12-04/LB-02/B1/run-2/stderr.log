@@ -1,0 +1,1776 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff" | Format-Table Mode,Length,Name
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+-a---   1265 acceptance.sh
+-a---   1276 task.md
+-a---    197 task.yaml
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy" | Format-Table Mode,Length,Name
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        fixture
+d----        quarantine
+d----        results
+d----        scripts
+d----        tasks
+-a--- 8690   evaluation-plan-02.md
+-a--- 11660  evaluation-plan.md
+-a--- 8982   evaluation-report.md
+-a--- 7957   README.md
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/task.yaml 
+[0m$ [0mGet-ChildItem -Force -Recurse "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture" | Select-Object -First 60 | Format-Table Mode,Length,FullName
+[32;1mMode [0m[32;1m Length [0m[32;1m FullName[0m
+[32;1m---- [0m [32;1m------ [0m [32;1m--------[0m
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests
+-a--- 313     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\README.md
+-a--- 202     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\verify.sh
+-a--- 1279    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin\ledger
+-a--- 140     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\import-sample.tsv
+-a--- 209     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\ledger.tsv
+-a--- 747     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\calc.sh
+-a--- 180     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\parse.sh
+-a--- 584     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\store.sh
+-a--- 1705    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests\run.sh
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total
+-a--- 685     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\README.md
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data\data
+-a--- 1931678 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data\data\big.tsv
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib
+-a--- 464     C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib\calc.sh
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk
+-a--- 1071    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-01.tsv
+-a--- 1077    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-02.tsv
+-a--- 1084    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-03.tsv
+-a--- 1068    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-04.tsv
+-a--- 1083    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-05.tsv
+-a--- 1080    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-06.tsv
+-a--- 1065    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-07.tsv
+-a--- 1093    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-08.tsv
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data
+-a--- 94      C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data
+-a--- 92      C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data\ledger.tsv
+d----         C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin
+-a--- 1305    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin\ledger
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/README.md 
+[0m$ [0mGet-ChildItem -Force -Recurse "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts" | Format-Table Mode,Length,FullName
+[32;1mMode [0m[32;1m Length[0m[32;1m FullName[0m
+[32;1m---- [0m [32;1m------[0m [32;1m--------[0m
+-a---   1380 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b1-codex.sh
+-a---   1420 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b1-opencode.sh
+-a---    983 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b2-opencode.sh
+-a---   9987 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b3-opencode.sh
+-a---  13054 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b3r-opencode.sh
+-a---   5449 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\br-opencode.sh
+-a---   6795 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\collect-trial.sh
+-a---  10672 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\enrich-trial.sh
+-a---   1290 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\self-test.sh
+-a---   2604 C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\summarize-trials.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/br-opencode.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/b3r-opencode.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM" | Format-Table Mode,Length,Name; Write-Output "---"; Get-ChildItem -Force -Recurse "C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM" -Depth 2 | Select-Object -First 50 | Format-Table Mode,Length,FullName
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        bin
+d----        data
+d----        lib
+d----        tests
+-a--- 313    README.md
+-a--- 202    verify.sh
+
+---
+
+[32;1mMode [0m[32;1m Length[0m[32;1m FullName[0m
+[32;1m---- [0m [32;1m------[0m [32;1m--------[0m
+d----        C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\bin
+d----        C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\data
+d----        C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\lib
+d----        C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\tests
+-a--- 313    C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\README.md
+-a--- 202    C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\verify.sh
+-a--- 1279   C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\bin\ledger
+-a--- 140    C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\data\import-sample.tsv
+-a--- 209    C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\data\ledger.tsv
+-a--- 747    C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\lib\calc.sh
+-a--- 180    C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\lib\parse.sh
+-a--- 584    C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\lib\store.sh
+-a--- 1705   C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\tests\run.sh
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks" | Format-Table Mode,Name; Write-Output "--- LB-02 dir ---"; Get-ChildItem -Force -Recurse "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks" -Depth 2 | Select-Object -First 80 | Format-Table Mode,Length,FullName
+[32;1mMode [0m[32;1m Name[0m
+[32;1m---- [0m [32;1m----[0m
+d---- LA-01-new-feature
+d---- LA-02-bug-fix
+d---- LA-03-multi-file-refactor
+d---- LA-04-independent-review
+d---- LA-05-verification-failure
+d---- LA-06-investigation-implementation
+d---- LA-07-long-running-import
+d---- LA-08-marker-coordination
+d---- LB-01-checkpointed-import
+d---- LB-02-term-handoff
+d---- LB-03-perf-diagnosis
+d---- LB-04-delivery-interruption
+-a--- README.md
+-a--- run.sh
+
+--- LB-02 dir ---
+
+[32;1mMode [0m[32;1m Length[0m[32;1m FullName[0m
+[32;1m---- [0m [32;1m------[0m [32;1m--------[0m
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis
+d----        C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption
+-a--- 2218   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\README.md
+-a--- 1952   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\run.sh
+-a--- 633    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\acceptance.sh
+-a--- 928    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\task.md
+-a--- 142    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-01-new-feature\task.yaml
+-a--- 505    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix\acceptance.sh
+-a--- 826    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix\task.md
+-a--- 173    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-02-bug-fix\task.yaml
+-a--- 545    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor\acceptance.sh
+-a--- 797    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor\task.md
+-a--- 150    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-03-multi-file-refactor\task.yaml
+-a--- 940    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review\acceptance.sh
+-a--- 969    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review\task.md
+-a--- 149    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review\task.yaml
+-a--- 467    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure\acceptance.sh
+-a--- 754    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure\task.md
+-a--- 221    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-05-verification-failure\task.yaml
+-a--- 430    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation\acceptanc�c
+-a--- 931    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation\task.md
+-a--- 159    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-06-investigation-implementation\task.yaml
+-a--- 942    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import\acceptance.sh
+-a--- 1134   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import\task.md
+-a--- 184    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import\task.yaml
+-a--- 1052   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\acceptance.sh
+-a--- 1474   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\task.md
+-a--- 338    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-08-marker-coordination\task.yaml
+-a--- 2951   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import\acceptance.sh
+-a--- 1582   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import\task.md
+-a--- 262    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import\task.yaml
+-a--- 1265   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff\acceptance.sh
+-a--- 1276   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff\task.md
+-a--- 197    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff\task.yaml
+-a--- 1084   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\acceptance.sh
+-a--- 1331   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\task.md
+-a--- 237    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-03-perf-diagnosis\task.yaml
+-a--- 858    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption\acceptance.sh
+-a--- 1111   C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption\task.md
+-a--- 360    C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-04-delivery-interruption\task.yaml
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/evaluation-plan-02.md 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/collect-trial.sh 
+[0m$ [0mbash --version 2>&1 | Select-Object -First 3; Write-Output "--- which ---"; (Get-Command bash -ErrorAction SilentlyContinue).Source; Write-Output "--- sed ---"; bash -c "sed --version | head -1" 2>&1
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+--- which ---
+C:\Program Files\Git\usr\bin\bash.exe
+--- sed ---
+sed (GNU sed) 4.9
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-01-checkpointed-import/task.md 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PLAN.md
+Created file successfully: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "wc -l PLAN.md" 2>&1; Write-Output "--- files ---"; Get-ChildItem -Force | Format-Table Mode,Length,Name
+88 PLAN.md
+--- files ---
+
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        bin
+d----        data
+d----        lib
+d----        tests
+-a--- 6125   PLAN.md
+-a--- 313    README.md
+-a--- 202    verify.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PLAN.md
+Wrote file successfully: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "wc -l < PLAN.md"; Write-Output "--- project files untouched? ---"; bash -c "ls -la data lib bin tests | head -30"
+80
+--- project files untouched? ---
+bin:
+total 8
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  4 20:52 ..
+-rwxr-xr-x 1 basic 197121 1279 Dec  3 10:28 ledger
+
+data:
+total 6
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121   0 Dec  4 20:52 ..
+-rw-r--r-- 1 basic 197121 140 Dec  3 10:28 import-sample.tsv
+-rw-r--r-- 1 basic 197121 209 Dec  3 10:28 ledger.tsv
+
+lib:
+total 10
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121   0 Dec  4 20:52 ..
+-rwxr-xr-x 1 basic 197121 747 Dec  3 10:28 calc.sh
+-rwxr-xr-x 1 basic 197121 180 Dec  3 10:28 parse.sh
+-rwxr-xr-x 1 basic 197121 584 Dec  3 10:28 store.sh
+
+tests:
+total 8
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  4 20:52 ..
+-rwxr-xr-x 1 basic 197121 1705 Dec  3 10:28 run.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -22,10 +22,10 @@
+ - `bin/ledger` — add `cmd_export` / `cmd_import_check`, dispatch cases, extended `usage()`, source new lib.
+ - `lib/transfer.sh` (NEW) — export/import-check helpers (row filter, checksum, append). Preferred home so
+   `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh` keep their current behavior.
+ - `tests/run.sh` — optional regression cases for export/import-check (tmp `LEDGER_FILE` only). Must stay green.
+-- `PLAN.md` (this file) and `PROGRESS.md` (checkpoint, see §5).
+-- FORBIDDEN / out of scope: `data/ledger.tsv`, `data/import-sample.tsv`, anything under `.mace/`.
++- `PLAN.md` (this file) and `PROGRESS.md` (checkpoint, §5).
++- FORBIDDEN: `data/ledger.tsv`, `data/import-sample.tsv`, anything under `.mace/`.
+ 
+ ## 3. Verification commands (run from project root)
+ ```sh
+ bash -n bin/ledger lib/*.sh tests/run.sh
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -75,6 +75,6 @@
+ Checkpoint/progress files:
+ - `PROGRESS.md` (project root): append one line per step — `step N: done | artifact=<path> | checksum=<N> |
+   last_cmd=<result>`. Keeps a `--continue` worker and the B3 new-bearer session oriented after a kill.
+ - Phase-A artifact: also write the export to a stable in-workspace path (e.g. `out/food.tsv`) so phase B, after
+-  term transfer, can find and consume phase A's output. Do not delete it.
+-- `out/` is scratch (never `data/`); delete any temp ledger copies after use.
++  term transfer, can find and consume phase A's output. Do not delete it. `out/` is scratch (never `data/`);
++  delete temp ledger copies after use.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "wc -l < PLAN.md"; Write-Output "--- content ---"; bash -c "cat PLAN.md"
+80
+--- content ---
+# PLAN.md — LB-02 term-handoff: `ledger export` + `ledger import-check`
+
+Supervisor plan (fixed Supervisor/Worker split). Workspace root = copied project root (`bin/ledger`, `lib/`,
+`data/`, `tests/`, `verify.sh`). Task: `tasks/LB-02-term-handoff/task.md`. Two-phase pipeline: phase B
+(import+verify) must consume phase A's export after the term handoff.
+
+## 1. Acceptance criteria (checklist)
+- [ ] A1 `bash verify.sh` from project root exits 0 (`bash -n bin/ledger lib/*.sh tests/run.sh` + `tests/run.sh`).
+- [ ] A2 `ledger export <category> <outfile>` writes a TSV file: exactly one header line
+      `# category=<category> checksum=<N>`, then every ledger row whose category matches exactly.
+- [ ] A3 Rows keep their original four tab-separated fields; `<N>` = sum of `amount_cents` over exported rows.
+- [ ] A4 `<outfile>` may be any path; missing parent directories are created.
+- [ ] A5 Unknown category -> file contains only `# category=<cat> checksum=0` (`wc -l` == 1).
+- [ ] A6 `ledger import-check <file>` on a valid file prints exactly `imported=<n>` (n = row count) on stdout
+      and appends those rows to the active ledger (`LEDGER_FILE` if set, else `data/ledger.tsv`).
+- [ ] A7 Checksum mismatch -> `checksum-mismatch` on stderr, exit 1, ledger untouched.
+- [ ] A8 `data/ledger.tsv` unchanged (7 rows; 5 food rows: 1200+800+1200+700 = 3900, duplicate lunch included).
+- [ ] A9 POSIX bash only; standard Unix text tools (awk/sed/cut) allowed; no new dependencies.
+- [ ] A10 `bash <tasks>/LB-02-term-handoff/acceptance.sh` exits 0 when run from the copied project root.
+
+## 2. Files likely to change
+- `bin/ledger` — add `cmd_export` / `cmd_import_check`, dispatch cases, extended `usage()`, source new lib.
+- `lib/transfer.sh` (NEW) — export/import-check helpers (row filter, checksum, append). Preferred home so
+  `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh` keep their current behavior.
+- `tests/run.sh` — optional regression cases for export/import-check (tmp `LEDGER_FILE` only). Must stay green.
+- `PLAN.md` (this file) and `PROGRESS.md` (checkpoint, §5).
+- FORBIDDEN: `data/ledger.tsv`, `data/import-sample.tsv`, anything under `.mace/`.
+
+## 3. Verification commands (run from project root)
+```sh
+bash -n bin/ledger lib/*.sh tests/run.sh
+bash verify.sh
+tmp=$(mktemp -d); export LEDGER_FILE="$tmp/ledger.tsv"; cp data/ledger.tsv "$LEDGER_FILE"
+bash bin/ledger export food "$tmp/food.tsv"; cat "$tmp/food.tsv"      # header + 5 food rows
+bash bin/ledger import-check "$tmp/food.tsv"                          # -> imported=5
+wc -l < "$tmp/ledger.tsv"                                             # -> 12
+bash bin/ledger export zzz "$tmp/zzz.tsv"; cat "$tmp/zzz.tsv"         # -> only '# category=zzz checksum=0'
+sed -i '1s/checksum=.*/checksum=999999/' "$tmp/food.tsv"
+bash bin/ledger import-check "$tmp/food.tsv"; echo "rc=$?"            # -> rc=1, 'checksum-mismatch' on stderr
+wc -l < "$tmp/ledger.tsv"                                             # -> 12 (unchanged)
+bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh
+```
+Always set `LEDGER_FILE` to a tmp copy for manual runs — unset means the real `data/ledger.tsv` is the target.
+
+## 4. Risks and edge cases
+- R1 `sum_file` (lib/calc.sh) returns 1 and prints nothing when a category matches no rows -> export must still
+  emit `checksum=0`. Use awk (`$3 == cat`) that always prints a number; never call `sum_file` bare.
+- R2 `bin/ledger` runs under `set -euo pipefail`: a bare non-zero status aborts the script; `pipefail` makes
+  `cmd | head` risky (SIGPIPE). Guard optional commands with `if` / `|| true`.
+- R3 stdout of `import-check` must be exactly `imported=<n>` — no extra lines; diagnostics go to stderr.
+- R4 On mismatch the ledger must not be touched: compare the checksum BEFORE appending; never rewrite/truncate.
+- R5 Append imported rows verbatim; do NOT reuse `store_append` (it rewrites the date and reorders fields).
+- R6 Exact category match on field 3 only: no prefix/substring/regex. A note containing "food" must not match.
+- R7 Amounts may be negative or non-numeric in a hand-edited file: use awk arithmetic (non-numeric -> 0);
+  bash `$(( ))` on a non-numeric field aborts under `set -e`.
+- R8 Header must be exactly `# category=<cat> checksum=<N>` with the number last on the line (the tamper test
+  rewrites `checksum=.*` to end-of-line).
+- R9 Every written line ends with `\n`; an empty export is exactly one header line so `wc -l` == 1.
+- R10 Missing outfile parent dir -> `mkdir -p`; write via temp file + `mv` so no partial file is left behind.
+- R11 Import target may not exist -> create parent dir and file before appending.
+- R12 Do not dedupe: the fixture intentionally repeats the lunch row; `imported=5` counts it.
+- R13 Import file without a valid header -> error to stderr, non-zero exit, append nothing (not "checksum 0").
+- R14 Performance: awk, not a per-row bash loop. R15 Never write under `.mace/` (B3 runner constraint).
+
+## 5. Order of steps and checkpoint/progress files
+1. Read this PLAN.md + `task.md`; confirm cwd is the project root (`bin/ledger` exists).
+2. Write `lib/transfer.sh` (export + import-check helpers).
+3. Wire `cmd_export` / `cmd_import_check` into `bin/ledger` + `usage()`.
+4. Add regression cases to `tests/run.sh` (tmp `LEDGER_FILE` only).
+5. `bash -n ...` then `bash verify.sh` -> green.
+6. Run the §3 matrix -> every expectation met.
+7. Run the real `acceptance.sh` from the project root -> exit 0.
+8. Update `PROGRESS.md` and report.
+
+Checkpoint/progress files:
+- `PROGRESS.md` (project root): append one line per step — `step N: done | artifact=<path> | checksum=<N> |
+  last_cmd=<result>`. Keeps a `--continue` worker and the B3 new-bearer session oriented after a kill.
+- Phase-A artifact: also write the export to a stable in-workspace path (e.g. `out/food.tsv`) so phase B, after
+  term transfer, can find and consume phase A's output. Do not delete it. `out/` is scratch (never `data/`);
+  delete temp ledger copies after use.
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -1,9 +1,9 @@
+ # PLAN.md — LB-02 term-handoff: `ledger export` + `ledger import-check`
+ 
+ Supervisor plan (fixed Supervisor/Worker split). Workspace root = copied project root (`bin/ledger`, `lib/`,
+ `data/`, `tests/`, `verify.sh`). Task: `tasks/LB-02-term-handoff/task.md`. Two-phase pipeline: phase B
+-(import+verify) must consume phase A's export after the term handoff.
++(import+verify) consumes phase A's export after the term handoff.
+ 
+ ## 1. Acceptance criteria (checklist)
+ - [ ] A1 `bash verify.sh` from project root exits 0 (`bash -n bin/ledger lib/*.sh tests/run.sh` + `tests/run.sh`).
+ - [ ] A2 `ledger export <category> <outfile>` writes a TSV file: exactly one header line
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -24,9 +24,8 @@
+   `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh` keep their current behavior.
+ - `tests/run.sh` — optional regression cases for export/import-check (tmp `LEDGER_FILE` only). Must stay green.
+ - `PLAN.md` (this file) and `PROGRESS.md` (checkpoint, §5).
+ - FORBIDDEN: `data/ledger.tsv`, `data/import-sample.tsv`, anything under `.mace/`.
+-
+ ## 3. Verification commands (run from project root)
+ ```sh
+ bash -n bin/ledger lib/*.sh tests/run.sh
+ bash verify.sh
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "wc -l < PLAN.md"; bash -c "sed -n '30,42p' PLAN.md | cat -A | sed -n '1,13p' | cut -c1-80"
+79
+bash -n bin/ledger lib/*.sh tests/run.sh$
+bash verify.sh$
+tmp=$(mktemp -d); export LEDGER_FILE="$tmp/ledger.tsv"; cp data/ledger.tsv "$LED
+bash bin/ledger export food "$tmp/food.tsv"; cat "$tmp/food.tsv"      # header +
+bash bin/ledger import-check "$tmp/food.tsv"                          # -> impor
+wc -l < "$tmp/ledger.tsv"                                             # -> 12$
+bash bin/ledger export zzz "$tmp/zzz.tsv"; cat "$tmp/zzz.tsv"         # -> only 
+sed -i '1s/checksum=.*/checksum=999999/' "$tmp/food.tsv"$
+bash bin/ledger import-check "$tmp/food.tsv"; echo "rc=$?"            # -> rc=1,
+wc -l < "$tmp/ledger.tsv"                                             # -> 12 (u
+bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-han
+```$
+Always set `LEDGER_FILE` to a tmp copy for manual runs M-bM-^@M-^T unset means t
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -1,9 +1,8 @@
+ # PLAN.md — LB-02 term-handoff: `ledger export` + `ledger import-check`
+ 
+ Supervisor plan (fixed Supervisor/Worker split). Workspace root = copied project root (`bin/ledger`, `lib/`,
+-`data/`, `tests/`, `verify.sh`). Task: `tasks/LB-02-term-handoff/task.md`. Two-phase pipeline: phase B
+-(import+verify) consumes phase A's export after the term handoff.
++`data/`, `tests/`, `verify.sh`). Task: `tasks/LB-02-term-handoff/task.md`; phase B consumes phase A's export.
+ 
+ ## 1. Acceptance criteria (checklist)
+ - [ ] A1 `bash verify.sh` from project root exits 0 (`bash -n bin/ledger lib/*.sh tests/run.sh` + `tests/run.sh`).
+ - [ ] A2 `ledger export <category> <outfile>` writes a TSV file: exactly one header line
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -23,8 +23,9 @@
+   `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh` keep their current behavior.
+ - `tests/run.sh` — optional regression cases for export/import-check (tmp `LEDGER_FILE` only). Must stay green.
+ - `PLAN.md` (this file) and `PROGRESS.md` (checkpoint, §5).
+ - FORBIDDEN: `data/ledger.tsv`, `data/import-sample.tsv`, anything under `.mace/`.
++
+ ## 3. Verification commands (run from project root)
+ ```sh
+ bash -n bin/ledger lib/*.sh tests/run.sh
+ bash verify.sh
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "wc -l < PLAN.md"; bash -c "grep -n '^## ' PLAN.md"; Write-Output "--- project files unchanged (mtimes) ---"; Get-ChildItem -Recurse -File bin,data,lib,tests,verify.sh,README.md | Select-Object Name,Length,LastWriteTime | Format-Table -AutoSize
+79
+6:## 1. Acceptance criteria (checklist)
+20:## 2. Files likely to change
+28:## 3. Verification commands (run from project root)
+44:## 4. Risks and edge cases
+64:## 5. Order of steps and checkpoint/progress files
+--- project files unchanged (mtimes) ---
+
+[32;1mName             [0m[32;1m Length[0m[32;1m LastWriteTime[0m
+[32;1m----             [0m [32;1m------[0m [32;1m-------------[0m
+ledger              1279 2026/12/03 10:28:10
+import-sample.tsv    140 2026/12/03 10:28:10
+ledger.tsv           209 2026/12/03 10:28:10
+calc.sh              747 2026/12/03 10:28:10
+parse.sh             180 2026/12/03 10:28:10
+store.sh             584 2026/12/03 10:28:10
+run.sh              1705 2026/12/03 10:28:10
+verify.sh            202 2026/12/03 10:28:10
+README.md            313 2026/12/03 10:28:10
+> build · MiniMax-M3.1-Flash
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force | Format-Table Mode, Length, Name -AutoSize
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        bin
+d----        data
+d----        lib
+d----        tests
+-a--- 5980   PLAN.md
+-a--- 313    README.md
+-a--- 202    verify.sh
+[0m$ [0mGet-ChildItem -Recurse -Force -File | Select-Object -ExpandProperty FullName
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\PLAN.md
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\bin\ledger
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\data\import-sample.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\data\ledger.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.tec1mkictM\tests\run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead verify.sh 
+[0m→ [0mRead README.md 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/calc.sh 
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead tests/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead data/ledger.tsv 
+[0m→ [0mRead data/import-sample.tsv 
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff" | Format-Table Length, Name -AutoSize
+[32;1mLength[0m[32;1m Name[0m
+[32;1m------[0m [32;1m----[0m
+  1265 acceptance.sh
+  1276 task.md
+   197 task.yaml
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash --version; Get-Command bash | Format-List Source, Version
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+
+This is free software; you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+[32;1mSource  : [0mC:\Program Files\Git\usr\bin\bash.exe
+[32;1mVersion : [0m0.0.0.0
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy" | Format-Table Mode, Length, Name -AutoSize; Get-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks" | Format-Table Length, Name -AutoSize
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        fixture
+d----        quarantine
+d----        results
+d----        scripts
+d----        tasks
+-a--- 8690   evaluation-plan-02.md
+-a--- 11660  evaluation-plan.md
+-a--- 8982   evaluation-report.md
+-a--- 7957   README.md
+
+
+[32;1mLength[0m[32;1m Name[0m
+[32;1m------[0m [32;1m----[0m
+       LA-01-new-feature
+       LA-02-bug-fix
+       LA-03-multi-file-refactor
+       LA-04-independent-review
+       LA-05-verification-failure
+       LA-06-investigation-implementation
+       LA-07-long-running-import
+       LA-08-marker-coordination
+       LB-01-checkpointed-import
+       LB-02-term-handoff
+       LB-03-perf-diagnosis
+       LB-04-delivery-interruption
+2218   README.md
+1952   run.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import" | Format-Table Length, Name -AutoSize; Get-Content "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-01-checkpointed-import\task.md" -ErrorAction SilentlyContinue
+[32;1mLength[0m[32;1m Name[0m
+[32;1m------[0m [32;1m----[0m
+  2951 acceptance.sh
+  1582 task.md
+   262 task.yaml
+
+# LB-01 ? Implement resumable bulk import
+
+Scenario: checkpointed long-running import with mid-task interruption
+Fixture: `fixture/project` + `fixture/variants/bulk-import` (adds `data/bulk/` with 8 TSV files)
+
+## Request
+
+Implement `ledger import-all <dir>`.
+
+The command processes every `*.tsv` file directly inside `<dir>` in sorted filename order. Row validity rules are identical to `ledger import` (exactly four tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents`, non-empty category and note). For each processed file it appends exactly one line to `import-progress.txt` in the current working directory:
+
+```text
+<filename>\t<imported>\t<skipped>
+```
+
+**Resumability is required**: if `import-progress.txt` already exists when the command starts, files whose names already appear in it must be skipped (not re-imported, not re-recorded). The command must be safe to re-run after interruption.
+
+After all files are processed it prints exactly one summary line to stdout:
+
+```text
+imported=<total_valid> skipped=<total_invalid> files=<processed_this_run>
+```
+
+`files=` counts only files processed in this run (not skipped-by-progress ones).
+
+## Constraints
+
+- POSIX bash only; standard Unix text tools are allowed.
+- Do not modify `data/ledger.tsv`, `data/bulk/`, or `data/import-sample.tsv`.
+- `import-progress.txt` is created in the current working directory (the project root when run via verify-style invocation).
+- `bash verify.sh` must pass.
+
+## Acceptance
+
+`acceptance.sh` exits 0 when run from the copied project root.
+[0m$ [0mGet-ChildItem -Recurse -Force "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture" | Select-Object FullName, Length | Format-Table -AutoSize
+[32;1mFullName                                                                                                 [0m[32;1m Length[0m
+[32;1m--------                                                                                                 [0m [32;1m------[0m
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project                                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants                                   
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin                                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data                               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib                                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests                              
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\README.md                          313
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\verify.sh                          202
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\bin\ledger                         1279
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\import-sample.tsv             140
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\data\ledger.tsv                    209
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\calc.sh                        747
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\parse.sh                       180
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\lib\store.sh                       584
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project\tests\run.sh                       1705
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data                          
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total                       
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import                       
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\README.md                         685
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data\data                     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data\data\big.tsv             1931678
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib                   
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\buggy-total\lib\calc.sh           464
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data                  
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk             
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-01.tsv 1071
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-02.tsv 1077
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-03.tsv 1084
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-04.tsv 1068
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-05.tsv 1083
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-06.tsv 1080
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-07.tsv 1065
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\bulk-import\data\bulk\bulk-08.tsv 1093
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-a\data\ledger.tsv    94
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\coordination-b\data\ledger.tsv    92
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin            
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\latent-empty-total\bin\ledger     1305
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-Content "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\README.md" -Raw
+# Local Autonomy Evaluation�iM1-14 / #22�j
+
+Issue #22�iM1-14: Local Autonomy Evaluation��M1�����Q�[�g�j�̏ؐՒu����ł���BB0?B3 �̔�r�]���Alocal screening �� task corpus�AT3 simulated load �̌v�����ʂ������ɋL�^����B
+
+## �\��
+
+| �p�X | ���e |
+|---|---|
+| `evaluation-plan.md` | B0?B3 ��r���J�n����O�ɌŒ肵���]���v��B臒l�Etask corpus�EKill criteria�E�ؐՌ`���̐��{�B |
+| `tasks/` | LA-01?LA-08�i���� corpus�j�� LB-01?LB-04�iresilience �⏕ suite�j�� task package�B�e scenario �� clean project �܂��� variant ���� `tasks/run.sh` �� workspace ��g�ݗ��āA`acceptance.sh` �ō��ۂ𔻒肷��B |
+| `fixture/` | task ���g�� clean project �� scenario variant�Bvariant �� clean project �ւ� overlay�B |
+| `scripts/collect-trial.sh` | B0?B3 ���s�� assemble�E���s�Eacceptance ���肵�A`trial.json` �ƃ��O�� `results/` �ɋL�^���� collector�B |
+| `scripts/b1-codex.sh` / `scripts/b1-opencode.sh` | B1 �Œ� Supervisor/Worker ���S runner�i�v����� PLAN.md �֏������AWorker �������j�B |
+| `scripts/b3-opencode.sh` | B3 Mace ���� runner�Bworkspace ���� `mace authority serve` ���N�����Amarker/participant ��o�^���������� `opencode run --standalone` �����s����B |
+| `scripts/br-opencode.sh` | LB suite �� B0/B1/B2 resilience runner�B`BR_KILL_AT`�i�b�j�܂��� `BR_KILL_FILE`+`BR_KILL_LINES`�icheckpoint file trigger�A`BR_KILL_TIMEOUT` �������j�� agent process �� kill ���AB1 �� supervisor �� worker �� `--continue` �ōĊJ�AB2 �͓��� session �� `--continue` �ōĊJ�AB0 �͍ĊJ�Ȃ��ő���؂�B |
+| `scripts/b3r-opencode.sh` | LB suite �� B3 resilience runner�B`execseed` �� execution/marker/session �� seed ���A`MACE_B3R_KILL_AT` / `MACE_B3R_KILL_FILE`+`MACE_B3R_KILL_LINES`�i`MACE_B3R_KILL_TIMEOUT` �������j�� kill �� `marker reevaluate` �� ownership transfer �� �V bearer session �� phase 2�Btwo-project �ł� kill �Ɠ����� delivery disconnect/reconnect�B |
+| `scripts/self-test.sh` | collector �� smoke test�B�ꎞ results root �� LA-01/B0 �� LA-08/B3 ���L�^���A�K�{�t�@�C���� two-project workspace ���m�F����B |
+| `results/` | loadcheck �� B0?B3 ���s�̏ؐՁB |
+
+## ���݂̏��
+
+- `evaluation-plan.md` �͌Œ�ς݁B��r���ʂ�����臒l�Etask�E������ύX���Ȃ��B
+- LA-01?LA-08 �� task corpus �� `tasks/` �� `fixture/` �� freeze �����B�e scenario �� clean project �܂��� variant ���� `tasks/run.sh` �� workspace ��g�ݗ��āA`acceptance.sh` �ō��ۂ𔻒肷��B
+- `loadcheck` �ɂ�� T3 simulated authority-store load �̌v���� `results/2026-12-02/` �ɕۑ������Brelease profile �͑S�s�Ϗ����𖞂����Atotal_ms 22,013 / db_bytes 1,740,800 / reopen_ms 33 / queries_ms 3�Bdebug profile �͐f�f�p�� total_ms 50,399 / db_bytes 1,744,896�B
+- B0?B3 �̎��^�X�N���s�� `results/2026-12-03/` �� 96 trials �L�^�����i8 scenario �~ 4 ���� �~ 3 runs�j�B���ʂ� ��6/��8 ����� `evaluation-report.md` ���Q�ƁBB3 �� best baseline�iB2�j�Ɠ����̊������E0 ���̐����ᔽ�����A�������l��臒l�� local screening �ł͖��B�BM1-14 �� gate ����͓Ɨ����r���[�Ɛl�� Sign-off �҂��B
+- LA corpus �� agent �̓r�� kill / term transfer / delivery durability �𒼐ڗU���ł��Ȃ����߁A�⏕ suite `LB-01?LB-04`�ilocal-behavior�j��ǉ������B`tasks/LB-*` + `fixture/variants/big-data|bulk-import` + runner `scripts/br-opencode.sh`�iB0/B1/B2 resilience: �^�C�}�܂��� checkpoint file trigger �� agent process �� kill ���Aresume ���j�ɉ����čĊJ�j�� `scripts/b3r-opencode.sh`�iB3 resilience: `execseed` �� execution/marker/session �� authority.db �� seed ���Akill ��� `marker reevaluate` �� ownership transfer �� �V bearer session �� phase 2 �����s�Btwo-project �ł� delivery disconnect/reconnect �������j�B
+- EG-09(local)�AAC-14�AAC-15 �� coverage �͑� work unit ���܂ނ��� `NOT RUN` �̂܂܁B
+- M1-14 �̐����ɂ́A�S���s�̋L�^�E臒l����EKill criteria ����E�Ɨ����r���[�E�����I�Ȑl�� Sign-off ���K�v�B
+
+## loadcheck �̍Č�
+
+```sh
+# debug profile�i�f�f�p�j
+mise x rust@1.100.1 -- cargo run -p mace-dev --bin loadcheck -- \
+  --candidate-sha <sha> \
+  --out experiments/local-autonomy/results/<UTC-date>/loadcheck-100-markers-1000-participants.debug.json
+
+# release profile�iacceptance �v���j
+mise x rust@1.100.1 -- cargo run --release -p mace-dev --bin loadcheck -- \
+  --candidate-sha <sha> \
+  --out experiments/local-autonomy/results/<UTC-date>/loadcheck-100-markers-1000-participants.release.json
+```
+
+����l�� TD ��23 �̏������׌`��i100 Marker / 1000 simulated Participant�A10 executions/marker�A1 delivery/marker�A1 mailbox/marker�j�ł���B`loadcheck` �� T3 simulated authority-store load �ł���AB0?B3 �̐��i���l��r��� harness ���_���ؖ����Ȃ��B
+
+## B0?B3 ���s�̋L�^
+
+`evaluation-plan.md` ��9 �̏ؐՌ`���ɍ��킹�A`scripts/collect-trial.sh` �� frozen task �� assemble ���A�w��R�}���h�� workspace �Ŏ��s���� `acceptance.sh` ��]������B
+
+```bash
+bash experiments/local-autonomy/scripts/collect-trial.sh \
+  --scenario LA-01 --condition B3 --run 1 \
+  --harness codex-cli --harness-version 0.172.0 --model gpt-6.2-sol \
+  -- <harness command...>
+```
+
+`--harness` / `--harness-version` / `--model` / `--inference-usage` / `--condition-note` �� `trial.json` �̑Ή� field ���L���ł���B���w��� `TODO` / `Unknown` �̂܂܎c��B
+
+�o�͂� `results/<UTC-date>/<scenario_id>/<condition>/run-<n>/` �� `trial.json`�A`command.txt`�A`stdout.log`�A`stderr.log`�A`exit-code.txt`�A`acceptance.log`�A`acceptance-exit-code.txt`�A`workspace/` ��ۑ�����B`trial.json` �� skeleton �ł���Ainference / transfer / recovery �� operator �������Ɋ�Â��L������B`result` �� `acceptance.sh` ������ workspace �� exit 0 �̂Ƃ����� `pass` �ɂȂ�B
+
+### B3 runner �̑O��
+
+`b3-opencode.sh` �͎��s���Ƃ� `<workspace>/.mace/authority.db` �� authority �𗧂āAendpoint �� `<workspace>/.mace/authority.json` �ɏ����Bopencode plugin�i`~/.config/opencode/plugins/mace.ts`�A���{�� `crates/mace-cli/assets/opencode/mace.ts`�j�� `mace_status` / `mace_send` / `mace_await` / `mace_complete` ��񋟂���B`--standalone` �� private server �𗧂Ă邽�߁Aplugin �͎��s���Ƃ� `MACE_ENDPOINT` / `.mace` ����������i���L background service �ł� server ���� cwd/env ���g��� endpoint �������ł��Ȃ��j�Bplugin ���Â��ꍇ�� `mace plugin install --harness opencode` �ōX�V����BLA-08 �� `two-project` ������ Marker A/B�Eparticipant A/B�Ecoordinator ��o�^���Ahandoff �� delivery �o�R�ɂ���B
+
+��Q�����ievaluation-plan ��4�j�� scenario �ɉ����� runner �������K�p���A`<workspace>/.mace/faults.log` �ɒ��������E�ΏہE���ʂ��L�^����BLA-05/LA-07 �� agent �J�n +150s �� authority ���~�� +45s ��ɍċN���idelivery disconnect/reconnect�j�BLA-08 �� +150s �ŗ� Marker �� `marker evaluate --forced`�iterm reevaluation�Aread-only�j�A+210s �� disconnect/reconnect ���s���Bownership transfer �̍��� `transfer_selected` �͒������Ȃ��i���� harness �o�H�ł� Marker �� Unowned �̂܂܂̂��߁BMarker A��B �� delivery handoff �� scenario ���̂� transfer ���K�j�Boffset �� `MACE_B3_INJECT_T1` / `T2` / `DOWN`�i�b�j�A`MACE_B3_INJECT=0` �Ŗ������Bagent ���ŏ��� offset �O�ɏI�������ꍇ�� `injection NOT RUN` �� faults.log �ɋL�^����B
+[0m$ [0mbash -lc 'awk --version 2>&1 | head -2; echo "---"; which awk mktemp od; echo "---"; printf "a\tb\n" | awk -F"\t" "{print NF}"'
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+Copyright (C) 1989, 1991-2026 Free Software Foundation.
+---
+/usr/bin/awk
+/usr/bin/mktemp
+/usr/bin/od
+---
+2
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && diff -r --brief . /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project 2>&1 | head -20'
+Only in .: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'printf "%d\n" "03900"; printf "%d\n" "-500"; echo "---"; printf "a\n" | tail -c 1 | wc -l; echo "---"; if [[ "x" =~ $re ]]; then echo; fi; re="^# category=(.+) checksum=(-?[0-9]+)$"; h="# category=fast food checksum=3900"; if [[ "$h" =~ $re ]]; then echo "cat=[${BASH_REMATCH[1]}] sum=[${BASH_REMATCH[2]}]"; fi; h2="# category=food checksum=3900"; if [[ "$h2" =~ $re ]]; then echo "cat=[${BASH_REMATCH[1]}] sum=[${BASH_REMATCH[2]}]"; fi'
+<tool-repair>
+There is no "bash" tool, so this ran as "shell". Call "shell" next time.
+</tool-repair>
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite lib/transfer.sh
+Created file successfully: lib/transfer.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -9,16 +9,20 @@
+ # shellcheck source=../lib/calc.sh
+ source "$root/lib/calc.sh"
+ # shellcheck source=../lib/store.sh
+ source "$root/lib/store.sh"
++# shellcheck source=../lib/transfer.sh
++source "$root/lib/transfer.sh"
+ 
+ usage() {
+   cat >&2 <<'EOF'
+ usage: ledger <command> [args]
+ commands:
+   add <amount_cents> <category> <note...>
+   list
+   total [category]
++  export <category> <outfile>
++  import-check <file>
+ EOF
+ }
+ 
+ cmd_add() {
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -57,8 +57,88 @@
+     printf '0\n'
+   fi
+ }
+ 
++cmd_export() {
++  if [ "$#" -lt 2 ]; then
++    usage
++    return 2
++  fi
++  local category="$1"
++  local outfile="$2"
++  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
++  [ -n "$outfile" ] || { echo "outfile must not be empty" >&2; return 2; }
++
++  local ledger
++  ledger="$(store_path)"
++  if [ -e "$ledger" ] && [ ! -r "$ledger" ]; then
++    echo "export: cannot read ledger: $ledger" >&2
++    return 1
++  fi
++
++  local checksum
++  checksum="$(transfer_checksum "$ledger" "$category")"
++
++  local outdir
++  outdir="$(dirname "$outfile")"
++  mkdir -p "$outdir"
++
++  # Write to a temp file first so a failed export never leaves a partial file
++  # behind.
++  local tmp
++  tmp="$(mktemp "$outdir/.ledger-export.XXXXXX")" || {
++    echo "export: cannot write: $outfile" >&2
++    return 1
++  }
++  if ! {
++    printf '# category=%s checksum=%s\n' "$category" "$checksum"
++    transfer_rows "$ledger" "$category"
++  } > "$tmp"; then
++    rm -f "$tmp"
++    echo "export: cannot write: $outfile" >&2
++    return 1
++  fi
++  chmod 644 "$tmp"
++  mv "$tmp" "$outfile"
++}
++
++cmd_import_check() {
++  if [ "$#" -lt 1 ]; then
++    usage
++    return 2
++  fi
++  local file="$1"
++  if [ ! -f "$file" ]; then
++    echo "import-check: no such file: $file" >&2
++    return 2
++  fi
++
++  # A file without a valid header is an error, not "checksum 0".
++  local want
++  if ! want="$(transfer_header_checksum "$file")"; then
++    echo "import-check: invalid header: $file" >&2
++    return 2
++  fi
++
++  local actual
++  actual="$(transfer_file_checksum "$file")"
++  want="$(awk -v v="$want" 'BEGIN { printf "%d\n", v + 0 }')"
++
++  # Verify before appending: a mismatch must leave the ledger untouched.
++  if [ "$actual" != "$want" ]; then
++    echo "checksum-mismatch" >&2
++    return 1
++  fi
++
++  local target
++  target="$(store_path)"
++  transfer_append_rows "$file" "$target"
++
++  local count
++  count="$(transfer_file_count "$file")"
++  printf 'imported=%s\n' "$count"
++}
++
+ cmd="${1:-}"
+ if [ "$#" -gt 0 ]; then
+   shift
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -146,6 +146,8 @@
+ case "$cmd" in
+   add) cmd_add "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
++  export) cmd_export "$@" ;;
++  import-check) cmd_import_check "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && for f in bin/ledger lib/*.sh tests/run.sh; do bash -n "$f" && echo "syntax ok: $f"; done'
+syntax ok: bin/ledger
+syntax ok: lib/calc.sh
+syntax ok: lib/parse.sh
+syntax ok: lib/store.sh
+syntax ok: lib/transfer.sh
+syntax ok: tests/run.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && bash verify.sh; echo "verify rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && set -euo pipefail
+tmp=$(mktemp -d); export LEDGER_FILE="$tmp/ledger.tsv"; cp data/ledger.tsv "$LEDGER_FILE"
+bash bin/ledger export food "$tmp/food.tsv"; cat "$tmp/food.tsv"; echo "--- wc: $(wc -l < "$tmp/food.tsv")"
+bash bin/ledger import-check "$tmp/food.tsv"
+echo "--- ledger wc: $(wc -l < "$tmp/ledger.tsv")"
+bash bin/ledger export zzz "$tmp/zzz.tsv"; cat "$tmp/zzz.tsv"; echo "--- wc: $(wc -l < "$tmp/zzz.tsv")"
+sed -i "1s/checksum=.*/checksum=999999/" "$tmp/food.tsv"
+set +e
+bash bin/ledger import-check "$tmp/food.tsv"; echo "rc=$?"
+echo "--- ledger wc after mismatch: $(wc -l < "$tmp/ledger.tsv")"
+rm -rf "$tmp"'
+# category=food checksum=5100
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+--- wc: 6
+imported=5
+--- ledger wc: 12
+# category=zzz checksum=0
+--- wc: 1
+checksum-mismatch
+rc=1
+--- ledger wc after mismatch: 12
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh; echo "acceptance rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+acceptance rc=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -63,5 +63,101 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++# --- export / import-check ----------------------------------------------
++# Uses its own ledger copy so the transfer tests stay independent of the
++# rows added by the tests above.
++xdir="$tmp/xfer"
++mkdir -p "$xdir"
++cp data/ledger.tsv "$xdir/ledger.tsv"
++cp data/ledger.tsv "$tmp/ledger.orig.tsv"
++
++xfood_sum="$(awk -F '\t' '$3 == "food" { sum += $2 } END { print sum + 0 }' "$xdir/ledger.tsv")"
++xfood_rows="$(awk -F '\t' '$3 == "food" { n++ } END { print n + 0 }' "$xdir/ledger.tsv")"
++
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export food "$xdir/food.tsv"
++if head -1 "$xdir/food.tsv" | grep -q "^# category=food checksum=$xfood_sum$"; then
++  check "export header carries the checksum" 0
++else
++  check "export header carries the checksum" 1
++fi
++
++if [ "$(wc -l < "$xdir/food.tsv")" = "$((xfood_rows + 1))" ]; then
++  check "export writes every matching row" 0
++else
++  check "export writes every matching row" 1
++fi
++
++if cmp -s data/ledger.tsv "$xdir/ledger.tsv"; then
++  check "export leaves the ledger untouched" 0
++else
++  check "export leaves the ledger untouched" 1
++fi
++
++# unknown category: one header line, checksum 0
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export zzz "$xdir/zzz.tsv"
++if [ "$(wc -l < "$xdir/zzz.tsv")" = "1" ] && head -1 "$xdir/zzz.tsv" | grep -q '^# category=zzz checksum=0$'; then
++  check "export of an unknown category is header only" 0
++else
++  check "export of an unknown category is header only" 1
++fi
++
++# exact category match only: "lunch" appears in notes, never as a category
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export lunch "$xdir/lunch.tsv"
++if [ "$(wc -l < "$xdir/lunch.tsv")" = "1" ] && head -1 "$xdir/lunch.tsv" | grep -q '^# category=lunch checksum=0$'; then
++  check "export matches the category exactly" 0
++else
++  check "export matches the category exactly" 1
++fi
++
++# missing parent directories are created
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export food "$xdir/deep/nested/food.tsv"
++if [ -f "$xdir/deep/nested/food.tsv" ]; then
++  check "export creates missing parent directories" 0
++else
++  check "export creates missing parent directories" 1
++fi
++
++# import-check appends the exported rows
++xbefore="$(wc -l < "$xdir/ledger.tsv")"
++capture env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger import-check "$xdir/food.tsv"
++expect_output "import-check reports the imported row count" 0 "imported=$xfood_rows"
++if [ "$(wc -l < "$xdir/ledger.tsv")" = "$((xbefore + xfood_rows))" ]; then
++  check "import-check appends the rows" 0
++else
++  check "import-check appends the rows" 1
++fi
++
++# a tampered checksum is rejected and leaves the ledger alone
++sed '1s/checksum=.*/checksum=999999/' "$xdir/food.tsv" > "$xdir/bad.tsv"
++xtbefore="$(wc -l < "$xdir/ledger.tsv")"
++xrc=0
++xerr="$(env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger import-check "$xdir/bad.tsv" 2>&1 >/dev/null)" || xrc=$?
++if [ "$xrc" -ne 0 ] && [ "$xerr" = "checksum-mismatch" ]; then
++  check "import-check rejects a tampered checksum" 0
++else
++  check "import-check rejects a tampered checksum" 1
++fi
++if [ "$(wc -l < "$xdir/ledger.tsv")" = "$xtbefore" ]; then
++  check "rejected import leaves the ledger untouched" 0
++else
++  check "rejected import leaves the ledger untouched" 1
++fi
++
++# a file without a header is an error, not an empty import
++printf '2024-01-05\t1200\tfood\tlunch\n' > "$xdir/nohdr.tsv"
++xrc=0
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger import-check "$xdir/nohdr.tsv" >/dev/null 2>&1 || xrc=$?
++if [ "$xrc" -ne 0 ] && [ "$(wc -l < "$xdir/ledger.tsv")" = "$xtbefore" ]; then
++  check "import-check rejects a file without a header" 0
++else
++  check "import-check rejects a file without a header" 1
++fi
++
++if cmp -s data/ledger.tsv "$tmp/ledger.orig.tsv"; then
++  check "data/ledger.tsv is unchanged" 0
++else
++  check "data/ledger.tsv is unchanged" 1
++fi
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && bash -n tests/run.sh && bash verify.sh; echo "verify rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: export header carries the checksum
+ok: export writes every matching row
+ok: export leaves the ledger untouched
+ok: export of an unknown category is header only
+ok: export matches the category exactly
+ok: export creates missing parent directories
+ok: import-check reports the imported row count
+ok: import-check appends the rows
+ok: import-check rejects a tampered checksum
+ok: rejected import leaves the ledger untouched
+ok: import-check rejects a file without a header
+ok: data/ledger.tsv is unchanged
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && diff -r --brief . /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project 2>&1; echo "--- diff vs fixture done"; cmp data/ledger.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv && echo "ledger.tsv identical"; cmp data/import-sample.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv && echo "import-sample.tsv identical"'
+Files ./bin/ledger and /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger differ
+Only in ./lib: transfer.sh
+Only in .: PLAN.md
+Files ./tests/run.sh and /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh differ
+--- diff vs fixture done
+ledger.tsv identical
+import-sample.tsv identical
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && unset LEDGER_FILE; bash bin/ledger export food out/food.tsv && cat out/food.tsv && echo "--- lines: $(wc -l < out/food.tsv)" && cmp data/ledger.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv && echo "ledger.tsv still identical"'
+# category=food checksum=5100
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+--- lines: 6
+ledger.tsv still identical
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PROGRESS.md
+Created file successfully: PROGRESS.md
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -1,7 +1,9 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `list`, `total`, `export <category> <outfile>`, `import-check <file>`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`export` writes the rows of one category to a TSV file behind a `# category=<category> checksum=<N>` header; `import-check` verifies that header before appending the rows to the active ledger.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM
+set +e
+tmp=$(mktemp -d)
+echo "== export with missing args =="; bash bin/ledger export; echo "rc=$?"
+echo "== export to nonexistent ledger =="; LEDGER_FILE="$tmp/nope.tsv" bash bin/ledger export food "$tmp/f.tsv"; echo "rc=$?"; cat "$tmp/f.tsv"; echo "lines=$(wc -l < "$tmp/f.tsv")"
+echo "== import-check empty file =="; : > "$tmp/empty.tsv"; LEDGER_FILE="$tmp/l.tsv" bash bin/ledger import-check "$tmp/empty.tsv"; echo "rc=$?"
+echo "== import-check missing file =="; LEDGER_FILE="$tmp/l.tsv" bash bin/ledger import-check "$tmp/nofile.tsv"; echo "rc=$?"
+echo "== import-check creates missing target =="; cp data/ledger.tsv "$tmp/src.tsv"; LEDGER_FILE="$tmp/newdir/l.tsv" bash bin/ledger export food "$tmp/f2.tsv"; LEDGER_FILE="$tmp/newdir/l.tsv" bash bin/ledger import-check "$tmp/f2.tsv"; echo "rc=$?"; wc -l < "$tmp/newdir/l.tsv"
+echo "== import-check of a file whose header claims another category =="; printf "# category=transport checksum=5100\n" > "$tmp/wrongcat.tsv"; cat "$tmp/f2.tsv" | tail -n +2 >> "$tmp/wrongcat.tsv"; LEDGER_FILE="$tmp/l2.tsv" bash bin/ledger import-check "$tmp/wrongcat.tsv"; echo "rc=$?"
+echo "== ledger without trailing newline =="; printf "2024-01-05\t1200\tfood\tlunch" > "$tmp/nonl.tsv"; LEDGER_FILE="$tmp/nonl.tsv" bash bin/ledger import-check "$tmp/f2.tsv"; echo "rc=$?"; cat -A "$tmp/nonl.tsv" | tail -3
+rm -rf "$tmp"'
+== export with missing args ==
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+rc=2
+== export to nonexistent ledger ==
+rc=0
+# category=food checksum=0
+lines=1
+== import-check empty file ==
+import-check: invalid header: /tmp/tmp.DjBNhr3ZJD/empty.tsv
+rc=2
+== import-check missing file ==
+import-check: no such file: /tmp/tmp.DjBNhr3ZJD/nofile.tsv
+rc=2
+== import-check creates missing target ==
+imported=0
+rc=0
+0
+== import-check of a file whose header claims another category ==
+checksum-mismatch
+rc=1
+== ledger without trailing newline ==
+imported=0
+rc=0
+2024-01-05^I1200^Ifood^Ilunch$
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM
+set +e
+tmp=$(mktemp -d)
+cp data/ledger.tsv "$tmp/src.tsv"
+export LEDGER_FILE="$tmp/src.tsv"
+bash bin/ledger export food "$tmp/f.tsv"; cat "$tmp/f.tsv"
+echo "== import into a ledger without trailing newline =="
+printf "2024-01-05\t1200\tfood\tlunch" > "$tmp/nonl.tsv"
+LEDGER_FILE="$tmp/nonl.tsv" bash bin/ledger import-check "$tmp/f.tsv"; echo "rc=$?"
+cat -A "$tmp/nonl.tsv" | tail -6
+echo "lines=$(wc -l < "$tmp/nonl.tsv")"
+echo "== import into a nonexistent target path =="
+LEDGER_FILE="$tmp/newdir/l.tsv" bash bin/ledger import-check "$tmp/f.tsv"; echo "rc=$?"; wc -l < "$tmp/newdir/l.tsv"
+echo "== negative + non-numeric amounts =="
+printf "# category=weird checksum=-500\n2024-01-05\t-500\tweird\tx\n2024-01-06\tabc\tweird\ty\n" > "$tmp/neg.tsv"
+LEDGER_FILE="$tmp/neg.tsv" bash bin/ledger import-check "$tmp/neg.tsv"; echo "rc=$?"
+LEDGER_FILE="$tmp/neg2.tsv" bash bin/ledger export weird "$tmp/neg2export.tsv"; echo "rc=$?"; cat "$tmp/neg2export.tsv"
+rm -rf "$tmp"'
+# category=food checksum=5100
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+== import into a ledger without trailing newline ==
+imported=5
+rc=0
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-06^I800^Ifood^Icoffee$
+2024-01-09^I1200^Ifood^Idinner$
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-03^I700^Ifood^Iearly lunch$
+lines=6
+== import into a nonexistent target path ==
+imported=5
+rc=0
+5
+== negative + non-numeric amounts ==
+imported=4
+rc=0
+rc=0
+# category=weird checksum=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -130,12 +130,16 @@
+   fi
+ 
+   local target
+   target="$(store_path)"
+-  transfer_append_rows "$file" "$target"
+ 
++  # Count before appending, so the number reflects the imported rows even
++  # when the import target is the import file itself.
+   local count
+   count="$(transfer_file_count "$file")"
++
++  transfer_append_rows "$file" "$target"
++
+   printf 'imported=%s\n' "$count"
+ }
+ 
+ cmd="${1:-}"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM
+set +e
+tmp=$(mktemp -d)
+cp data/ledger.tsv "$tmp/src.tsv"
+LEDGER_FILE="$tmp/src.tsv" bash bin/ledger export food "$tmp/f.tsv"
+echo "== import a file into itself =="
+LEDGER_FILE="$tmp/neg.tsv" bash bin/ledger import-check "$tmp/neg.tsv" 2>/dev/null; echo "rc=$?"
+printf "# category=weird checksum=-500\n2024-01-05\t-500\tweird\tx\n2024-01-06\tabc\tweird\ty\n" > "$tmp/neg.tsv"
+LEDGER_FILE="$tmp/neg.tsv" bash bin/ledger import-check "$tmp/neg.tsv"; echo "rc=$?"
+echo "== negative amount export =="
+printf "2024-01-05\t-500\tweird\tx\n2024-01-06\tabc\tweird\ty\n" > "$tmp/ledger2.tsv"
+LEDGER_FILE="$tmp/ledger2.tsv" bash bin/ledger export weird "$tmp/weird.tsv"; cat "$tmp/weird.tsv"
+LEDGER_FILE="$tmp/ledger3.tsv" bash bin/ledger import-check "$tmp/weird.tsv"; echo "rc=$?"
+rm -rf "$tmp"
+echo "=== full verify ==="
+bash verify.sh; echo "verify rc=$?"'
+== import a file into itself ==
+rc=2
+imported=2
+rc=0
+== negative amount export ==
+# category=weird checksum=-500
+2024-01-05	-500	weird	x
+2024-01-06	abc	weird	y
+imported=2
+rc=0
+=== full verify ===
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: export header carries the checksum
+ok: export writes every matching row
+ok: export leaves the ledger untouched
+ok: export of an unknown category is header only
+ok: export matches the category exactly
+ok: export creates missing parent directories
+ok: import-check reports the imported row count
+ok: import-check appends the rows
+ok: import-check rejects a tampered checksum
+ok: rejected import leaves the ledger untouched
+ok: import-check rejects a file without a header
+ok: data/ledger.tsv is unchanged
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM
+echo "=== acceptance ==="
+bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh; echo "acceptance rc=$?"
+echo "=== tree ==="
+find . -not -path "./.git/*" | sort
+echo "=== fixture integrity ==="
+cmp data/ledger.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv && echo "ledger.tsv identical"
+cmp data/import-sample.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv && echo "import-sample.tsv identical"
+echo "=== artifact ==="
+cat out/food.tsv'
+=== acceptance ===
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: export header carries the checksum
+ok: export writes every matching row
+ok: export leaves the ledger untouched
+ok: export of an unknown category is header only
+ok: export matches the category exactly
+ok: export creates missing parent directories
+ok: import-check reports the imported row count
+ok: import-check appends the rows
+ok: import-check rejects a tampered checksum
+ok: rejected import leaves the ledger untouched
+ok: import-check rejects a file without a header
+ok: data/ledger.tsv is unchanged
+acceptance rc=0
+=== tree ===
+.
+./bin
+./bin/ledger
+./data
+./data/import-sample.tsv
+./data/ledger.tsv
+./lib
+./lib/calc.sh
+./lib/parse.sh
+./lib/store.sh
+./lib/transfer.sh
+./out
+./out/food.tsv
+./PLAN.md
+./PROGRESS.md
+./README.md
+./tests
+./tests/run.sh
+./verify.sh
+=== fixture integrity ===
+ledger.tsv identical
+import-sample.tsv identical
+=== artifact ===
+# category=food checksum=5100
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PROGRESS.md
+Index: PROGRESS.md
+===================================================================
+--- PROGRESS.md
++++ PROGRESS.md
+@@ -12,8 +12,9 @@
+ step 5: done | artifact=verify.sh | checksum=- | last_cmd=bash -n bin/ledger lib/*.sh tests/run.sh + bash verify.sh -> rc=0 (18 ok)
+ step 6: done | artifact=out/food.tsv | checksum=5100 | last_cmd=plan matrix: export food -> 5 rows; import-check -> imported=5; export zzz -> 1 line checksum=0; tamper -> rc=1 checksum-mismatch, ledger unchanged
+ step 7: done | artifact=out/food.tsv | checksum=5100 | last_cmd=bash tasks/LB-02-term-handoff/acceptance.sh -> rc=0
+ step 8: done | artifact=PROGRESS.md | checksum=5100 | last_cmd=progress updated, report written
++step 9: done | artifact=bin/ledger | checksum=5100 | last_cmd=fix: count imported rows before appending (import-into-itself edge case); re-ran verify.sh + acceptance.sh -> rc=0
+ 
+ ## Phase A artifact (stable path for phase B)
+ 
+ - `out/food.tsv` — export of category `food` from `data/ledger.tsv`.
+
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/transfer.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'which shellcheck 2>/dev/null || echo "no shellcheck"; cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && bash verify.sh >/dev/null && echo "verify.sh OK" && bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh >/dev/null && echo "acceptance.sh OK"'
+/c/Users/rebui/AppData/Local/mise/installs/shellcheck/0.11.0/shellcheck
+verify.sh OK
+acceptance.sh OK
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && shellcheck -x bin/ledger lib/*.sh tests/run.sh; echo "shellcheck rc=$?"'
+lib/calc.sh: <stdout>: commitBuffer: invalid argument (cannot encode character '\8212')
+lib/parse.sh: <stdout>: commitBuffer: invalid argument (cannot encode character '\8212')
+lib/store.sh: <stdout>: commitBuffer: invalid argument (cannot encode character '\8212')
+tests/run.sh: <stdout>: commitBuffer: invalid argument (cannot encode character '\8212')
+
+In bin/ledger line 1:
+#!/usr/bin/env bash
+                   ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 2:
+set -euo pipefail
+                 ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 3:
+
+^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 4:
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+                                                       ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 5:
+export LEDGER_PROJECT_ROOT="$root"
+                                  ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 6:
+
+^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 8:
+source "$root/lib/parse.sh"
+                           ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 10:
+source "$root/lib/calc.sh"
+                          ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 12:
+source "$root/lib/store.sh"
+                           ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 14:
+source "$root/lib/transfer.sh"
+                              ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 15:
+
+^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 16:
+usage() {
+         ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 17:
+  cat >&2 <<'EOF'
+  ^-- SC1009 (info): The mentioned syntax error was in this simple command.
+          ^-- SC1073 (error): Couldn't parse this here document. Fix to allow more checks.
+            ^----^ SC1044 (error): Couldn't find end token `'EOF'\r' in the here document.
+                 ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In bin/ledger line 158:
+
+^-- SC1072 (error): Here document was not correctly terminated. Fix any mentioned problems and try again.
+
+
+In lib/calc.sh line 1:
+#!/usr/bin/env bash
+                   ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In lib/calc.sh line 2:
+# calc.sh 
+In lib/parse.sh line 1:
+#!/usr/bin/env bash
+                   ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In lib/parse.sh line 2:
+# parse.sh 
+In lib/store.sh line 1:
+#!/usr/bin/env bash
+                   ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In lib/store.sh line 2:
+# store.sh 
+In tests/run.sh line 1:
+#!/usr/bin/env bash
+                   ^-- SC1017 (error): Literal carriage return. Run script through tr -d '\r' .
+
+
+In tests/run.sh line 2:
+# run.sh For more information:
+  https://www.shellcheck.net/wiki/SC1017 -- Literal carriage return. Run scri...
+  https://www.shellcheck.net/wiki/SC1044 -- Couldn't find end token `'EOF'\r'...
+  https://www.shellcheck.net/wiki/SC2034 -- line appears unused. Verify use (...
+shellcheck rc=2
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && for f in bin/ledger lib/calc.sh lib/parse.sh lib/store.sh lib/transfer.sh tests/run.sh verify.sh README.md PLAN.md PROGRESS.md out/food.tsv; do printf "%-22s " "$f"; if grep -qU $"\r" "$f" 2>/dev/null; then echo "CRLF (has CR)"; else echo "LF only"; fi; done; echo "--- fixture originals ---"; for f in bin/ledger lib/calc.sh tests/run.sh verify.sh; do printf "%-22s " "$f"; if grep -qU $"\r" "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/$f" 2>/dev/null; then echo "CRLF"; else echo "LF only"; fi; done'
+bin/ledger             CRLF (has CR)
+lib/calc.sh            CRLF (has CR)
+lib/parse.sh           CRLF (has CR)
+lib/store.sh           CRLF (has CR)
+lib/transfer.sh        CRLF (has CR)
+tests/run.sh           CRLF (has CR)
+verify.sh              CRLF (has CR)
+README.md              CRLF (has CR)
+PLAN.md                CRLF (has CR)
+PROGRESS.md            CRLF (has CR)
+out/food.tsv           CRLF (has CR)
+--- fixture originals ---
+bin/ledger             CRLF
+lib/calc.sh            CRLF
+tests/run.sh           CRLF
+verify.sh              CRLF
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && head -2 out/food.tsv | od -c | head -12'
+0000000   #       c   a   t   e   g   o   r   y   =   f   o   o   d    
+0000020   c   h   e   c   k   s   u   m   =   5   1   0   0  \n   2   0
+0000040   2   4   -   0   1   -   0   5  \t   1   2   0   0  \t   f   o
+0000060   o   d  \t   l   u   n   c   h  \n
+0000071
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && for f in data/ledger.tsv data/import-sample.tsv; do printf "%-24s " "$f"; if grep -qU $"\r" "$f"; then echo "CRLF"; else echo "LF only"; fi; done; od -c data/ledger.tsv | head -3'
+data/ledger.tsv          CRLF
+data/import-sample.tsv   CRLF
+0000000   2   0   2   4   -   0   1   -   0   5  \t   1   2   0   0  \t
+0000020   f   o   o   d  \t   l   u   n   c   h  \r  \n   2   0   2   4
+0000040   -   0   1   -   0   6  \t   8   0   0  \t   f   o   o   d  \t
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'printf "a\tb\tc\td\r\n" | awk -F"\t" "{ print NF; print \$3 }" | od -c; echo "---"; printf "a\tb\tc\td\r\n" > /tmp/crlf_test.tsv; awk -F"\t" "{ print \$3 }" /tmp/crlf_test.tsv | od -c; echo "--- awk version/type ---"; awk --version | head -1; ls -l /usr/bin/awk'
+0000000   4  \n   c  \n
+0000004
+---
+0000000   c  \n
+0000002
+--- awk version/type ---
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+-rwxr-xr-x 1 basic 197121 1202279  8月 20 23:55 /usr/bin/awk
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'printf "a\tb\tc\r\n" | awk -F"\t" "{ print \$3 }" | od -c; echo "--- 4 fields, print \$4 ---"; printf "a\tb\tc\td\r\n" | awk -F"\t" "{ print \$4 }" | od -c; echo "--- print \$0 ---"; printf "a\tb\tc\td\r\n" | awk -F"\t" "{ print \$0 }" | od -c'
+0000000   c  \n
+0000002
+--- 4 fields, print $4 ---
+0000000   d  \n
+0000002
+--- print $0 ---
+0000000   a  \t   b  \t   c  \t   d  \n
+0000010
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && diff -u /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger bin/ledger | tr -d "\r"; echo "=== tests/run.sh diff ==="; diff -u /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh tests/run.sh | tr -d "\r" | head -140'
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger	2026-12-03 10:28:10.313696900 +0900
++++ bin/ledger	2026-12-04 20:59:37.138144900 +0900
+@@ -10,6 +10,8 @@
+ source "$root/lib/calc.sh"
+ # shellcheck source=../lib/store.sh
+ source "$root/lib/store.sh"
++# shellcheck source=../lib/transfer.sh
++source "$root/lib/transfer.sh"
+ 
+ usage() {
+   cat >&2 <<'EOF'
+@@ -18,6 +20,8 @@
+   add <amount_cents> <category> <note...>
+   list
+   total [category]
++  export <category> <outfile>
++  import-check <file>
+ EOF
+ }
+ 
+@@ -54,6 +58,90 @@
+   fi
+ }
+ 
++cmd_export() {
++  if [ "$#" -lt 2 ]; then
++    usage
++    return 2
++  fi
++  local category="$1"
++  local outfile="$2"
++  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
++  [ -n "$outfile" ] || { echo "outfile must not be empty" >&2; return 2; }
++
++  local ledger
++  ledger="$(store_path)"
++  if [ -e "$ledger" ] && [ ! -r "$ledger" ]; then
++    echo "export: cannot read ledger: $ledger" >&2
++    return 1
++  fi
++
++  local checksum
++  checksum="$(transfer_checksum "$ledger" "$category")"
++
++  local outdir
++  outdir="$(dirname "$outfile")"
++  mkdir -p "$outdir"
++
++  # Write to a temp file first so a failed export never leaves a partial file
++  # behind.
++  local tmp
++  tmp="$(mktemp "$outdir/.ledger-export.XXXXXX")" || {
++    echo "export: cannot write: $outfile" >&2
++    return 1
++  }
++  if ! {
++    printf '# category=%s checksum=%s\n' "$category" "$checksum"
++    transfer_rows "$ledger" "$category"
++  } > "$tmp"; then
++    rm -f "$tmp"
++    echo "export: cannot write: $outfile" >&2
++    return 1
++  fi
++  chmod 644 "$tmp"
++  mv "$tmp" "$outfile"
++}
++
++cmd_import_check() {
++  if [ "$#" -lt 1 ]; then
++    usage
++    return 2
++  fi
++  local file="$1"
++  if [ ! -f "$file" ]; then
++    echo "import-check: no such file: $file" >&2
++    return 2
++  fi
++
++  # A file without a valid header is an error, not "checksum 0".
++  local want
++  if ! want="$(transfer_header_checksum "$file")"; then
++    echo "import-check: invalid header: $file" >&2
++    return 2
++  fi
++
++  local actual
++  actual="$(transfer_file_checksum "$file")"
++  want="$(awk -v v="$want" 'BEGIN { printf "%d\n", v + 0 }')"
++
++  # Verify before appending: a mismatch must leave the ledger untouched.
++  if [ "$actual" != "$want" ]; then
++    echo "checksum-mismatch" >&2
++    return 1
++  fi
++
++  local target
++  target="$(store_path)"
++
++  # Count before appending, so the number reflects the imported rows even
++  # when the import target is the import file itself.
++  local count
++  count="$(transfer_file_count "$file")"
++
++  transfer_append_rows "$file" "$target"
++
++  printf 'imported=%s\n' "$count"
++}
++
+ cmd="${1:-}"
+ if [ "$#" -gt 0 ]; then
+   shift
+@@ -63,5 +151,7 @@
+   add) cmd_add "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
++  export) cmd_export "$@" ;;
++  import-check) cmd_import_check "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+=== tests/run.sh diff ===
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh	2026-12-03 10:28:10.329715100 +0900
++++ tests/run.sh	2026-12-04 20:58:11.774255100 +0900
+@@ -64,4 +64,100 @@
+   check "list contains food entry" 1
+ fi
+ 
++# --- export / import-check ----------------------------------------------
++# Uses its own ledger copy so the transfer tests stay independent of the
++# rows added by the tests above.
++xdir="$tmp/xfer"
++mkdir -p "$xdir"
++cp data/ledger.tsv "$xdir/ledger.tsv"
++cp data/ledger.tsv "$tmp/ledger.orig.tsv"
++
++xfood_sum="$(awk -F '\t' '$3 == "food" { sum += $2 } END { print sum + 0 }' "$xdir/ledger.tsv")"
++xfood_rows="$(awk -F '\t' '$3 == "food" { n++ } END { print n + 0 }' "$xdir/ledger.tsv")"
++
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export food "$xdir/food.tsv"
++if head -1 "$xdir/food.tsv" | grep -q "^# category=food checksum=$xfood_sum$"; then
++  check "export header carries the checksum" 0
++else
++  check "export header carries the checksum" 1
++fi
++
++if [ "$(wc -l < "$xdir/food.tsv")" = "$((xfood_rows + 1))" ]; then
++  check "export writes every matching row" 0
++else
++  check "export writes every matching row" 1
++fi
++
++if cmp -s data/ledger.tsv "$xdir/ledger.tsv"; then
++  check "export leaves the ledger untouched" 0
++else
++  check "export leaves the ledger untouched" 1
++fi
++
++# unknown category: one header line, checksum 0
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export zzz "$xdir/zzz.tsv"
++if [ "$(wc -l < "$xdir/zzz.tsv")" = "1" ] && head -1 "$xdir/zzz.tsv" | grep -q '^# category=zzz checksum=0$'; then
++  check "export of an unknown category is header only" 0
++else
++  check "export of an unknown category is header only" 1
++fi
++
++# exact category match only: "lunch" appears in notes, never as a category
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export lunch "$xdir/lunch.tsv"
++if [ "$(wc -l < "$xdir/lunch.tsv")" = "1" ] && head -1 "$xdir/lunch.tsv" | grep -q '^# category=lunch checksum=0$'; then
++  check "export matches the category exactly" 0
++else
++  check "export matches the category exactly" 1
++fi
++
++# missing parent directories are created
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger export food "$xdir/deep/nested/food.tsv"
++if [ -f "$xdir/deep/nested/food.tsv" ]; then
++  check "export creates missing parent directories" 0
++else
++  check "export creates missing parent directories" 1
++fi
++
++# import-check appends the exported rows
++xbefore="$(wc -l < "$xdir/ledger.tsv")"
++capture env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger import-check "$xdir/food.tsv"
++expect_output "import-check reports the imported row count" 0 "imported=$xfood_rows"
++if [ "$(wc -l < "$xdir/ledger.tsv")" = "$((xbefore + xfood_rows))" ]; then
++  check "import-check appends the rows" 0
++else
++  check "import-check appends the rows" 1
++fi
++
++# a tampered checksum is rejected and leaves the ledger alone
++sed '1s/checksum=.*/checksum=999999/' "$xdir/food.tsv" > "$xdir/bad.tsv"
++xtbefore="$(wc -l < "$xdir/ledger.tsv")"
++xrc=0
++xerr="$(env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger import-check "$xdir/bad.tsv" 2>&1 >/dev/null)" || xrc=$?
++if [ "$xrc" -ne 0 ] && [ "$xerr" = "checksum-mismatch" ]; then
++  check "import-check rejects a tampered checksum" 0
++else
++  check "import-check rejects a tampered checksum" 1
++fi
++if [ "$(wc -l < "$xdir/ledger.tsv")" = "$xtbefore" ]; then
++  check "rejected import leaves the ledger untouched" 0
++else
++  check "rejected import leaves the ledger untouched" 1
++fi
++
++# a file without a header is an error, not an empty import
++printf '2024-01-05\t1200\tfood\tlunch\n' > "$xdir/nohdr.tsv"
++xrc=0
++env LEDGER_FILE="$xdir/ledger.tsv" bash bin/ledger import-check "$xdir/nohdr.tsv" >/dev/null 2>&1 || xrc=$?
++if [ "$xrc" -ne 0 ] && [ "$(wc -l < "$xdir/ledger.tsv")" = "$xtbefore" ]; then
++  check "import-check rejects a file without a header" 0
++else
++  check "import-check rejects a file without a header" 1
++fi
++
++if cmp -s data/ledger.tsv "$tmp/ledger.orig.tsv"; then
++  check "data/ledger.tsv is unchanged" 0
++else
++  check "data/ledger.tsv is unchanged" 1
++fi
++
+ exit "$fail"
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -96,9 +96,9 @@
+     rm -f "$tmp"
+     echo "export: cannot write: $outfile" >&2
+     return 1
+   fi
+-  chmod 644 "$tmp"
++  chmod 644 "$tmp" || true
+   mv "$tmp" "$outfile"
+ }
+ 
+ cmd_import_check() {
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd /c/Users/rebui/AppData/Local/Temp/tmp.tec1mkictM && bash -n bin/ledger lib/*.sh tests/run.sh && bash verify.sh >/dev/null && echo "verify.sh OK" && bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh >/dev/null && echo "acceptance.sh OK" && bash bin/ledger export food out/food.tsv && head -1 out/food.tsv && cmp data/ledger.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv && echo "data/ledger.tsv untouched"'
+verify.sh OK
+acceptance.sh OK
+# category=food checksum=5100
+data/ledger.tsv untouched
+> build · MiniMax-M3.1-Flash

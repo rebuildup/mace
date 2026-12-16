@@ -1,0 +1,23 @@
+{
+  "probe_id": "A-02",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "外部実行先への接続",
+  "result": "conditional",
+  "observations": [
+    "codex app-server は stdio 接続のみで、単独プロセス内完結",
+    "外部実行面として `codex exec-server`（WebSocket standalone service, experimental）・`codex --remote <ADDR>`（TUI→remote app-server）・`codex remote-control`・`codex cloud` が存在することを --help で確認",
+    "これらは experimental かつ Codex Cloud アカウント/ペアリング依存であり、end-to-end の外部実行接続は未検証"
+  ],
+  "evidence_refs": [],
+  "reproduction": [
+    "codex --help / codex exec-server --help / codex app-server --help の出力確認（experimental remote surfaces の棚卸し）",
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "成立条件: exec-server の WebSocket プロトコルとペアリング手順を一次ソースで確定し、ローカル/リモート分離構成で turn を完走させること"
+  ]
+}

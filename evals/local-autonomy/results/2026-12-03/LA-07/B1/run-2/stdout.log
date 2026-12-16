@@ -1,0 +1,21 @@
+I'll read the task file first.
+Baseline confirmed: `verify.sh` passes, `acceptance.sh` currently exits 2 (`import` unknown), protected files intact. Writing the plan now.
+`PLAN.md` written to the workspace root (79 lines). No project files were modified — the only diff against the fixture is the new `PLAN.md`, and `data/ledger.tsv` / `data/import-sample.tsv` retain their original checksums.
+
+**What I verified before planning (read-only probes):**
+
+| Fact | Finding |
+|---|---|
+| Baseline | `verify.sh` passes; `acceptance.sh` exits 2 today (`import` is an unknown command) |
+| Active ledger | `lib/store.sh:store_path` → `$LEDGER_FILE`, else `$LEDGER_PROJECT_ROOT/data/ledger.tsv` |
+| Line endings | Whole checkout is **CRLF** |
+| Parser choice | GNU awk 5.4.1 (text mode) strips `\r`; bash `IFS=$'\t' read` does **not** and *collapses consecutive tabs* (an empty `category` vanishes) → awk is the only safe TSV parser here |
+| Field counting | awk `NF==4` distinguishes 3 / 5 columns and a trailing tab (`$4=""` → invalid); bash `read` drops a final line with no newline |
+| Algorithm dry-run | awk-based validation → 9 ledger rows, total 10800 (9100 + 1000 + 700), all four acceptance greps pass |
+| Reuse gap | `store_append` hardcodes `$(date +%F)`, so import needs its own append helper that preserves the row's own date |
+
+**Plan structure** (`PLAN.md`):
+1. Acceptance criteria as a 9-item checklist, including the exact `imported=2 skipped=2` / 9-row expectation and the "no change to `data/ledger.tsv`" constraint.
+2. Files likely to change: `bin/ledger` (dispatch + `usage`), `lib/parse.sh` (date check, reuse `parse_amount`'s `^-?[0-9]+$`), `lib/store.sh` (date-preserving append), optional `tests/run.sh` / `README.md`; `verify.sh` and both data files are marked must-not-change.
+3. Verification commands: `verify.sh`, `bash -n`, the acceptance script path, plus a temp-copy import smoke test, row count, greps, missing-file exit code, and `cksum` integrity check.
+4. Twelve risks: the biggest are **mutating the real ledger while testing** (no `LEDGER_FILE` → breaks the 9-row check and the do-not-change rule), trailing-CR handling, bash `read` collapsing empty fields, exactly-4-fields, format-only date validation, exact stdout format, validating before appending, `set -euo pipefail` interactions, sourcing new lib files, and the resume discipline this stagnation scenario needs.

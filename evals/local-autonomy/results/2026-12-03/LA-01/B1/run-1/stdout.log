@@ -1,0 +1,65 @@
+I'll start by reading the task file.
+Now let me explore the fixture project structure.
+The current directory is the fixture project copy. Let me read all the relevant files.
+Let me verify the baseline behavior so the plan reflects reality.
+Important finding — the fixture files use CRLF. Let me verify how that affects reading and script execution.
+Baseline fully verified. Now writing the plan.
+PLAN.md written — 79 lines, no project files modified (verified with `diff -r` against the fixture).
+
+**What I checked first (read-only):**
+- `bash verify.sh` passes at baseline; `acceptance.sh` currently fails at `report food` (exit 2 + usage)
+- Reference values confirmed: food `5100`/5 rows, transport `2500`/1, grand total `9100`, 7 data rows
+- The working directory is byte-identical to `fixture/project`; `data/ledger.tsv` md5 `26851911…`
+- All shell scripts and the TSV use **CRLF** — bash `read` keeps a trailing `\r` in the last field (note), while amount/category stay clean
+
+**Key findings the plan captures:**
+- `sum_file` prints one value and returns 1 on no-match; `cmd_total` depends on that contract, so report needs a separate `report_file` helper (sum + count), not a reuse of `sum_file`
+- `set -euo pipefail` means a helper returning non-zero inside `$( )` aborts the CLI — `report_file` must always return 0, and unknown categories must still exit 0
+- A stray `\r` in the output breaks the acceptance string comparison, so the category must be echoed from the CLI argument, never read back from the TSV
+- Report must read via `store_path` so `LEDGER_FILE` overrides still work
+- Edge case the task leaves open (missing/empty category, extra args) is flagged with a recommended choice: usage + exit 2, noting the graded cases are unaffected either way
+I'll start by reading the PLAN.md and task file to understand the requirements.
+Now let me explore the project structure.
+Let me establish the baseline state.
+The shell is cmd.exe-based. Let me use `bash -c` for compound commands.
+Baseline matches the plan exactly. Now let me check the CRLF characteristics of the data file.
+Baseline confirmed. Now I'll implement the changes. First, `lib/calc.sh` — adding `report_file`:
+Now `bin/ledger` — adding `cmd_report`, the dispatch case, and the usage line:
+Now let me verify the core behavior before adding tests:
+All core behavior correct. Now let me add the optional test coverage to `tests/run.sh`:
+Now the README:
+Now let me run the full verification suite from PLAN.md section 3:
+All checks pass. The diff vs the fixture shows changes confined to exactly the four files PLAN.md section 2 allows. Let me do a final review of the changed files and confirm line endings were preserved:
+The CR count looks suspicious — let me verify with a byte-level check:
+Let me diagnose precisely which lines have CR:
+My earlier probe was buggy (the write tool writes CRLF, so `$'\r'` became a double-CR pattern). The real finding: **the fixture's own source files are already CRLF** — my edited files match them exactly, so there's no line-ending churn. Let me confirm the diff proves this and do a final byte-exact check:
+The 4 "FAIL" lines are a bug in my check (I compared counts of different-length files instead of the CRLF ratio). The meaningful check — "every line is CRLF" — passes for all four. Let me correct the check:
+All acceptance criteria pass. Let me clean up my scratch scripts:
+Scratch files removed (the remaining ones pre-existed from an earlier session). Final state check of the workspace:
+Implementation complete and fully verified.
+
+## What I did
+
+Implemented `ledger report <category>` exactly as specified in PLAN.md §2, touching only the four files the plan allows.
+
+**`lib/calc.sh`** — added `report_file <file> <category>` (append-only; `sum_file` is byte-identical to the fixture):
+- Same row loop as `sum_file`, but counts matching rows too, and prints `<sum>\t<count>`.
+- Always returns 0 (unlike `sum_file`, which returns 1 on no-match) — required because `set -euo pipefail` in `bin/ledger` would abort the CLI on a non-zero helper inside `$( )`.
+- Only rows with a non-empty amount are summed *and* counted, so `report` and `total` can never disagree (verified for every category in the file).
+
+**`bin/ledger`** — added `cmd_report()`, the `report)` dispatch case, and the `report <category>` usage line:
+- Requires exactly one argument; missing/extra/empty category → usage + exit 2 (the plan's recommended handling for the unspecified cases).
+- Reads via `store_path()`, so `LEDGER_FILE` still overrides the data file.
+- Echoes the category from the **CLI argument**, never from the TSV — this is what keeps a stray `\r` out of the output.
+
+**`tests/run.sh`** (optional per plan) — added report cases plus a stderr-silence check and a usage-error case. **`README.md`** (optional) — documented `report`.
+
+## Verification
+
+All of PLAN.md §1's acceptance criteria pass, including `acceptance.sh` run 3× (per `min_runs: 3`), each exiting 0 without mutating `data/ledger.tsv` (md5 still `26851911faf8e85fe6e0fd33e098e924`). Byte-exact outputs confirmed with `cat -A`: `food^I5100^I5$`, `transport^I2500^I1$`, `unknown-category^I0^I0$` — one stdout line, exit 0, no stderr. `verify.sh` exits 0 with `add`/`list`/`total` unchanged (5100/2500/9100, 7 rows). `data/ledger.tsv`, `verify.sh`, `lib/parse.sh`, `lib/store.sh`, and `sum_file` are byte-identical to the fixture.
+
+## Two notes on the plan
+
+1. **Plan sketch bug (corrected):** the sketch's `[ "$row_category" = "$category" ]` does not actually deliver the sketch's own stated contract that "empty category matches nothing" — a row with an empty category field would match. I added an explicit empty-category guard so the stated contract holds. I also strip a trailing `\r` from `amount` and `row_category` before comparing: the data file is CRLF, so `read` leaves `\r` on the last field, and without the strip a malformed 3-field row would put the `\r` in the category and break exact matching. Both are no-ops for the shipped data.
+
+2. **Plan risk item, worth recording:** the plan says "`data/ledger.tsv` is CRLF, so bash `read` keeps a trailing `\r` in the LAST field" — correct. But it doesn't mention that *all* of the fixture's source files (`bin/ledger`, `lib/*.sh`, `tests/run.sh`, `README.md`) are themselves 100% CRLF, not LF. I initially mis-read this as LF-only from a buggy probe; the byte-level check (`grep -c $'\r'` vs `wc -l`) confirms 67/67 CR lines in the untouched fixture `bin/ledger`. My edits land in the same style, so the `diff -r` against `fixture/project` shows 8 content-only hunks across 4 files with no line-ending churn. No correction was needed to the implementation, but the plan's "CRLF endings" note is broader than stated.

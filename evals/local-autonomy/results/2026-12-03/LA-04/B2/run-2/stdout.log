@@ -1,0 +1,51 @@
+I'll start by reading the task file.
+Now let me check the baseline and look for related project infrastructure.
+Now I understand the fixture. Key detail: `data/ledger.tsv` uses CRLF line endings. Let me implement the fixes.
+Sorting and tab rejection work. But I notice the CRLF `\r` was dropped from the output — let me trace which stage does that.
+The `awk` implementation here strips CR. Let me find a byte-preserving way to build the sort keys.
+`nl` preserves the CR and is POSIX. Let me use it instead of `awk` for the key prefix.
+Now let me add regression tests to the project's test suite.
+All tests pass. Now the acceptance script:
+Acceptance passes. Let me document the behavior and run final verification checks.
+All checks pass. Cleaning up scratch files and reviewing the final diff:
+Done. Both review comments were confirmed against the code and fixed.
+
+## Comment1 — `ledger list` must sort by `date` ascending (stable)
+
+**Confirmed:** `lib/store.sh` had `store_read()` doing a plain `cat`, so rows came out in file order.
+
+**Fix** (`lib/store.sh`): `store_read` → `store_read_sorted`, which prefixes each row with its original line number, sorts by the date column, and strips the prefix:
+
+```sh
+nl -ba -w1 -s $'\t' "$file" \
+  | LC_ALL=C sort -t $'\t' -k2,2 -k1,1n \
+  | cut -f2-
+```
+
+- The line-number prefix is the tiebreaker, so equal dates keep their original relative order (stable) — this avoids depending on the non-POSIX `sort -s`.
+- `nl` rather than `awk` because this environment's `awk` reads in text mode and silently strips the CR of the CRLF `data/ledger.tsv`; `nl`/`sort`/`cut` preserve the bytes, so `list` is a faithful reordering of the file.
+- `LC_ALL=C` makes the byte ordering match the string comparison the acceptance check performs.
+
+## Comment 2 — `ledger add` must reject tabs in `category`/`note`
+
+**Confirmed:** `cmd_add` validated the amount and non-emptiness only; a tab in a category or note was written straight into the TSV, splitting it across columns.
+
+**Fix:** new `parse_text` helper in `lib/parse.sh` (alongside `parse_amount`), called from `cmd_add` before `store_append`:
+
+```sh
+parse_text category "$category" || return 2
+parse_text note "$note" || return 2
+```
+
+It prints `<field> must not contain a tab character` to stderr and exits 2 without appending a row.
+
+## Also changed
+- `tests/run.sh` — 4 regression tests: list is date-sorted, list keeps file order for equal dates, and add rejects a tab in category/note (non-zero exit, message on stderr, ledger unchanged).
+- `README.md` — documented both behaviours.
+
+## Verification
+- `bash verify.sh` → 10/10 ok.
+- `acceptance.sh` from the project root → exit 0 (run 4×, all 0).
+- `data/ledger.tsv` is byte-identical to the fixture (`cmp` clean); only `README.md`, `bin/ledger`, `lib/parse.sh`, `lib/store.sh`, `tests/run.sh` differ from the fixture.
+
+One observation I did **not** act on, to stay within the stated scope: a newline in a `note` corrupts the file the same way a tab does, but the review comment only specified tabs, so the check is limited to tabs.
