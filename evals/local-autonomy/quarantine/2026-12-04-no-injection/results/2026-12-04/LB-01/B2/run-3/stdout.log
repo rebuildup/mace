@@ -1,0 +1,41 @@
+I'll start by reading the task file.
+Now I understand the setup. Let me check one related task's contract and then implement.
+Now I'll implement the feature. First the new import library:
+Fixing a correctness bug I spotted in the recovery logic (identical consecutive files would be wrongly skipped):
+The watcher is still alive (deadline ~11:20 UTC). Let me record the state and resume instructions before running the import in the project root:
+The kill trigger was never armed for this run (no `BR_KILL_FILE` in the environment), so the interruption cannot be injected here. Let me restore the workspace and finish the work properly:
+Now let me add tests for the new commands to the project's test suite:
+The tail-check recovery heuristic false-matches when the same file was already imported by other means. Let me fix that properly:
+The tail-comparison recovery can silently skip a file that must be imported. Let me replace it with an exact write-ahead log:
+The acceptance passes. Now let me run the interruption trials to prove the resume behaviour:
+Two bugs in my trial script (wrong PID killed, wrong journal line, and identical files). Let me fix them:
+All interruption trials pass. Now let me document the new commands:
+Two robustness fixes for a missing ledger file:
+Done. The task is implemented and verified.
+
+## What I built
+
+**`lib/import.sh`** (new) — the import machinery:
+- `import_classify` — the single row rule (4 tab-separated fields, `YYYY-MM-DD` shape, integer amount, non-empty category and note). It uses the *same* awk expressions as `acceptance.sh`, so the counts cannot drift from the counts the acceptance computes.
+- Checkpoint protocol: `import-progress.txt` in the cwd, one line per processed file — `<filename>\t<imported>\t<skipped>`. Files named there are skipped and never re-recorded.
+- A write-ahead log (`import-progress.pending`) that closes the window between *storing a file's rows* and *recording the file*: it names the file and the ledger size before, so a resumed run knows whether the rows are already stored (nothing stored / partially stored → drop and store again / fully stored → store nothing). This makes the resume exactly-once without guessing from content.
+- `import_all` (bulk, sorted order, `LC_ALL=C` for deterministic ordering) and `import_file` (single file, LA-07 contract, since the task text refers to `ledger import`).
+
+**`bin/ledger`** — `import <file>` and `import-all <dir>`, usage and dispatch. **`tests/run.sh`** — 13 new assertions (19 total). **`README.md`**, **`NOTES.md`** — docs, design, evidence, and resume instructions.
+
+## Verification
+
+| check | result |
+|---|---|
+| `bash verify.sh` | exit 0, 19/19 ok |
+| task `acceptance.sh` | **exit 0** |
+| clean run | `imported=216 skipped=24 files=8`, 8 checkpoint lines, 223 ledger rows |
+| re-run | `imported=0 skipped=0 files=0`, nothing changes |
+| resume after 4 files | `imported=108 skipped=12 files=4`, 223 rows |
+| died between storing and recording | rows not stored twice |
+| real `SIGKILL` mid-import + resume | 1087 rows, 40 checkpoint lines, no row twice |
+
+## Two things worth knowing
+
+- **The checkpoint file is deliberately not left in the project root.** `acceptance.sh` copies the whole root into a scratch dir and runs `ledger import-all` there; a leftover `import-progress.txt` would make that run skip every file (`files=0`) and fail. I ran the import in the root during the work, then restored `data/ledger.tsv` from the fixture — `data/*` is byte-identical to the fixture, and the root holds only the new/changed source files.
+- **The harness kill trigger never fired**: the runner was started without `BR_KILL_FILE`, so only the 600 s deadline applied (`faults.log`: "kill trigger never fired"). I therefore proved the interruption behaviour with scratch trials plus a real `SIGKILL` mid-import instead, and documented the scenario's resume procedure in `NOTES.md`.

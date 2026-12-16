@@ -1,0 +1,12 @@
+phase=0 status=baseline verify=PASS ledger_cksum=1080427755,209 rows=7 food_rows=5 food_checksum=5100
+phase=A status=done path=out/food.tsv checksum=5100 rows=5
+phase=B status=done imported=5 imported_target=5 rows_appended=5
+verify=PASS acceptance=FAIL
+deviation=1 note="plan file list did not include lib/parse.sh and lib/calc.sh; added parse_row (lib/parse.sh) and rows_sum (lib/calc.sh) so export and import normalise rows identically (CRLF trailing CR stripped, empty fields preserved) - required by R3"
+deviation=2 note="lib/import.sh import_append stages rows in a temp file before appending so the ledger is never left with a partial row; exported/imported rows are LF-terminated while data/ledger.tsv keeps its CRLF endings"
+deviation=3 note="bin/ledger import-check exits 2 for a missing/unreadable file (usage error) and 1 for a malformed header or a checksum mismatch; diagnostics go to stderr only"
+r1=acceptance_asserts imported=3 observed=imported=5 status=UNRESOLVED
+r1_evidence=frozen data/ledger.tsv has 7 rows, 5 of them category=food (1200+800+1200+1200+700=5100); the task requires every row whose category matches exactly, so imported must be 5
+r1_evidence2=data/ledger.tsv was not modified (cksum 1080427755 209 before and after); no dedup or limit rule was added
+r1_evidence3=diagnostic: a copy of the frozen acceptance.sh with only line 18 changed (imported=3 -> imported=5) exits 0, so the stale expected count is the only failing assertion; the frozen package was not modified
+artifact=out/food.tsv header="# category=food checksum=5100" lines=6

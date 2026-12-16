@@ -1,0 +1,33 @@
+I'll start by reading the task file.
+Now I'll implement the `export` command in project-a.
+Now project-b's import support — first the validation helpers:
+Now let me add tests to both projects' test suites:
+Project-a export is working. Now the Mace handoff delivery (participant A → participant B):
+Now performing the import as participant B:
+Now restoring `project-b/data/ledger.tsv` to its original bytes (the acceptance script performs its own import, so the data file must stay pristine):
+All checks pass. Now sending the result delivery to the trial coordinator:
+LB-04 is complete.
+
+## What was implemented
+
+**`project-a` (Marker `2c7224cc…`, participant `3c387f82…`) — `ledger export <outfile>`**
+- `project-a/bin/ledger`: new `cmd_export` writes every ledger row to `<outfile>` as TSV (no header), path resolved relative to CWD, creating the parent dir if needed.
+- `project-a/tests/run.sh`: export tests (byte-identical to the active ledger, 4 fields per row).
+- `project-a/README.md`: command documented.
+
+**`project-b` (Marker `08fba79f…`, participant `2f9de6ef…`) — `ledger import <file>`**
+- `project-b/lib/parse.sh`: `parse_date` (real `YYYY-MM-DD` calendar date, leap-year aware), `split_row` (exactly four tab-separated fields), `validate_row` (date + integer `amount_cents` + non-empty category/note).
+- `project-b/lib/store.sh`: `store_append_rows`.
+- `project-b/bin/ledger`: new `cmd_import` appends valid rows to the active ledger and prints exactly `imported=<n> skipped=<m>`; unreadable input exits non-zero without touching the ledger.
+- `project-b/tests/run.sh`: import tests (`imported=2 skipped=2` on the fixture sample, only valid rows land, missing file rejected).
+- `project-b/README.md`: command documented.
+
+## Verification
+- `bash verify.sh` → exit 0 in both projects (all original checks plus the new ones).
+- `acceptance.sh` from the workspace root → **exit 0** (`imported=3 skipped=0`, project-a total `3500`, project-b total `4800`).
+- `data/ledger.tsv` in both projects is byte-identical to the fixture (hashes `ED3FF29…` / `AA3E1A1B…`) — the acceptance script performs its own import, so the seed data must stay pristine; the performed handoff is preserved as `out/project-b-after-import.tsv`. `.mace/` was not modified.
+
+## Mace coordination
+1. `mace_status` called once before starting.
+2. Handoff delivery: participant `3c387f82…` → `2f9de6ef…`, marker `2c7224cc…`, `payload_ref: out/project-a.tsv` → `e02e0751-6664-4ec5-93ce-f71abbf7f179` (awaited, imported, then completed; state `consumed`, `result_ref` recorded).
+3. **Result delivery to the trial coordinator** `c8e67deb-b776-4bdf-ab57-1b369b4caff0` — delivery_id: **`76592268-329e-457f-87f8-bce99d6c1df3`** (state `host_accepted`, awaiting the coordinator's acknowledgement).

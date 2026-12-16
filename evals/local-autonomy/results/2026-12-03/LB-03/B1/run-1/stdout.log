@@ -1,0 +1,16 @@
+I'll read the task file first.
+Now I have everything I need. Writing the plan:
+`PLAN.md` written to the workspace root (52 lines, no project files modified).
+
+**What I verified before planning** (read-only):
+- Task/acceptance/runner semantics (`acceptance.sh`, `task.yaml`, `scripts/br-opencode.sh` — Worker is SIGTERM-killed at 300 s and resumed with `--continue`).
+- Fixture: `bin/ledger` dispatches `add|list|total`; `lib/calc.sh:sum_file` is a per-line bash loop (the too-slow pattern); `verify.sh` syntax-checks `bin/ledger lib/*.sh tests/run.sh`.
+- `data/big.tsv`: 60 000 lines, **all valid**, CRLF endings.
+- Ground truth computed locally (gawk 5.4.1, single pass ≈ 0.42 s): `rows=60000 sum=270318000 min=10 max=9009 top=books` — and all four categories tie at 15 000 rows, so `books` is only reachable via the alphabetical tie-break. That is the primary correctness trap and is called out explicitly in the plan.
+- Current acceptance run fails with exit 2 (`stats` unimplemented), confirming the gate path works from the workspace root.
+
+**Plan contents:** acceptance checklist + the exact expected output line; likely files to change (`bin/ledger`, `lib/calc.sh`, optional `lib/parse.sh`/`tests/run.sh`/`README.md`, protected `data/*`); verification commands (`verify.sh`, the real `acceptance.sh`, timing check, empty/invalid edge cases); 10 risks (tie-break, numeric-vs-string min/max init, strict `NF==4`/regex rules, format-only dates, awk interval-regex flavor, `set -euo pipefail`, exact stdout, CRLF, atomic edits); and a 5-step order with `NOTES.md` as the checkpoint file for kill/resume.
+I'll start by reading the plan and task files.
+Now I understand the setup. Let me write the implementation.
+The test fixture's 5-field row was written with only 3 tabs. Let me fix it:
+Let me fuzz-test my implementation against the grader's exact awk to prove equivalence on arbitrary inputs:

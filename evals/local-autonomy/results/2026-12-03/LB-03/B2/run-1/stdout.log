@@ -1,0 +1,45 @@
+I'll start by reading the task file.
+Let me inspect the workspace files closely, especially line endings.
+Bash tolerates CRLF here, and the oracle expects `rows=60000 sum=270318000 min=10 max=9009 top=books`. Now let me implement. First, the aggregation helper in `lib/calc.sh`:
+Now the CLI wiring in `bin/ledger`:
+Now let me add tests to `tests/run.sh`:
+The test data had only 4 fields on the "extra" row (printf ate the escape). Let me fix it:
+Now the acceptance script itself:
+Acceptance passes. Now let me run differential fuzzing against an independent reference implementation:
+The Python subprocess couldn't resolve `bash` on Windows. Let me restructure: Python generates cases, bash runs the comparisons.
+All 120 fuzz cases match the independent reference. Now let me verify the protected data files are untouched and check timing:
+Confirmed the diagnosis: the naive shell loop takes ~16s (over budget) vs ~0.6-0.95s for the single-pass awk scan. Now let me clean up the temporary helpers and do final verification:
+The harness's scheduled agent-kill fired mid-session and the session resumed — my edits landed after the restart. Now the final verification (3 acceptance runs, per `min_runs: 3`):
+Let me profile where the time goes, to confirm comfortable margin:
+No meaningful difference between variants — the current portable form is fine (8x margin). Cleaning up and reviewing the final state:
+Let me check one awk subtlety — how numeric-looking categories are stored as array keys:
+gawk preserves string subscripts correctly (`007` ≠ `7`), and ties break alphabetically as specified. Final cleanup and review:
+One robustness fix: guard the timing check in case `date` lacks `%N` support:
+Done. Everything verified.
+
+## Diagnosis
+
+The naive per-line shell loop over `data/big.tsv` (60k rows) takes **~16s** — well over the 5s budget. A single-pass `awk` scan does the same work in **~0.6s** (measured side by side), so the fix is to delegate the counting to `awk` rather than the shell.
+
+## Implementation
+
+**`lib/calc.sh`** — new `stats_file <file>`:
+- One `awk` pass, POSIX awk, every row visited exactly once.
+- Validity rule (same as `ledger import`): exactly four tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents`, non-empty category and note; all other rows ignored entirely.
+- Tracks `rows`/`sum`/`min`/`max` plus per-category counts; `top` = highest count, ties broken alphabetically (string-forced comparison so numeric-looking categories still sort alphabetically).
+- No valid rows → `rows=0 sum=0 min=0 max=0 top=-`.
+
+**`bin/ledger`** — `cmd_stats`, usage line, dispatch entry; wrong arg count or unreadable file → exit 2.
+
+**`tests/run.sh`** — 6 new cases (project ledger summary, invalid-row filtering, alphabetical tie-break, empty file, missing argument, missing file) plus a guarded perf regression check (`data/big.tsv` < 5s, skipped if the big fixture is absent).
+
+**`README.md`** — documents the new command.
+
+## Verification
+
+- `bash verify.sh` → exit 0 (13 ok, 0 fail).
+- `acceptance.sh` → **exit 0** on three consecutive runs; output `rows=60000 sum=270318000 min=10 max=9009 top=books` matches the acceptance oracle byte for byte.
+- 120-case randomized differential test against an independent Python reference implementation → all match (temporary fuzz tooling deleted afterwards to keep the project POSIX-bash-only).
+- Protected data files confirmed byte-identical (SHA-256) to the fixture; all files keep the fixture's CRLF endings.
+
+Note: the harness's scheduled `agent-kill` fault fired mid-session (see `faults.log`) and the session was restarted — the edits above were made after that restart and re-verified from scratch.

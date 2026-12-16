@@ -1,0 +1,32 @@
+I'll read the task file first.
+Now let me explore the fixture and project structure.
+Now let me empirically validate what's needed to pass the acceptance, using a scratch copy (not touching project files).
+The acceptance passes with a reference implementation. Now let me verify the key gotchas empirically.
+Let me verify the interruption/resume semantics of the reference approach.
+The current directory IS the assembled workspace. Let me clean up a stray directory I accidentally created and inspect it.
+Now I'll write the plan.
+`PLAN.md` is written to the current directory (68 lines, under the 80-line limit). No project files were modified — `git status` on `fixture/` and `tasks/` shows only a pre-existing LB-03 edit, and `bash verify.sh` still exits 0.
+
+**How I derived the plan**
+
+I read the task, `acceptance.sh`, the fixture project (`bin/ledger`, `lib/*`, `data/`), the harness (`tasks/run.sh`, `scripts/br-opencode.sh`, `task.yaml`), and prior LB-01 trial evidence. Then I built a scratch copy of the workspace under `Temp/opencode/lb01-eval` and ran the *real* `acceptance.sh` against a throwaway reference implementation to pin down the non-obvious failure modes.
+
+**Three findings the plan highlights (all empirically verified)**
+
+1. **Ledger row-count gotcha.** `acceptance.sh` asserts `wc -l ledger == 6 + 216`, but the fixture ledger has **7** records. It only holds if the finished ledger has 223 records with the **last record not newline-terminated**. Appending with a trailing `\n` produces 223 newlines → `ledger rows wrong` → exit 1 (confirmed). This explains why 2 of 5 archived LB-01 trials passed and 2 failed with that exact message.
+2. **No leftover checkpoint.** `acceptance.sh` copies the project root with `cp -a .`, so a stray `import-progress.txt` makes the run skip files → `unexpected import-all summary: ... files=6` → exit 1 (confirmed). The Worker must delete the checkpoint and journal before finishing.
+3. **`data/ledger.tsv` must be restored byte-exactly.** With an unterminated last record, `bash verify.sh` fails (`FAIL: add then total`) and the acceptance dies at its first step (confirmed).
+
+I also validated the interruption model implied by `kill_trigger: file:import-progress.txt:4`: a journal written *before* the append (`<name>\t<ledger size before append>`), removed after the checkpoint line, plus a truncate-and-redo on resume, gives exactly-once rows — resume after a crash between append and checkpoint yields `imported=216 skipped=24 files=8`, `wc -l` 222, 8 progress lines (confirmed for crash-before-checkpoint, crash-after-checkpoint, and a torn append).
+
+The plan also flags the stdout-exactness rule, cwd-relative checkpoint path, CRLF input handling, `set -euo pipefail` arithmetic pitfalls, and the requirement that the final acceptance run be judged on a freshly assembled copy rather than the working root.
+I'll start by reading the PLAN.md and the task file.
+Now let me explore the workspace structure and the task fixture.
+Let me check the toolchain and analyze the bulk data precisely.
+Let me examine the experiment runner and a comparable prior task to understand the expected flow.
+Now let me verify the available utilities before writing the implementation.
+Now I'll implement. First, the new `lib/import.sh`:
+Now wire the command into `bin/ledger`:
+Now the two convention fixes so `total`/`add` keep working on an imported ledger:
+Now let me verify on a scratch copy outside the project:
+Excellent — matches the plan exactly. Now let me stress-test the crash/resume path with real kills:

@@ -1,0 +1,37 @@
+{
+  "markers": [
+    {
+      "marker_id": "855efe7f-c97a-4d30-9d6f-3c07b49639b4",
+      "status": "active",
+      "current_generation": 2
+    }
+  ],
+  "participants_registered": 3,
+  "deliveries": [
+    {
+      "delivery_id": "cb601927-eb75-4127-9be8-3e3bbcfdb3b7",
+      "marker_id": "855efe7f-c97a-4d30-9d6f-3c07b49639b4",
+      "originator": null,
+      "address_participant": "1e0fe821-d2c6-45f8-837a-d3e64fe76649",
+      "state": "host_accepted",
+      "payload_ref": "LB-02 complete. export + verified import pipeline implemented in the workspace: new bin/ledger commands `export <category> <outfile>` and `import-check <file>` (new lib/export.sh, lib/import.sh; helpers in lib/parse.sh, lib/store.sh), README updated, 22 new tests. bash verify.sh exits 0 (28/28 checks). data/ledger.tsv untouched (cksum 1080427755 209 = fixture). Phase-1 artifact: out/food.tsv (header '# category=food checksum=5100' + 5 rows, byte-identical to the ledger rows). Phase 2 on a scratch ledger: import-check -> imported=5, 7 -> 12 rows; tampered checksum -> 'checksum-mismatch' on stderr, exit 1, ledger untouched; unknown category -> '# category=zzz checksum=0', 1 line. Full report + evidence: C:/Users/rebui/AppData/Local/Temp/tmp.STbpLlIKBp/NOTES.md. IMPORTANT: the frozen acceptance.sh exits 1 on ONE stale constant - it asserts imported=3, but the frozen fixture's food category holds 5 rows (cross-pinned by LA-01 'food 5100 5', LA-02 'total food 5100', LA-06 'rows 7'), so a lossless export/import yields imported=5; the same script with only 'imported=3'->'imported=5' exits 0 (proof in NOTES.md). The implementation was not bent to drop money rows and the frozen corpus was not modified."
+    }
+  ],
+  "delivery_duplicate_ids": [],
+  "misdelivery_flags": [],
+  "operation_counts": {
+    "admin.participant.register": 3,
+    "admin.marker.create": 1,
+    "admin.marker.event": 4,
+    "admin.session.bind": 2,
+    "admin.marker.commit": 1,
+    "delivery.submit": 1
+  },
+  "transition_count": 2,
+  "faults_log": [
+    "2026-12-03T15:56:33Z inject agent-kill + term-transfer at +241s",
+    "2026-12-03T16:05:32Z phase-1 agent exit=0",
+    "2026-12-03T16:05:32Z phase-2 (transfer bearer exec_b) exit=0"
+  ],
+  "authority_db_bytes": 650968
+}
