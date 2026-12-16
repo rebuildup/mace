@@ -1,0 +1,621 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la
+[31;1mGet-ChildItem: [31;1m�p�����[�^�[�� 'la' �ƈ�v����p�����[�^�[��������܂���B[0m
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/
+[31;1mGet-ChildItem: [31;1m�p�����[�^�[�� 'la' �ƈ�v����p�����[�^�[��������܂���B[0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force | Format-Table Mode,Length,Name
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        bin
+d----        data
+d----        lib
+d----        tests
+-a--- 313    README.md
+-a--- 202    verify.sh
+[0m$ [0mGet-ChildItem -Force 'C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LB-02-term-handoff\' | Format-Table Mode,Length,Name
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+-a---   1265 acceptance.sh
+-a---   1276 task.md
+-a---    197 task.yaml
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Recurse -Force | Select-Object FullName,Length | Format-Table -AutoSize
+[32;1mFullName                                                               [0m[32;1m Length[0m
+[32;1m--------                                                               [0m [32;1m------[0m
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\bin                    
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\data                   
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\lib                    
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\tests                  
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\README.md              313
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\verify.sh              202
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\bin\ledger             1279
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\data\import-sample.tsv 140
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\data\ledger.tsv        209
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\lib\calc.sh            747
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\lib\parse.sh           180
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\lib\store.sh           584
+C:\Users\rebui\AppData\Local\Temp\tmp.IsUGdwmfZf\tests\run.sh           1705
+[0m$ [0mGet-Command bash -ErrorAction SilentlyContinue | Format-List Name,Source; Get-Command sh -ErrorAction SilentlyContinue | Format-List Name,Source; Get-Command wsl -ErrorAction SilentlyContinue | Format-List Name,Source
+[32;1mName   : [0mbash.exe
+[32;1mSource : [0mC:\Program Files\Git\usr\bin\bash.exe
+
+
+[32;1mName   : [0msh.exe
+[32;1mSource : [0mC:\Program Files\Git\usr\bin\sh.exe
+
+
+[32;1mName   : [0mwsl.exe
+[32;1mSource : [0mC:\Windows\system32\wsl.exe
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead README.md 
+[0m→ [0mRead verify.sh 
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead lib/calc.sh 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead tests/run.sh 
+[0m→ [0mRead data/ledger.tsv 
+[0m→ [0mRead data/import-sample.tsv 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && for f in data/ledger.tsv data/import-sample.tsv bin/ledger lib/*.sh tests/run.sh verify.sh README.md; do printf "%s: " "$f"; if grep -qU $"\r" "$f"; then echo "CRLF"; else echo "LF"; fi; done'
+data/ledger.tsv: CRLF
+data/import-sample.tsv: CRLF
+bin/ledger: CRLF
+lib/calc.sh: CRLF
+lib/parse.sh: CRLF
+lib/store.sh: CRLF
+tests/run.sh: CRLF
+verify.sh: CRLF
+README.md: CRLF
+[0m$ [0mbash -c 'diff -r /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && echo "IDENTICAL to fixture"'
+IDENTICAL to fixture
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && tail -c 40 data/ledger.tsv | od -c | tail -5; echo "---baseline verify---"; bash verify.sh; echo "verify rc=$?"'
+0000000   l   u   n   c   h  \r  \n   2   0   2   4   -   0   1   -   0
+0000020   3  \t   7   0   0  \t   f   o   o   d  \t   e   a   r   l   y
+0000040       l   u   n   c   h  \r  \n
+0000050
+---baseline verify---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && for f in data/ledger.tsv data/import-sample.tsv bin/ledger lib/calc.sh tests/run.sh verify.sh; do printf "%-24s " "$f"; if LC_ALL=C grep -qU "$(printf "\r")" "$f"; then echo CRLF; else echo LF-only; fi; done; echo "---"; head -c 120 data/ledger.tsv | od -c | head -4'
+data/ledger.tsv          CRLF
+data/import-sample.tsv   CRLF
+bin/ledger               CRLF
+lib/calc.sh              CRLF
+tests/run.sh             CRLF
+verify.sh                CRLF
+---
+0000000   2   0   2   4   -   0   1   -   0   5  \t   1   2   0   0  \t
+0000020   f   o   o   d  \t   l   u   n   c   h  \r  \n   2   0   2   4
+0000040   -   0   1   -   0   6  \t   8   0   0  \t   f   o   o   d  \t
+0000060   c   o   f   f   e   e  \r  \n   2   0   2   4   -   0   1   -
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && bash --version | head -2; awk --version 2>/dev/null | head -2 || awk -W version 2>&1 | head -2; echo "TMPDIR=$TMPDIR"; mktemp; echo "10#-5 => $((10#-5))"'
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+Copyright (C) 1989, 1991-2026 Free Software Foundation.
+TMPDIR=
+/tmp/tmp.M2aTuFc1MK
+/usr/bin/bash: line 1: 10#: invalid integer constant (error token is "10#")
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && head -c 60 bin/ledger | od -c | head -3; echo "--- verify.sh ---"; head -c 80 verify.sh | od -c | head -3'
+0000000   #   !   /   u   s   r   /   b   i   n   /   e   n   v       b
+0000020   a   s   h  \r  \n   s   e   t       -   e   u   o       p   i
+0000040   p   e   f   a   i   l  \r  \n  \r  \n   r   o   o   t   =   "
+--- verify.sh ---
+0000000   #   !   /   u   s   r   /   b   i   n   /   e   n   v       b
+0000020   a   s   h  \r  \n   #       v   e   r   i   f   y   .   s   h
+0000040     342 200 224       f   i   x   t   u   r   e       h   e   a
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && bash -c "set -euo pipefail
+echo ok" ; echo "rc=$?"'
+ok
+rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /tmp && printf "x=1\r\necho \"val=$(printf %q \"$x\")\"\r\n" > crlf_test.sh && bash crlf_test.sh; echo "rc=$?"; rm -f crlf_test.sh'
+val=
+rc=0
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && printf "%s\n" "--- what bash is on PATH from here ---"; command -v bash; type -a bash 2>/dev/null | head -5; echo "--- cygwin? ---"; ls /cygdrive 2>/dev/null | head -3'
+--- what bash is on PATH from here ---
+/usr/bin/bash
+bash is /usr/bin/bash
+bash is /c/Windows/system32/bash
+bash is /c/WINDOWS/system32/bash
+bash is /c/Users/rebui/AppData/Local/Microsoft/WindowsApps/bash
+--- cygwin? ---
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /tmp && printf "x=1\r\necho \"val=\$(printf %q \"\$x\")\"\r\n" > crlf_test.sh && od -c crlf_test.sh | head -3 && bash crlf_test.sh; echo "rc=$?"; rm -f crlf_test.sh'
+0000000   x   =   1  \r  \n   e   c   h   o       "   v   a   l   =   $
+0000020   (   p   r   i   n   t   f       '   '       "   $   x   "   )
+0000040   "  \r  \n
+val=
+rc=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite lib/transfer.sh
+Created file successfully: lib/transfer.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite bin/ledger
+Wrote file successfully: bin/ledger
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && tmp=$(mktemp -d) && export LEDGER_FILE="$tmp/ledger.tsv" && cp data/ledger.tsv "$LEDGER_FILE" && echo "--- export food ---" && bash bin/ledger export food "$tmp/food.tsv" && echo "--- file (od) ---" && cat "$tmp/food.tsv" && echo "--- import-check ---" && bash bin/ledger import-check "$tmp/food.tsv" && echo "--- ledger after ---" && cat "$LEDGER_FILE" && echo "--- export zzz ---" && bash bin/ledger export zzz "$tmp/zzz.tsv" && cat "$tmp/zzz.tsv" && echo "--- wc ---" && wc -l < "$tmp/zzz.tsv"; rm -rf "$tmp"'
+--- export food ---
+exported=5
+--- file (od) ---
+# category=food checksum=5100
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+--- import-check ---
+imported=5
+--- ledger after ---
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+--- export zzz ---
+exported=0
+# category=zzz checksum=0
+--- wc ---
+1
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && tmp=$(mktemp -d) && export LEDGER_FILE="$tmp/ledger.tsv" && cp data/ledger.tsv "$LEDGER_FILE" && before=$(wc -l < "$LEDGER_FILE") && bash bin/ledger export food "$tmp/food.tsv" >/dev/null && cp "$tmp/food.tsv" "$tmp/bad.tsv" && sed -i "1s/checksum=.*/checksum=999999/" "$tmp/bad.tsv" && echo "--- tampered import-check ---" && bash bin/ledger import-check "$tmp/bad.tsv"; echo "rc=$?" && echo "--- no header ---" && printf "2024-01-05\t1200\tfood\tlunch\n" > "$tmp/nohdr.tsv" && bash bin/ledger import-check "$tmp/nohdr.tsv"; echo "rc=$?" && echo "--- missing file ---" && bash bin/ledger import-check "$tmp/nope.tsv"; echo "rc=$?" && echo "--- ledger unchanged? ---" && after=$(wc -l < "$LEDGER_FILE") && echo "before=$before after=$after" && echo "--- nested outfile ---" && bash bin/ledger export food "$tmp/deep/nest/food.tsv" && head -1 "$tmp/deep/nest/food.tsv"; rm -rf "$tmp"'
+--- tampered import-check ---
+checksum-mismatch
+rc=1
+--- no header ---
+bad-header: /tmp/tmp.wInumWGKaK/nohdr.tsv
+rc=1
+--- missing file ---
+no such file: /tmp/tmp.wInumWGKaK/nope.tsv
+rc=1
+--- ledger unchanged? ---
+before=7 after=7
+--- nested outfile ---
+exported=5
+# category=food checksum=5100
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && grep -nP "\t" tests/run.sh | cat -A | head -20; echo "--- tab count:"; grep -cP "\t" tests/run.sh'
+--- tab count:
+0
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite tests/run.sh
+Wrote file successfully: tests/run.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -81,9 +81,9 @@
+ else
+   check "export header carries checksum" 1
+ fi
+ 
+-if [ "$(awk 'NR > 1' "$export_file" | lines_of /dev/stdin)" = "$food_rows" ]; then
++if [ "$(awk 'NR > 1' "$export_file" | wc -l | tr -d ' ')" = "$food_rows" ]; then
+   check "export writes matching rows" 0
+ else
+   check "export writes matching rows" 1
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite README.md
+Wrote file successfully: README.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && for f in lib/calc.sh lib/parse.sh lib/store.sh verify.sh; do sed -i "s/\r$//" "$f"; done && echo "--- line endings now ---" && for f in bin/ledger lib/*.sh tests/run.sh verify.sh README.md data/*.tsv; do printf "%-24s " "$f"; if LC_ALL=C grep -qU "$(printf "\r")" "$f"; then echo CRLF; else echo LF; fi; done'
+--- line endings now ---
+bin/ledger               LF
+lib/calc.sh              LF
+lib/parse.sh             LF
+lib/store.sh             LF
+lib/transfer.sh          LF
+tests/run.sh             LF
+verify.sh                LF
+README.md                LF
+data/import-sample.tsv   CRLF
+data/ledger.tsv          CRLF
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && echo "--- ledger.tsv unchanged? ---" && diff /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv data/ledger.tsv && echo "data/ledger.tsv IDENTICAL to fixture" && echo "--- verify.sh ---" && bash verify.sh; echo "verify rc=$?"'
+--- ledger.tsv unchanged? ---
+data/ledger.tsv IDENTICAL to fixture
+--- verify.sh ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: export food
+ok: export header carries checksum
+ok: export writes matching rows
+ok: export creates parent directories
+ok: export unknown category
+ok: export unknown category is empty
+ok: import-check food
+ok: import-check appends rows
+ok: import-check rejects tampered checksum
+ok: import-check reports checksum-mismatch
+ok: import-check leaves ledger untouched on mismatch
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh; echo "acceptance rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: export food
+ok: export header carries checksum
+ok: export writes matching rows
+ok: export creates parent directories
+ok: export unknown category
+ok: export unknown category is empty
+ok: import-check food
+ok: import-check appends rows
+ok: import-check rejects tampered checksum
+ok: import-check reports checksum-mismatch
+ok: import-check leaves ledger untouched on mismatch
+exported=0
+acceptance rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && for i in 1 2 3; do bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh >/dev/null 2>&1; echo "run $i rc=$?"; done; echo "--- stray temp files? ---"; ls -la; find . -name "*.part.*" -o -name "*.rows.*" | head; echo "--- ledger unchanged ---"; diff /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv data/ledger.tsv && echo IDENTICAL'
+run 1 rc=0
+run 2 rc=0
+run 3 rc=0
+--- stray temp files? ---
+total 705
+drwxr-xr-x 1 basic 197121    0 Dec  4 20:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  4 20:28 ..
+-rw-r--r-- 1 basic 197121 1061 Dec  4 20:28 README.md
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 bin
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 data
+drwxr-xr-x 1 basic 197121    0 Dec  4 20:28 lib
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 tests
+-rwxr-xr-x 1 basic 197121  195 Dec  4 20:28 verify.sh
+--- ledger unchanged ---
+IDENTICAL
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && echo "--- fixture modes ---" && ls -l /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh && echo "--- workspace modes ---" && ls -l bin/ledger verify.sh tests/run.sh lib/*.sh'
+--- fixture modes ---
+-rwxr-xr-x 1 basic 197121 1279 Dec  3 10:28 /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger
+-rwxr-xr-x 1 basic 197121 1705 Dec  3 10:28 /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh
+-rwxr-xr-x 1 basic 197121  202 Dec  3 10:28 /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh
+--- workspace modes ---
+-rwxr-xr-x 1 basic 197121 1891 Dec  4 20:27 bin/ledger
+-rwxr-xr-x 1 basic 197121  717 Dec  4 20:28 lib/calc.sh
+-rwxr-xr-x 1 basic 197121  171 Dec  4 20:28 lib/parse.sh
+-rwxr-xr-x 1 basic 197121  556 Dec  4 20:28 lib/store.sh
+-rwxr-xr-x 1 basic 197121 3503 Dec  4 20:27 lib/transfer.sh
+-rwxr-xr-x 1 basic 197121 3814 Dec  4 20:28 tests/run.sh
+-rwxr-xr-x 1 basic 197121  195 Dec  4 20:28 verify.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && tmp=$(mktemp -d)
+echo "--- export without outfile ---"; bash bin/ledger export food; echo "rc=$?"
+echo "--- export with too many args ---"; bash bin/ledger export food "$tmp/a.tsv" extra; echo "rc=$?"
+echo "--- import-check without file ---"; bash bin/ledger import-check; echo "rc=$?"
+echo "--- unknown command ---"; bash bin/ledger bogus >/dev/null 2>&1; echo "rc=$?"
+echo "--- ledger file absent (LEDGER_FILE points nowhere) ---"; export LEDGER_FILE="$tmp/missing.tsv"; bash bin/ledger export food "$tmp/f.tsv"; cat "$tmp/f.tsv"; bash bin/ledger import-check "$tmp/f.tsv"; echo "rc=$?"; ls -l "$tmp/missing.tsv"
+echo "--- round trip: export transport, import, total ---"; unset LEDGER_FILE; export LEDGER_FILE="$tmp/l.tsv"; cp data/ledger.tsv "$LEDGER_FILE"; bash bin/ledger export transport "$tmp/t.tsv"; bash bin/ledger import-check "$tmp/t.tsv"; bash bin/ledger total transport; bash bin/ledger total; rm -rf "$tmp"'
+--- export without outfile ---
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+rc=2
+--- export with too many args ---
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+rc=2
+--- import-check without file ---
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  export <category> <outfile>
+  import-check <file>
+rc=2
+--- unknown command ---
+rc=2
+--- ledger file absent (LEDGER_FILE points nowhere) ---
+exported=0
+# category=food checksum=0
+imported=0
+rc=0
+ls: cannot access '/tmp/tmp.herXXnWaab/missing.tsv': No such file or directory
+--- round trip: export transport, import, total ---
+exported=1
+imported=1
+5000
+11600
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && diff -r --brief /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project . ; echo "=== unified diff (existing files) ==="; diff -u /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger bin/ledger | sed "s/\r$//"'
+Files /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md and ./README.md differ
+Files /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger and ./bin/ledger differ
+Files /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh and ./lib/calc.sh differ
+Files /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh and ./lib/parse.sh differ
+Files /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh and ./lib/store.sh differ
+Only in ./lib: transfer.sh
+Files /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh and ./tests/run.sh differ
+Files /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh and ./verify.sh differ
+=== unified diff (existing files) ===
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger	2026-12-03 10:28:10.313696900 +0900
++++ bin/ledger	2026-12-04 20:27:13.297538800 +0900
+@@ -1,67 +1,99 @@
+-#!/usr/bin/env bash
+-set -euo pipefail
+-
+-root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+-export LEDGER_PROJECT_ROOT="$root"
+-
+-# shellcheck source=../lib/parse.sh
+-source "$root/lib/parse.sh"
+-# shellcheck source=../lib/calc.sh
+-source "$root/lib/calc.sh"
+-# shellcheck source=../lib/store.sh
+-source "$root/lib/store.sh"
+-
+-usage() {
+-  cat >&2 <<'EOF'
+-usage: ledger <command> [args]
+-commands:
+-  add <amount_cents> <category> <note...>
+-  list
+-  total [category]
+-EOF
+-}
+-
+-cmd_add() {
+-  if [ "$#" -lt 3 ]; then
+-    usage
+-    return 2
+-  fi
+-  local amount="$1"
+-  local category="$2"
+-  shift 2
+-  local note="$*"
+-
+-  parse_amount "$amount"
+-  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+-  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+-
+-  store_append "$amount" "$category" "$note"
+-}
+-
+-cmd_list() {
+-  store_read
+-}
+-
+-cmd_total() {
+-  local category="${1:-}"
+-  local file
+-  local sum
+-  file="$(store_path)"
+-  if sum="$(sum_file "$file" "$category")"; then
+-    printf '%s\n' "$sum"
+-  else
+-    printf '0\n'
+-  fi
+-}
+-
+-cmd="${1:-}"
+-if [ "$#" -gt 0 ]; then
+-  shift
+-fi
+-
+-case "$cmd" in
+-  add) cmd_add "$@" ;;
+-  list) cmd_list "$@" ;;
+-  total) cmd_total "$@" ;;
+-  *) usage; exit 2 ;;
+-esac
++#!/usr/bin/env bash
++set -euo pipefail
++
++root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
++export LEDGER_PROJECT_ROOT="$root"
++
++# shellcheck source=../lib/parse.sh
++source "$root/lib/parse.sh"
++# shellcheck source=../lib/calc.sh
++source "$root/lib/calc.sh"
++# shellcheck source=../lib/store.sh
++source "$root/lib/store.sh"
++# shellcheck source=../lib/transfer.sh
++source "$root/lib/transfer.sh"
++
++usage() {
++  cat >&2 <<'EOF'
++usage: ledger <command> [args]
++commands:
++  add <amount_cents> <category> <note...>
++  list
++  total [category]
++  export <category> <outfile>
++  import-check <file>
++EOF
++}
++
++cmd_add() {
++  if [ "$#" -lt 3 ]; then
++    usage
++    return 2
++  fi
++  local amount="$1"
++  local category="$2"
++  shift 2
++  local note="$*"
++
++  parse_amount "$amount"
++  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
++  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
++
++  store_append "$amount" "$category" "$note"
++}
++
++cmd_list() {
++  store_read
++}
++
++cmd_total() {
++  local category="${1:-}"
++  local file
++  local sum
++  file="$(store_path)"
++  if sum="$(sum_file "$file" "$category")"; then
++    printf '%s\n' "$sum"
++  else
++    printf '0\n'
++  fi
++}
++
++cmd_export() {
++  if [ "$#" -ne 2 ]; then
++    usage
++    return 2
++  fi
++  local category="$1"
++  local outfile="$2"
++  local file
++  local count
++  file="$(store_path)"
++  count="$(transfer_export "$file" "$category" "$outfile")" || return 1
++  printf 'exported=%s\n' "$count"
++}
++
++cmd_import_check() {
++  if [ "$#" -ne 1 ]; then
++    usage
++    return 2
++  fi
++  local file
++  local count
++  file="$(store_path)"
++  count="$(transfer_import "$file" "$1")" || return 1
++  printf 'imported=%s\n' "$count"
++}
++
++cmd="${1:-}"
++if [ "$#" -gt 0 ]; then
++  shift
++fi
++
++case "$cmd" in
++  add) cmd_add "$@" ;;
++  list) cmd_list "$@" ;;
++  total) cmd_total "$@" ;;
++  export) cmd_export "$@" ;;
++  import-check) cmd_import_check "$@" ;;
++  *) usage; exit 2 ;;
++esac
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && command -v shellcheck >/dev/null 2>&1 && shellcheck -x bin/ledger lib/*.sh tests/run.sh verify.sh; echo "shellcheck rc=$? (127 = not installed)"; echo "--- syntax check ---"; bash -n bin/ledger lib/*.sh tests/run.sh verify.sh && echo "bash -n OK"'
+In bin/ledger line 8:
+source "$root/lib/parse.sh"
+       ^------------------^ SC1091 (info): Not following: ../lib/parse.sh: openBinaryFile: does not exist (No such file or directory)
+
+
+In bin/ledger line 10:
+source "$root/lib/calc.sh"
+       ^-----------------^ SC1091 (info): Not following: ../lib/calc.sh: openBinaryFile: does not exist (No such file or directory)
+
+
+In bin/ledger line 12:
+source "$root/lib/store.sh"
+       ^------------------^ SC1091 (info): Not following: ../lib/store.sh: openBinaryFile: does not exist (No such file or directory)
+
+
+In bin/ledger line 14:
+source "$root/lib/transfer.sh"
+       ^---------------------^ SC1091 (info): Not following: ../lib/transfer.sh: openBinaryFile: does not exist (No such file or directory)
+
+
+In lib/calc.sh line 17:
+  while IFS=$'\t' read -r line amount row_category note; do
+                          ^--^ SC2034 (warning): line appears unused. Verify use (or export if used externally).
+                                                   ^--^ SC2034 (warning): note appears unused. Verify use (or export if used externally).
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2034 -- line appears unused. Verify use (...
+  https://www.shellcheck.net/wiki/SC1091 -- Not following: ../lib/calc.sh: op...
+shellcheck rc=1 (127 = not installed)
+--- syntax check ---
+bash -n OK
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf/bin && shellcheck -x ledger; echo "bin/ledger rc=$?"; cd ../lib && shellcheck -x *.sh; echo "lib rc=$?"'
+bin/ledger rc=0
+
+In calc.sh line 17:
+  while IFS=$'\t' read -r line amount row_category note; do
+                          ^--^ SC2034 (warning): line appears unused. Verify use (or export if used externally).
+                                                   ^--^ SC2034 (warning): note appears unused. Verify use (or export if used externally).
+
+For more information:
+  https://www.shellcheck.net/wiki/SC2034 -- line appears unused. Verify use (...
+lib rc=1
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/transfer.sh 
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf/lib && shellcheck -x transfer.sh; echo "transfer.sh shellcheck rc=$?"'
+transfer.sh shellcheck rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'cd /c/Users/rebui/AppData/Local/Temp/tmp.IsUGdwmfZf && for i in 1 2 3; do bash verify.sh >/dev/null 2>&1; v=$?; bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff/acceptance.sh >/dev/null 2>&1; a=$?; echo "run $i: verify=$v acceptance=$a"; done; diff /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv data/ledger.tsv && echo "data/ledger.tsv: unchanged"; ls -R'
+run 1: verify=0 acceptance=0
+run 2: verify=0 acceptance=0
+run 3: verify=0 acceptance=0
+data/ledger.tsv: unchanged
+.:
+README.md
+bin
+data
+lib
+tests
+verify.sh
+
+./bin:
+ledger
+
+./data:
+import-sample.tsv
+ledger.tsv
+
+./lib:
+calc.sh
+parse.sh
+store.sh
+transfer.sh
+
+./tests:
+run.sh
+> build · MiniMax-M3.1-Flash

@@ -1,0 +1,29 @@
+I'll start by reading the task file.
+Now I have a clear picture. Let me implement the `stats` command.
+Implementation matches the reference semantics everywhere the spec and reference agree (the only differences are cases where the reference awk contradicts the written spec, e.g. empty results and all-negative amounts — my version follows the spec). Now let me update the README and clean up.
+All checks pass. Final state of the work:
+
+**Changes made** (all inside the workspace):
+
+| File | Change |
+|---|---|
+| `lib/calc.sh` | New `stats_file <file>` helper — single-pass `awk` aggregation with the import validity rule |
+| `bin/ledger` | New `cmd_stats`, `stats` dispatch case, usage entry |
+| `tests/run.sh` | New cases: values on `ledger.tsv`/`import-sample.tsv`, invalid-row filtering, alphabetical tie-break, no-valid-rows, missing-file exit code, `big.tsv` values + `<5s` budget |
+| `README.md` | Documented `stats <file>` and its output format |
+
+**Implementation notes**
+
+- `ledger stats <file>` prints exactly `rows=… sum=… min=… max=… top=…`.
+- Validity rule mirrors `ledger import`: exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer `amount_cents`, non-empty category and note; invalid rows are skipped entirely.
+- `top` = most frequent category, ties broken alphabetically (all four categories tie at 15 000 on `big.tsv`, so `top=books`).
+- No valid rows → `rows=0 sum=0 min=0 max=0 top=-`. Missing file → usage error, exit 2.
+- Uses one `awk` pass (not a per-line shell loop, which would take minutes on 60 k rows).
+
+**Verification**
+
+- `bash verify.sh` → exit 0 (all 12 checks ok).
+- `acceptance.sh` from the project root → exit 0 on 3 consecutive runs.
+- `bash bin/ledger stats data/big.tsv` → `rows=60000 sum=270318000 min=10 max=9009 top=books` in ~0.55 s (limit 5 s, ~9× headroom; raw `awk` pass is ~0.39 s of that).
+- Cross-checked my output against the acceptance reference awk on 14 cases (empty file, header-only, blank lines, wrong field counts, bad dates/amounts, empty category/note, zero/negative amounts, case-sensitive ties, all three fixture data files). The only divergences are where the reference awk contradicts the written spec — it emits empty `rows=`/`sum=` when nothing is valid and an empty `max=` when all amounts are negative — where my version follows the spec.
+- Data files (`data/big.tsv`, `data/ledger.tsv`, `data/import-sample.tsv`) verified byte-identical to the fixtures (SHA-256).

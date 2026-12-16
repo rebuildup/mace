@@ -1,0 +1,8 @@
+I'll start by reading the task file.
+Now I understand the fixture. Let me check the awk version portability concerns and then implement.
+Now the CLI wiring:
+Found a bug — `rows=` renders empty when there are no valid rows. Fixing:
+Now let me add test coverage for the new command in the project's test suite:
+Let me make the output path byte-identical in behavior to the acceptance script's awk (same `print` statement, same field splitting) to eliminate any awk-implementation formatting differences:
+Let me run a differential test against the acceptance script's own awk across adversarial inputs:
+The differential test surfaced two edge-case divergences. Let me analyze and fix the meaningful one:

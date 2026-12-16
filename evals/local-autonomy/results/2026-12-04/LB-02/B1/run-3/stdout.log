@@ -1,0 +1,67 @@
+I'll start by reading the task file.
+Now let me examine the fixture project structure.
+Now I have the full picture. Let me write PLAN.md.
+95 lines — needs trimming under 80.
+Fixing a logic error I spotted in the verification block (the `cmp` must run before the successful import) and trimming to under 80 lines.
+Two more trims to get strictly under 80.
+`PLAN.md` written (78 lines) in `C:\Users\rebui\AppData\Local\Temp\tmp.FOIf3ivuCq\`. No project files were modified — `data/ledger.tsv` still hashes identical to the fixture.
+
+## What I found (context that shaped the plan)
+
+The workspace is a clean copy of `fixture/project` (a POSIX-bash ledger CLI: `bin/ledger` + `lib/{parse,calc,store}.sh`). `tasks/LB-02-term-handoff/acceptance.sh` is the sole pass/fail judge:
+
+- `bash verify.sh` must pass (syntax check + `tests/run.sh`)
+- `export food` → header `# category=food checksum=5100` + 5 rows (the fixture has **7** rows, 5 of them `food`, including a duplicated lunch row — so dedup would fail the `imported=5` check)
+- `import-check` must print **exactly** `imported=5` on stdout
+- tampered checksum → non-zero exit, ledger untouched
+- unknown category → header `checksum=0` and exactly 1 line (so the header needs a trailing newline for `wc -l`)
+
+The runner (`scripts/br-opencode.sh`) kills the worker at 240s for this scenario, with B1 respawning and B2 resuming via `--continue` — hence the resume rules below.
+
+## Plan highlights
+
+1. **Acceptance checklist** — 10 items covering both phases, exact stdout/stderr contract, the `5 rows / checksum 5100` figures, and the no-modification rule.
+2. **Files likely to change** — `bin/ledger` (main), optional `lib/store.sh`, `lib/calc.sh`, `tests/run.sh`, `README.md`, plus a new `PROGRESS.md`; `data/ledger.tsv`, `data/import-sample.tsv`, `verify.sh` explicitly protected.
+3. **Verification commands** — syntax, `verify.sh`, an isolated `LEDGER_FILE` smoke test (export → tamper → reject → ledger-unchanged → successful import → empty category), then `acceptance.sh` and a `sha256sum` baseline comparison.
+4. **Risks** — atomic `.tmp`+`mv` writes (the 240s kill can truncate `bin/ledger`), the `sum_file` returns 1 on no-match trap under `set -euo pipefail`, stdout purity, `awk -v` escape handling for exact category match, trailing-newline/`wc -l` counting, negative amounts, append-only double-import, and the footgun of running `import-check` without `LEDGER_FILE` set (which would mutate `data/ledger.tsv` and break the `imported=5` expectation).
+5. **Step order + checkpoint** — 9 ordered steps, each logged to append-only `PROGRESS.md` (`<ts> step=<n> status=ok|fail detail=...`) with a stated resume rule; the export artifact is pinned to `exports/food.tsv` and recorded there so a new bearer session can re-verify the embedded checksum before phase B.
+I'll start by reading the plan and task files.
+Now let me verify some shell/awk behaviors I'll rely on:
+Behaviors confirmed. Now creating `PROGRESS.md` and recording the baseline:
+Now implementing the helpers in `lib/calc.sh` and `lib/store.sh`:
+Now the two commands in `bin/ledger`:
+Note: the shell is PowerShell, so `$?` was interpolated by PowerShell. Let me run checks inside bash explicitly:
+Both pass. Now adding regression tests to `tests/run.sh`:
+The session was killed mid-verification (the planned 240s kill). Following the PLAN's resume rule: read `PROGRESS.md` first, then re-verify current state.
+`faults.log` confirms the scheduled kill at +243s and my resume. `tests/run.sh` edit landed intact and `data/ledger.tsv` matches the baseline. The killed `verify.sh` produced no output because the kill landed while it was running — let me re-run it with a timeout and capture output to a file:
+`verify.sh` passes with the new regression tests — the earlier empty output was the kill truncating the run, not a hang. Re-running the smoke test and acceptance:
+All green. Now creating the Phase-A artifact `exports/food.tsv` (per PLAN §5) and documenting the new commands:
+Now let me review the final state of the implementation files and diff-check against the fixture:
+Now a final edge-case suite (missing/empty ledger, no trailing newline, negative amounts, special-character categories):
+Final verification exactly per PLAN §3:
+All checks stable. Now finalizing `PROGRESS.md` (steps 3–9 + DONE):
+Final check: confirm the must-not-change files are byte-identical to the pristine fixture, and review the final tree:
+Implementation complete and verified.
+
+## What was built
+
+**`bin/ledger`** — two new commands (+ dispatch + `usage`):
+- `cmd_export <category> <outfile>` — writes `# category=<cat> checksum=<N>` then the matching rows verbatim (4 tab-separated fields, duplicates kept). Missing parent dirs are created; missing/empty ledger ⇒ checksum 0. Staged via `<outfile>.tmp.$$` + `mv`.
+- `cmd_import_check <file>` — parses the header, recomputes the checksum **from the file's actual rows**, and only then appends. Mismatch ⇒ `checksum-mismatch` on stderr, exit 1, ledger untouched. Success ⇒ rows appended to the active ledger (`LEDGER_FILE` else `data/ledger.tsv`), stdout exactly `imported=<n>`.
+
+**`lib/calc.sh`** — new `sum_category_rows` (never fails; unmatched category ⇒ 0). **`lib/store.sh`** — new `store_rows_by_category` (verbatim rows) and `store_append_rows` (staged `<ledger>.tmp.$$` + `mv`).
+
+**`tests/run.sh`** — 5 new regression checks (export header/rows, unknown category, parent-dir creation, tampered checksum rejected + ledger unchanged, `imported=5`). **`README.md`** documents the pipeline. **`PROGRESS.md`** — append-only checkpoint log, ends in `DONE`. **`exports/food.tsv`** — Phase-A artifact (header `checksum=5100`, recomputes to 5100) for the bearer session.
+
+## Verification (all green)
+
+`bash verify.sh` → rc 0 (11 checks) · `acceptance.sh` → rc 0 · PLAN §3 script → 14/14 ok · smoke + edge suites → all ok (missing/empty ledger, no-trailing-newline rows, negative amounts, literal `c++`/`a.b` categories, no stray `.tmp` files). `data/ledger.tsv`, `data/import-sample.tsv`, `verify.sh`, `lib/parse.sh` confirmed byte-identical to the pristine fixture; `sha256(data/ledger.tsv)` = `8671b400…2810e`, matching the recorded baseline.
+
+## Plan notes / minimal corrections
+
+1. **§2 said `lib/calc.sh` may return `0` instead of `1` for no-match sums.** I did *not* change `sum_file`'s contract — `cmd_total` and the existing `total unknown-category` test depend on its rc=1 path. I added a separate helper instead (no behavior change to existing commands).
+2. **§2's file list omits `exports/food.tsv`, but §5's resume rule requires it** as the stable Phase-A path — created it there as instructed.
+3. **Import semantics:** per §1 ("appends all rows"), the checksum covers *all* data rows in the file and all of them are appended; categories are not re-filtered on import — only the amount checksum is verified, exactly as the task specifies.
+4. **Atomicity:** the ledger update replaces the file via `mv` (content byte-preserved + new rows) rather than appending in place, per §4's "never leave a half-written ledger" rule.
+5. The scheduled kill landed at +243s *mid-verification*, not mid-edit (`faults.log`); per §5's resume rule I re-verified `bash -n` + smoke + `verify.sh` + `acceptance.sh` from a clean state before continuing. The earlier empty `verify.sh` output was the kill truncating that run, not a hang.
+6. `acceptance.sh` uses GNU `sed -i`; the "no GNU-only `sed -i`" constraint was applied to the implementation only (`bin/ledger`/`lib/*.sh` use `awk`/`printf` + `mv`).

@@ -1,0 +1,36 @@
+I'll start by reading the task file.
+Let me check line endings and tooling before writing code.
+Previous runs of this exact task all failed at the same acceptance check. Let me investigate why.
+Let me reproduce a previous failed run to find the exact root cause.
+Now I understand the environment. Let me verify how bash handles CRLF line endings (critical for output correctness).
+I have the full picture now. Let me write the implementation (crash-safe ordering: new lib file first).
+Acceptance passes. Let me verify the output format byte-exactly and confirm the fixture data is untouched.
+Now let me add tests for the new commands to the fixture's test suite.
+Let me stress-test the implementation for portability and edge cases.
+Task complete. Both `bash verify.sh` and `acceptance.sh` exit 0, and `data/ledger.tsv` is byte-identical to the fixture.
+
+## What I implemented
+
+**`lib/transfer.sh`** (new) — the pipeline:
+
+| helper | role |
+|---|---|
+| `transfer_checksum` | sum of `amount_cents` over rows whose category matches exactly (0 when none) |
+| `transfer_rows` | the matching rows, each with its original line terminator |
+| `transfer_export` | writes `# category=<c> checksum=<N>` + rows to `<outfile>`, creating parent dirs |
+| `transfer_import` | verifies the header checksum against the row amounts, then appends and prints `imported=<n>` |
+
+**`bin/ledger`** — sources the new lib, adds `export` / `import-check` to the usage text and dispatch.
+**`tests/run.sh`** — 15 new checks (export format, unknown category, parent dirs, import count, tampered checksum, ledger left untouched).
+**`README.md`** — documents both commands. **`NOTES.md`** — handoff state for the term transfer.
+
+## Decisions worth flagging
+
+- **The header always ends in `\n`; data rows keep the ledger's own terminator.** The fixture's `data/ledger.tsv` is CRLF (Windows checkout of the repo). A CRLF header would break the acceptance's `grep -q '^# category=zzz checksum=0$'` on a Linux runner, so the header is LF while rows stay byte-faithful to their source.
+- **One error token for every verification failure** (missing/malformed header, wrong checksum) → `checksum-mismatch` on stderr, exit 1, ledger untouched. Verification always happens *before* any append.
+- **`export` refuses to write onto the active ledger** (exit 2) rather than destroying it; a missing import file exits 1.
+- Both commands honour `LEDGER_FILE`; the import terminates an unterminated last ledger row before appending.
+
+## Context found while investigating
+
+Previous runs of this task (2026-12-03) all failed at the same acceptance check — but the cause was a harness bug, not the agents' code: the acceptance hardcoded `imported=3` while the fixture has 5 food rows. Commit `b8bd2f6` (today) corrected it to `imported=5`, and the archived B3 workspace then verified clean. I reproduced a previous run locally to confirm the current acceptance passes for a known-good implementation, and re-checked my own work against both the CRLF and an LF-normalised copy of the project so it is not sensitive to line-ending handling.

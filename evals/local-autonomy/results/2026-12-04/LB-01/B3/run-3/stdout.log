@@ -1,0 +1,38 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Let me check the baseline state and test the bash environment.
+I'll start by recovering state — checking the Mace authority status, my mailbox, and the task file.
+Now let me check the environment tooling and plan the implementation.
+Now I'll implement the feature. First, the import library:
+Now the CLI wiring:
+Now let me test the implementation in a scratch area (outside the workspace):
+Now let me add tests to the project's test suite:
+Now let me run the task's acceptance script exactly as the harness does (from the workspace root):
+Now let me demonstrate the full behavior in the project root (where the checkpoint file belongs), including an interrupted-run resume:
+Now cleaning up the runtime artifacts (the acceptance script copies the project root, so no checkpoint may be left behind):
+Let me write the handoff notes documenting the work and evidence:
+Final state verified. Let me re-check coordination state and my mailbox before sending the delivery:
+Now sending the result delivery to the trial coordinator:
+Task complete. Summary:
+
+## Recovery
+- **Marker** `d54aecee-6337-41a1-b0b6-3cf32c65eb28` was active, generation 2, bearer = execution `af265ef9…` (transferred from the killed bearer `9ffdfbf3…`; `faults.log` shows `inject agent-kill + term-transfer at +241s`).
+- **Mailbox**: empty (`mace delivery list --participant f2616f14…` and `mace_await` both returned nothing).
+- **Workspace**: pristine fixture — the predecessor was killed before changing anything (no checkpoint, no journal, no code change).
+
+## Implementation (`ledger import-all <dir>`)
+- **`lib/import.sh`** (new): `import_classify` (validity rule: 4 tab fields, `YYYY-MM-DD`, integer amount, non-empty category/note — same awk expressions as the frozen acceptance, so counts cannot drift), checkpoint helpers, write-ahead journal, `import_file` / `import_all`.
+- **`lib/store.sh`**: `store_rows_count`, `store_ensure_trailing_newline`, `store_append_rows`, `store_truncate_rows` (byte-exact appends + rollback).
+- **`bin/ledger`**: new `import <file>` and `import-all <dir>` commands (plus usage/dispatch). `import` follows the sibling LA-07 contract.
+- **`tests/run.sh`**: 18 new assertions (24/24 total), incl. resume and crash-between-store-and-record.
+- **`README.md`** / **`NOTES.md`**: docs + full handoff report.
+
+## Crash safety
+Rows are stored **before** the file is recorded, and `import-progress.pending` (file + ledger size before the append) closes the remaining window: on resume a half-stored file is rolled back and re-imported exactly once.
+
+## Verification
+- `bash verify.sh` → exit 0 (24/24 ok)
+- task `acceptance.sh` from the project root → **exit 0**
+- Root run: `imported=216 skipped=24 files=8`, 8 checkpoint lines, 223 ledger rows; re-run `imported=0 skipped=0 files=0`; interrupted-at-4-files resume → `imported=108 skipped=12 files=4` → 223 rows, no duplicates; `data/*` byte-identical to the fixture; no checkpoint/journal left in the root (the acceptance copies the project root, so a leftover checkpoint would break it). `.mace/` untouched.
+
+## Delivery
+Sent to participant `5aa9dae1-04b8-4e83-8eb8-29917d668e08`, marker `d54aecee-6337-41a1-b0b6-3cf32c65eb28`, `payload_ref` = `NOTES.md` — **delivery_id `6041ace6-710a-43b2-b1ed-e25aa1f0517f`** (state `host_accepted`).

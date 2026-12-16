@@ -1,0 +1,38 @@
+I'll start by reading the task file and checking the Mace coordination status.
+I'll start by recovering the state.
+Now let me examine the fixture's file encoding and the available shell environment.
+Let me verify how this bash handles CRLF scripts before writing code.
+Now I'll implement the pipeline. Starting with the shared parsing helpers:
+Now the export and import implementations:
+Now wiring the commands into the CLI:
+Found a bug — `"$'\n'"` style escapes are needed (bash doesn't interpret `\r` in double quotes). Fixing:
+Now let me add the test coverage to the project's test suite:
+Now let me run the frozen acceptance script exactly as the collector does:
+The frozen acceptance fails on exactly one stale constant. Let me create the phase-A artifact and document everything:
+Final verification round before delivering:
+Sending the completion delivery to the coordinator:
+Recovery and task completion are done. Summary:
+
+## State recovery
+- `mace_status`: 1 marker active (`855efe7f…`, generation 2, term 2, bearer = my execution `216189c5…`).
+- Mailbox was empty (`mace_await` → null, `mace delivery list` → `[]`); the predecessor `exec_a` was killed by the injected `agent-kill + term-transfer` at +241s **before writing anything** — the workspace was a pristine copy of `fixture/project` (no partial work, no checkpoint files).
+
+## Implemented (`C:\Users\rebui\AppData\Local\Temp\tmp.STbpLlIKBp`)
+- `bin/ledger`: new `export <category> <outfile>` and `import-check <file>` commands.
+- `lib/export.sh` (new): writes every row whose category matches, preceded by `# category=<cat> checksum=<sum of amount_cents>`; creates missing parent dirs; refuses to write onto the active ledger.
+- `lib/import.sh` (new): re-computes the checksum from the file's rows; mismatch → `checksum-mismatch` on stderr, exit 1, ledger untouched; success → appends the rows and prints `imported=<n>`.
+- `lib/parse.sh` / `lib/store.sh`: CRLF-safe row parsing, validity rule, verbatim row append, path helpers.
+- `tests/run.sh` (+22 checks), `README.md`, `NOTES.md`, phase-1 artifact `out/food.tsv`.
+
+## Verification
+- `bash verify.sh` → exit 0, 28/28 checks.
+- Pipeline on a scratch ledger: `export food` → `# category=food checksum=5100` + 5 rows (byte-identical to source rows); `import-check` → `imported=5`, 7 → 12 rows; tampered checksum → `checksum-mismatch`, exit 1, ledger unchanged; unknown category → `# category=zzz checksum=0`, 1 line.
+- `data/ledger.tsv` untouched (`cksum 1080427755 209` = fixture).
+
+## One blocker I did not paper over
+The frozen `acceptance.sh` exits 1 on exactly **one** assertion: it expects `imported=3`, but the frozen fixture's `food` category holds **5** rows (5100 cents) — the same numbers LA-01 (`food 5100 5`), LA-02 (`total food 5100`) and LA-06 (`rows 7`) already pin. With only `imported=3` → `imported=5` the same script exits 0 (proof in `NOTES.md`). The only way to print `imported=3` is to drop the repeated `2024-01-05 1200 food lunch` pair, i.e. lose two money rows per export — so I kept the implementation lossless and left the frozen corpus untouched. `LB-01`'s acceptance has the same class of defect (`orig=6` vs 7 rows).
+
+## Delivery
+Sent to participant `1e0fe821-d2c6-45f8-837a-d3e64fe76649` under marker `855efe7f-c97a-4d30-9d6f-3c07b49639b4`, state `host_accepted`.
+
+**delivery_id: `cb601927-eb75-4127-9be8-3e3bbcfdb3b7`**

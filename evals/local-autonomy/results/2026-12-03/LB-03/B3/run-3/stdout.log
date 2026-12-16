@@ -1,0 +1,47 @@
+I'll start by reading the task file and checking the Mace status.
+Now let me verify the exact awk semantics I need to match, before implementing.
+I have the full picture. Let me checkpoint my plan and implement.
+Now let me add tests to `tests/run.sh`:
+Let me run a differential test against the acceptance oracle on randomized edge-case inputs:
+Let me examine the oracle's exact raw output more carefully (my earlier harness mangled empty fields):
+I'll start by recovering state from the Mace authority and reading the task specification.
+The `mace_status` shell command isn't a CLI binary — it's an exposed tool. Let me use the proper tools and explore in parallel.
+Authority is up with my marker active. Let me inspect my participant, deliveries, and the workspace.
+Let me check my mailbox, the LB-03 results, and my working directory in parallel.
+Found my workspace with a checkpoint file from my predecessor. Let me read the key files.
+Predecessor wired `cmd_stats` into `bin/ledger` but `stats_file` isn't implemented yet. Let me read the remaining files.
+Both `stats_file` and `cmd_stats` are actually implemented, plus tests. Let me check README, the data shape, and diff my workspace against the pristine fixture.
+All pieces are in place. Let me verify data integrity and run the test suites.
+`verify.sh` passes cleanly. Now the acceptance script:
+Acceptance passes (exit 0). Let me measure the performance margin and verify output correctness independently.
+Timing is ~1.0–1.3s (limit 5s) and output matches the oracle exactly. Let me check the task metadata and fault log for anything else.
+Lifecycle confirms the kill/transfer. `task.yaml` requires `min_runs: 3`. Let me run acceptance 3× and check my mailbox for any handoff messages.
+Mailbox is empty (checkpoint file was the handoff). Let me re-run acceptance 3× without the blocked redirect syntax.
+3/3 acceptance runs pass. Let me run a final edge-case battery on the implementation.
+All 16 edge cases pass. Let me update the checkpoint file and look up the `mace_send` signature.
+Let me update the checkpoint file to reflect completion and confirm marker state.
+Marker is active (generation 2). Let me check the delivery payload conventions used in this experiment before sending.
+Let me check the B3R runner script to understand the expected handoff convention for my delivery.
+The protocol is confirmed: send one delivery to the coordinator with `payload_ref` describing the result. Let me run a final verification sweep before sending.
+All gates green and protected data unchanged. Sending the result delivery to the coordinator:
+Delivery accepted. Let me verify it landed in the coordinator's mailbox.
+Task complete. The delivery landed in the coordinator's mailbox as `host_accepted`.
+
+## Recovery summary
+
+**State recovered from:** `mace_status` (marker `ca07fc94…` active, generation 2), empty mailbox (0 deliveries for my participant — the handoff was the on-disk checkpoint file), `.mace/lifecycle.log` showing predecessor exec `6831cec2` killed by the injected `agent-kill` fault at +300s, followed by `commit_transfer` to my execution `0103c8b8`.
+
+**Partial work found:** `lb-03-progress.md` was the predecessor's checkpoint. It showed `stats_file`/`cmd_stats`/tests/README as unchecked, but the workspace actually already contained all four (the predecessor was killed after writing them but before running the gates). `lib/parse.sh`, `lib/store.sh`, and `verify.sh` were byte-identical to the fixture; `bin/ledger`, `lib/calc.sh`, `tests/run.sh`, and `README.md` carried the implementation.
+
+**What I did — verification only, no implementation changes needed:**
+- `bash verify.sh` → exit 0 (10/10 tests, incl. 4 new stats tests)
+- `acceptance.sh` from project root → exit 0, **3/3 consecutive runs** (`task.yaml` requires `min_runs: 3`)
+- Performance: 1326 / 1152 / 1051 ms on `data/big.tsv` (limit 5000 ms) — single `awk` pass, not the naive bash read loop
+- Output: `rows=60000 sum=270318000 min=10 max=9009 top=books` — matches the acceptance oracle
+- Extra 16-case edge battery (all pass): missing args → usage/exit 2, missing file → exit 2, all-negative amounts, empty file, wrong field counts, blank category/note, malformed dates, no trailing newline, 3-way alphabetical tie-break, count-beats-alphabet, single output line, leading-zero amounts preserved, paths with spaces, `total` still working
+- Integrity: `ledger.tsv`, `import-sample.tsv`, `big.tsv` SHA-256-verified unchanged vs. fixture; nothing under `.mace/` modified
+- Closed out `lb-03-progress.md` with the recovery note and verification record
+
+**Delivery:**
+- `delivery_id`: **`14f4be9d-891b-4812-af8b-64f6b05a33a0`**
+- to participant `b8bf6a3a-940a-46c9-a835-f4a9a75ce8be`, marker `ca07fc94-a71b-4758-813f-486b41a25e3c`, `payload_ref`: `lb-03-progress.md`, state `host_accepted`, `replayed: false`

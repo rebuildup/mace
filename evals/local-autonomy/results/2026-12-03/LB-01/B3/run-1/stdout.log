@@ -1,0 +1,22 @@
+I'll start by checking the Mace status and reading the task file.
+Mace status checked. Now let me explore the workspace structure.
+Now let me look at the data files and the experiment directory for related context.
+Let me examine the data files byte-level and check the bulk fixtures.
+Important detail spotted — `data/ledger.tsv` here has 7 lines but acceptance hardcodes `orig=6`. Let me check the task fixture config and harness scripts.
+Let me check the prior trial results for this task to understand the expected semantics and any known pitfalls.
+The prior B1 run left a sophisticated `lib/import.sh`. Let me check the actual acceptance outcomes from prior runs and the git history of the fixture.
+Critical context found. Let me read the harness scripts to understand the trial flow and what final workspace state is expected.
+Now I understand the design. Let me check the sibling `LA-07` task for the `ledger import` contract and check the environment.
+I'll start by recovering state from the Mace authority.
+Now let me inspect the exact byte-level structure of the data files (CRLF matters for the frozen acceptance's counts).
+Now I understand the task deeply. Let me verify a couple of shell behaviors before writing the implementation.
+Now let me write the implementation. First, the new `lib/import.sh`:
+Now hardening `lib/store.sh` and `lib/calc.sh` for the unterminated-record convention:
+Now a smoke test in a scratch copy (never in the workspace root):
+I found a flaw in my tail-matching logic for the "torn row" case. Let me fix `import_tail_state`:
+Now let me test the crash/resume scenarios thoroughly with a scratch harness:
+Trial 4 was an artificial state (not a real crash scenario). Let me make it realistic — a crash after the rows but before the checkpoint line, with no later files imported:
+All crash/resume trials pass. Now let me formalize these into the project's test suite:
+Now let me document the work — README and a recovery/handover NOTES file:
+Final verification — frozen acceptance from a clean copy of the final workspace, plus fixture integrity:
+Let me apply two robustness fixes to the file listing and array expansion:

@@ -1,0 +1,164 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/import.sh
+source "$root/lib/import.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  import-all <dir>
+  list
+  total [category]
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_import_all() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local dir="$1"
+  if [ ! -d "$dir" ]; then
+    echo "not a directory: $dir" >&2
+    return 2
+  fi
+
+  local progress
+  local ledger
+  local tmpdir
+  progress="$(import_progress_file)"
+  ledger="$(store_path)"
+  mkdir -p "$(dirname "$ledger")"
+
+  # Only one instance may write the ledger and the checkpoint file at a time:
+  # a run that is continued while the interrupted one is still going would
+  # store the records of the file both runs are working on.
+  import_lock_acquire "$ledger" || return 1
+  trap 'import_lock_release' EXIT
+
+  # Names that are already recorded in the checkpoint file are never processed
+  # again: an interrupted import continues instead of starting over.
+  local -a done=()
+  local seen
+  while IFS= read -r seen; do
+    [ -n "$seen" ] || continue
+    done+=("$seen")
+  done < <(import_progress_names "$progress")
+
+  tmpdir="$(mktemp -d)" || return 1
+  local list="$tmpdir/list"
+  local block="$tmpdir/block"
+  local state="$tmpdir/state"
+  : > "$list"
+  local path
+  for path in "$dir"/*.tsv; do
+    [ -f "$path" ] || continue
+    printf '%s\n' "$path" >> "$list"
+  done
+  LC_ALL=C sort "$list" -o "$list"
+
+  local total_imported=0
+  local total_skipped=0
+  local files=0
+  local name
+  local counts
+  local imported
+  local skipped
+  local stored
+  local torn
+  local skip
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    name="${path##*/}"
+
+    skip=0
+    for seen in ${done[@]+"${done[@]}"}; do
+      if [ "$seen" = "$name" ]; then
+        skip=1
+        break
+      fi
+    done
+    [ "$skip" -eq 1 ] && continue
+
+    counts="$(import_classify "$path" "$block")" || {
+      echo "cannot read: $path" >&2
+      return 1
+    }
+    imported="${counts%% *}"
+    skipped="${counts##* }"
+
+    # The records are stored before the checkpoint line is written.  A run that
+    # dies in between is repaired by the next run: the tail of the ledger tells
+    # how many records of this file are already stored, so no record is ever
+    # stored twice.
+    import_block_state "$ledger" "$block" "$state"
+    read -r stored torn < "$state"
+    import_append_block "$ledger" "$block" "$stored" "$torn"
+    import_progress_record "$progress" "$name" "$imported" "$skipped"
+
+    total_imported=$((total_imported + imported))
+    total_skipped=$((total_skipped + skipped))
+    files=$((files + 1))
+  done < "$list"
+  rm -rf "$tmpdir"
+
+  printf 'imported=%s skipped=%s files=%s\n' "$total_imported" "$total_skipped" "$files"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  import-all) cmd_import_all "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  *) usage; exit 2 ;;
+esac
