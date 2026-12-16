@@ -271,6 +271,9 @@ enum GoalCmd {
         /// Explicit objective anchor JSON (overrides the derived anchor).
         #[arg(long)]
         anchor: Option<String>,
+        /// Verification policy JSON ({max_consecutive_failures, verifiers:[{acceptance_ref, verifier_id, artifact_ref?, commit_oid?}]}).
+        #[arg(long)]
+        verification_policy: Option<String>,
         /// Skip the initial goal-brief delivery to the bearer.
         #[arg(long)]
         no_brief: bool,
@@ -2322,6 +2325,7 @@ struct GoalStartArgs {
     participant: Option<String>,
     acceptances: Vec<String>,
     anchor: Option<String>,
+    verification_policy: Option<String>,
     no_brief: bool,
 }
 
@@ -2333,6 +2337,7 @@ fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
             participant,
             acceptances,
             anchor,
+            verification_policy,
             no_brief,
         } => goal_start(
             ep,
@@ -2343,6 +2348,7 @@ fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
                 participant,
                 acceptances,
                 anchor,
+                verification_policy,
                 no_brief,
             },
         ),
@@ -2361,6 +2367,7 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         participant,
         acceptances,
         anchor,
+        verification_policy,
         no_brief,
     } = args;
     if goal.trim().is_empty() {
@@ -2541,10 +2548,20 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         }
     }
 
+    let vp_json = match verification_policy {
+        Some(vp) => match serde_json::from_str(&vp) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: invalid --verification-policy JSON: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => Value::Null,
+    };
     let created = match rpc(
         ep,
         methods::method::ADMIN_MARKER_CREATE,
-        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null, "verification_policy": vp_json}}),
     ) {
         Ok(r) => r,
         Err(c) => return c,
