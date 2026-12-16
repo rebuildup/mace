@@ -1,52 +1,39 @@
 ---
 name: resource-efficiency
-description: ディスク・CPU・ネットワーク・時間の浪費を、必要な価値・品質・再現性・変更保全を維持したまま削減する判断原則。大容量パス・ビルド成果物・worktree・開発ツールキャッシュ・長時間ジョブ・SSH/接続・生成物/メディアの整理や、無駄な再ビルド・重複検証・不要な常駐の削減を検討する時に使用する。Resource Utility等の特定ツールの導入を前提としない。
+description: Diagnose concrete disk, build-cache, CPU, memory, I/O, transfer or generated-artifact waste; safely reclaim resources; or proactively optimize a development environment or cache configuration. Not for routine builds, tests or implementation without a resource decision.
 ---
 
 # Resource Efficiency
 
-Layer: **Practice**（判断原則。特定ツールや製品の操作手順ではない）
+Layer: **Practice**. Preserve quality, reproducibility, changes and authority.
 
-## Purpose
+1. Reuse fresh scoped observations; narrow before scanning. Identify the actual bottleneck.
+2. Classify target: ACTIVE (positive use evidence), PROTECTED (durable/required), RELEASABLE (positive release evidence), UNKNOWN (insufficient evidence).
+3. Read the primary route. Start with one reference, at most two for initial triage; add only for a specific unresolved question.
+4. Compare keep, configuration change, selective reclaim and no action. Verify outcome and preservation.
+5. When capacity is the bottleneck and the work can run elsewhere, apply [execution placement](https://github.com/rebuildup/aude-skills/blob/main/organization/execution-placement.md): required capabilities, observed capacity on that device including the job's own consumption, then explicit alternative, wait or blocked. A device below its operating margin is not a candidate for new heavy work.
 
-リソース削減それ自体が目的ではない。**必要な価値・品質・再現性・変更保全を維持したまま、構成をより効率的に選ぶための観点**を提供する。Design / Operate / Recover / Complete の全段階で、「何を作るか・どう動かすか・どう戻すか・どう閉じるか」の各判断に効率の観点を加える。
+## Safety
 
-「とりあえず消す」「とりあえず全部ビルドする」「とりあえず再試行する」は、このSkillが防ぐ既定動作である。
+- Tier 1: bounded read-only observation.
+- Tier 2: narrowly scoped authorized change to releasable/regenerable target. Verify owner, release condition, regeneration cost and current state immediately before mutation. Coordinate/isolate if another actor can claim it.
+- Tier 3: durable/shared data, unknown ownership, broad cleanup, external process stops or system/security changes. No mutation without applicable explicit authority and protection conditions.
+- Release evidence: own completed resource, authoritative manager release, applicable retention policy or scoped owner instruction; none overrides conflicting evidence. No process, age or clean Git status is not proof of release. Protect ignored assets, unpublished commits, deployed binaries and audit evidence.
+- UNKNOWN: finish independent safe work; return Safe Proposal with target, observed size (not guaranteed reclaim), risk/rebuild cost, bounded command, missing evidence or authority. Ask only for unresolved decisions when needed. No mutation or claim of reclamation.
 
-## Core workflow
+## Route
 
-リソース関連の依頼（容量逼迫、大容量パスの指摘、遅いビルド、散らかったworktree等）を受けたら、次の順で進める。
-
-1. **観測**: 対象の実サイズ・使用中プロセス・最終更新・参照元を確認する。推測でサイズや所有者を断定しない。観測手段は環境にあるものでよい（`du`/`df`、OS標準のプロセス/ハンドル確認、プロジェクトの既存計測）。
-2. **保護対象の特定**: 未コミット変更、未追跡ファイル、進行中の成果物、他者/他セッションが使用中のもの、再生成に高いコストがかかるものを先に列挙する。保護対象が不明なら調査を優先し、削除・停止を先送りする。
-3. **改善方法の選択**: `references/` の該当分野を読み、各手法の適用条件・副作用・再生成コスト・適用禁止条件と状況を照合する。複数候補は保全リスクと再生成コストで比較する。
-4. **実行**: 可逆な操作を優先する。削除より退避・無効化・スケジュール変更を選べる場面ではそちらを選ぶ。外部プロセスの停止・他者のファイル操作・Git履歴操作は、このSkill単体では実行しない（対象プロジェクトの権限境界に従う）。
-5. **効果確認**: 実行前後でサイズ・時間・成功率など観測可能な指標を比較する。改善を確認できない変更は元に戻すか、根拠を記録して残す。
-
-## Knowledge map
-
-状況に応じて必要な reference だけを読む。全件通読は不要。
-
-| 状況 | Reference |
+| Decision | Canonical source |
 | --- | --- |
-| `target/`、`node_modules/`、ビルドキャッシュ、sccache等 | [`references/build-artifacts.md`](references/build-artifacts.md) |
-| worktreeの滞留、ディスク圧迫、未コミット変更のあるworktree | [`references/git-worktrees.md`](references/git-worktrees.md) |
-| mise/toolchain、依存の重複、キャッシュ設定、開発サーバー | [`references/dev-tools.md`](references/dev-tools.md) |
-| 長時間ビルド/テスト/CI、並列数、タイムアウト、再試行 | [`references/compute-time.md`](references/compute-time.md) |
-| SSH接続、ポート占有、プロキシ、リモート転送、大容量ダウンロード | [`references/connectivity.md`](references/connectivity.md) |
-| 画像/動画/ログ/証跡ファイル、配信用と原本の混在 | [`references/generated-media.md`](references/generated-media.md) |
+| Disk, filesystem, Docker storage | [storage](references/storage-management.md) |
+| Build artifact / dependency cache | [build artifacts](references/build-artifacts.md) |
+| Worktree cleanup / Cargo worktree layout | [worktree-workflow](https://github.com/rebuildup/aude-skills/blob/main/skills/worktree-workflow/SKILL.md); storage for size only |
+| Toolchain, SDK, tool configuration | [dev tools](references/dev-tools.md) |
+| Single build/test CPU, memory, I/O | [compute](references/compute-time.md) |
+| SSH, port, local service, transfer | [connectivity](references/connectivity.md) |
+| Media, log, evidence | [generated media](references/generated-media.md) |
+| Execution location, capacity and load placement across devices | [execution placement](https://github.com/rebuildup/aude-skills/blob/main/organization/execution-placement.md) |
 
-## Boundaries
+Agent fan-out: [parallel-orchestration](https://github.com/rebuildup/aude-skills/blob/main/skills/parallel-orchestration/SKILL.md); required verification: [quality-gate](https://github.com/rebuildup/aude-skills/blob/main/skills/quality-gate/SKILL.md); agent recovery: [agent-recovery](https://github.com/rebuildup/aude-skills/blob/main/skills/agent-recovery/SKILL.md). Load only for relevant decisions. If optional peer absent, resolve its canonical adopted revision or defer that operation. res is optional; its commands belong to its own docs. Distinguish observed, documented, estimated and unknown evidence. No blanket deletion, shared mutable targets, weaker security or skipped gates.
 
-- **worktreeのライフサイクル操作**（作成・切替・frontend）の正本は [`worktree-workflow`](https://github.com/rebuildup/aude-skills/blob/main/skills/worktree-workflow/SKILL.md)。このSkillはworktreeの*容量・残置・削除安全性*の判断だけを扱い、操作手順はそちらへ譲る。
-- **検証の十分性・gate・CI構成**の正本は [`quality-gate`](https://github.com/rebuildup/aude-skills/blob/main/skills/quality-gate/SKILL.md)。このSkillの「重複検証削減」はリソース観点の補助であり、検証を省く根拠にしない。
-- **secret・認証情報の扱い**は [`secrets-management`](https://github.com/rebuildup/aude-skills/blob/main/skills/secrets-management/SKILL.md) / [security-audit](https://github.com/rebuildup/aude-skills/blob/main/skills/security-audit/SKILL.md) / [security-maintenance](https://github.com/rebuildup/aude-skills/blob/main/skills/security-maintenance/SKILL.md) の領域。このSkillの知識を理由に認証設定を緩めない。
-- **Resource Utility（`res`）等の計測ツール固有の操作**は対象プロジェクト側ドキュメントが正本。このSkillはツール非依存の原則だけを持ち、ツールの導入を要求しない。
-- 観測していない「きっと大きいはず」の対象に対して削除・停止を提案しない。
-
-## Anti-cases
-
-- 未確認のまま `cargo clean` / `rm -rf` / プロセスkillを提案する
-- 「再生成できる」を根拠に、再生成コスト（時間・ネットワーク・認証）を見積もらず削除する
-- 進行中のエージェント/CIが使用中のworktree・ポート・キャッシュを対象にする
-- 効果を測らず「すっきりした」だけで完了とする
+Temporary writes and reclamation obey [project-local .tmp contract](https://github.com/rebuildup/aude-skills/blob/main/skills/onboarding/references/temporary-artifacts.md). Existing host-managed hygiene and budgets remain authoritative; a warning is not release evidence.

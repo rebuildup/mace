@@ -7,12 +7,12 @@ Technical Design v1.0 Final §5–6, §20, §23 に基づく、Native Binding �
 | パス | 内容 |
 |---|---|
 | `probe-catalog.json` | A-01〜A-14 の probe 定義（能力・重要度・必要反復） |
-| `schema/probe-result.schema.json` | ProbeResult の JSON Schema（人間向け契約記述） |
-| `schema/environment-record.schema.json` | 実行環境記録の JSON Schema |
-| `fixture/` | ハーネスが操作する独立した小規模 fixture（本リポジトリの commit SHA で版を固定） |
+| `schemas/probe-result.schema.json` | ProbeResult の JSON Schema（人間向け契約記述） |
+| `schemas/env-record.schema.json` | 実行環境記録の JSON Schema |
+| `../fixture/` | ハーネスが操作する独立した小規模 fixture（本リポジトリの commit SHA で版を固定） |
 | `scripts/collect-probe.sh` | probe 実行ログの収集・秘密除去・結果スケルトン生成 |
 | `scripts/probecheck` 相当 | `cargo run -p mace-dev --bin probecheck -- <file>` で ProbeResult / 環境記録を機械検証 |
-| `environments/` | 環境記録の実ファイル置き場（`*.example.json` は雛形） |
+| `env/` | 環境記録の実ファイル置き場（`<harness>_<version>-<os>.json`） |
 | `examples/` | schema 検証用の valid / invalid 例 |
 | `results/` | probe 実行ごとの証跡（`results/<date>/<probe_id>/<harness>/run-<n>/`） |
 
@@ -30,7 +30,7 @@ Technical Design v1.0 Final §5–6, §20, §23 に基づく、Native Binding �
 
 ## 収集手順
 
-1. `environments/` に環境記録を1つ作成する（`examples/environment.example.json` を複写し、OS・arch・harness 版・モデル・権限モード・機能フラグ・認証方式を記入。秘密値は書かない）。
+1. `env/` に環境記録を1つ作成する（`examples/env.example.json` を複写し、OS・arch・harness 版・モデル・権限モード・機能フラグ・認証方式を記入。秘密値は書かない）。
 2. `scripts/collect-probe.sh` で probe コマンドを実行する。正常系は各 probe 3 回以上、異常系（権限拒否・競合・切断等）は別 run として同じ形式で記録する。
 3. 生成された `result.json` を編集し、`result`・`observations`・`evidence_refs`・`limitations` を実測に基づき記入する。
 4. `cargo run -p mace-dev --bin probecheck -- <result.json>` で schema 適合を確認する。
@@ -44,4 +44,4 @@ Technical Design v1.0 Final §5–6, §20, §23 に基づく、Native Binding �
 
 ## fixture
 
-`fixture/` はハーネスの通常操作（ファイル読み書き・コマンド実行・待機/再開・取消）を安全に試すための独立した小規模題材である。fixture の版は mace リポジトリの commit SHA で固定し、結果ファイルの `reproduction` に fixture パスと SHA を記録する。fixture 自体を製品コードから参照しない。
+`../fixture/` はハーネスの通常操作（ファイル読み書き・コマンド実行・待機/再開・取消）を安全に試すための独立した小規模題材である。fixture の版は mace リポジトリの commit SHA で固定し、結果ファイルの `reproduction` に fixture パスと SHA を記録する。fixture 自体を製品コードから参照しない。

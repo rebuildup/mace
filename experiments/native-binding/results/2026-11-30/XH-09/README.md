@@ -43,7 +43,7 @@
   delivery 自体は PB 側の native tools のみで consumed まで到達したため
   ループ成立には影響しないが、「originator が結果を受領・検証する」脚は
   今回未実証（XH-08 では実施済み）。
-- **試行錯誤の記録**: PB run-3/4（`pb-run3-bypass.log`/`pb-run4-stale-delivery.log`）は
+- **試行錯誤の記録**: PB run-3/4（`pb.run3.bypass.log`/`pb.run4.stale-delivery.log`）は
   (a) repo 内 TASK.md による filesystem バイパス、(b) 前回 smoke delivery
   `283c2545` への誤 await、(c) authority sqlite 直接探索、をそれぞれ
   示した。運用上の教訓: (i) 作業指示ファイルは repo 外に置く、
@@ -58,7 +58,7 @@
 
 - `pa-prompt.txt` / `pb-prompt.txt`: 非誘導プロンプト全文
 - `pa.log` / `pb.log`: 両 agent の全出力（tool 自発選択の一次証跡）
-- `pb-run3-bypass.log` / `pb-run4-stale-delivery.log`: 失敗試行の一次証跡
+- `pb.run3.bypass.log` / `pb.run4.stale-delivery.log`: 失敗試行の一次証跡
 - `d-task.json`: delivery `cb85ffbb…` 最終状態（consumed + result_ref）
 - `git-log.txt`: repo の commit 履歴（`77a8228 add square`）
 - `TASK.md`: 配信された作業指示

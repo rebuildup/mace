@@ -2,11 +2,11 @@
 
 | 正本・記録 | 役割 |
 |---|---|
-| [Concept v1.0](concept/CONCEPT-v1.0.md) | Frozen。目的・要求の上位正本 |
-| [Technical Design v1.0 Final](design/TECHNICAL-DESIGN-v1.0.md) | 技術設計の唯一の正本 |
-| [RC1 source record](design/TECHNICAL-DESIGN-v1.0-rc1.md) | 履歴資料（対話からの構造・差分転記、非正本） |
-| [Final review](reviews/FINAL-REVIEW.md) | レビュー7点の内容転記・反映追跡 |
-| [Development plan](plan/DEVELOPMENT-PLAN.md) | マイルストーン・実装順 |
+| [Concept v1.0](CONCEPT-v1.0.md) | Frozen。目的・要求の上位正本 |
+| [Technical Design v1.0 Final](TECHNICAL-DESIGN-v1.0.md) | 技術設計の唯一の正本 |
+| [RC1 source record](TECHNICAL-DESIGN-v1.0-rc1.md) | 履歴資料（対話からの構造・差分転記、非正本） |
+| [Final review](FINAL-REVIEW.md) | レビュー7点の内容転記・反映追跡 |
+| [Development plan](DEVELOPMENT-PLAN.md) | マイルストーン・実装順 |
 | [Traceability](delivery/traceability.yaml) | 要求→Issue→検証・証跡 |
 | [ADR](adr/) | 決定・変更理由 |
 

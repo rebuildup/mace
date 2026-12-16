@@ -15,9 +15,15 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 
+mod daemon;
+mod govern;
+mod governance;
 mod hook;
+mod launch;
 mod mcp;
 mod plugin;
+mod service;
+mod transfer;
 mod watch;
 
 #[derive(Parser)]
@@ -123,17 +129,180 @@ enum Command {
         /// Run a single await cycle per binding and exit (smoke/test mode).
         #[arg(long)]
         once: bool,
+        /// Spawn the watcher detached (own session) and return immediately
+        /// (#390). For agent harnesses that reap the calling process group.
+        #[arg(long)]
+        detach: bool,
+    },
+    /// Goal lifecycle: normal-session entry that bootstraps a Marker (#375).
+    Goal {
+        #[command(subcommand)]
+        cmd: GoalCmd,
+    },
+    /// Launch a participant session via a configured command template (#376).
+    Launch {
+        /// Participant UUID the new session joins (auto-registered if absent).
+        #[arg(long)]
+        participant: String,
+        /// Command template; {participant_id}, {marker_id}, {prompt} placeholders.
+        #[arg(long)]
+        command: String,
+        /// Task prompt substituted into {prompt}.
+        #[arg(long)]
+        prompt: Option<String>,
+        /// Prompt file (alternative to --prompt).
+        #[arg(long)]
+        prompt_file: Option<PathBuf>,
+        /// Marker UUID for {marker_id} substitution and the launch record.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Working directory for the spawned session (default: current dir).
+        #[arg(long)]
+        cwd: Option<PathBuf>,
+        /// Log label (default: participant id prefix).
+        #[arg(long)]
+        label: Option<String>,
+        /// Idempotency key for the authority-side spawn record; reuse it
+        /// to reconcile a retried launch (default: fresh UUID).
+        #[arg(long)]
+        operation_id: Option<String>,
+        /// Bearer execution issuing the launch (default: resolved from
+        /// $MACE_PARTICIPANT_ID's session binding).
+        #[arg(long)]
+        requester_execution: Option<String>,
+    },
+    /// Ownership transfer lifecycle (TD §15, #378).
+    Transfer {
+        #[command(subcommand)]
+        cmd: TransferCmd,
+    },
+    /// Governance tick: mechanical term-boundary + candidate transfer drive (#384).
+    Govern {
+        #[command(subcommand)]
+        cmd: GovernCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum GovernCmd {
+    /// Run one governance pass over markers (or --marker only).
+    Tick {
+        /// Restrict to one marker UUID.
+        #[arg(long)]
+        marker: Option<String>,
+        /// Command template for launching a worker when no bound candidate
+        /// exists ({participant_id} {marker_id} {prompt} placeholders).
+        #[arg(long)]
+        launch_command: Option<String>,
+        /// Prompt template for launched workers.
+        #[arg(long)]
+        launch_prompt: Option<String>,
+        /// Seconds to wait for activation_confirmed per transfer.
+        #[arg(long, default_value_t = 120)]
+        activate_timeout_secs: u64,
+        /// Seconds to wait for a launched session to bind.
+        #[arg(long, default_value_t = 60)]
+        bind_timeout_secs: u64,
+        /// Report decisions without applying them.
+        #[arg(long)]
+        dry_run: bool,
+        /// Repeat the pass every N seconds instead of running once
+        /// (unattended governance driver, #388). 0 = single pass.
+        #[arg(long)]
+        interval_secs: Option<u64>,
+        /// Seconds without bearer coordination activity before an Active
+        /// marker is driven to reevaluation (#395). 0 = disabled.
+        #[arg(long, default_value_t = 0)]
+        bearer_stale_secs: u64,
+        /// Spawn the governance driver detached (own process group,
+        /// MACE_PARTICIPANT_ID scrubbed) and return immediately (#395).
+        #[arg(long)]
+        detach: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum TransferCmd {
+    /// Run the transfer path: reach Evaluating → quiesce/candidate checks →
+    /// transfer_selected → commit → activation delivery → await confirm.
+    /// Resume a Transferring marker with --transfer + --to-execution.
+    Run {
+        /// Marker UUID.
+        #[arg(long)]
+        marker: String,
+        /// Candidate bearer execution UUID.
+        #[arg(long)]
+        to_execution: Option<String>,
+        /// Candidate participant UUID (resolved via admin.session.find).
+        #[arg(long)]
+        to_participant: Option<String>,
+        /// In-flight transfer UUID (required when resuming Transferring).
+        #[arg(long)]
+        transfer: Option<String>,
+        /// Transfer reason recorded in the activation brief.
+        #[arg(long, default_value = "ownership transfer")]
+        reason: String,
+        /// Seconds to wait for activation_confirmed (0 = report pending).
+        #[arg(long, default_value_t = 120)]
+        activate_timeout_secs: u64,
+        /// Commit only; skip the activation delivery.
+        #[arg(long)]
+        no_activate: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum GoalCmd {
+    /// Start a goal: create the Marker + ObjectiveAnchor, acquire ownership
+    /// for the caller's bound session (bearer), and deliver the goal brief.
+    Start {
+        /// Goal text given in the normal development session.
+        #[arg(long)]
+        goal: String,
+        /// Policy reference.
+        #[arg(long, default_value = "default")]
+        policy: String,
+        /// Bearer participant UUID (default: $MACE_PARTICIPANT_ID).
+        #[arg(long)]
+        participant: Option<String>,
+        /// Acceptance reference (repeatable).
+        #[arg(long = "acceptance")]
+        acceptances: Vec<String>,
+        /// Explicit objective anchor JSON (overrides the derived anchor).
+        #[arg(long)]
+        anchor: Option<String>,
+        /// Skip the initial goal-brief delivery to the bearer.
+        #[arg(long)]
+        no_brief: bool,
+    },
+    /// Finish a goal: drive the marker through Evaluating and close it when
+    /// every mandatory acceptance ref has current passing evidence (#386).
+    Finish {
+        /// Marker UUID to finish.
+        marker: String,
     },
 }
 
 #[derive(Subcommand)]
 enum HookCmd {
     /// SessionStart hook.
-    SessionStart,
+    SessionStart {
+        /// Harness namespace used for automatic session attribution.
+        #[arg(long)]
+        namespace: Option<String>,
+    },
     /// UserPromptSubmit hook.
-    PromptSubmit,
+    PromptSubmit {
+        /// Harness namespace used for session coordinate reporting.
+        #[arg(long)]
+        namespace: Option<String>,
+    },
     /// Stop hook.
-    Stop,
+    Stop {
+        /// Harness namespace used for session coordinate reporting.
+        #[arg(long)]
+        namespace: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -165,6 +334,22 @@ enum AuthorityCmd {
         /// Working directory for advisory sessions (default: current dir).
         #[arg(long)]
         advisory_cwd: Option<PathBuf>,
+    },
+    /// Report authority endpoint status (running pid/port or stopped reason).
+    Status,
+    /// Start the authority if the endpoint is missing or stale (idempotent).
+    Ensure,
+    /// Register OS autostart for this project's authority (login start).
+    Install {
+        /// Print the service definition without applying it.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Remove the OS autostart registration for this project's authority.
+    Uninstall {
+        /// Print what would be removed without applying it.
+        #[arg(long)]
+        dry_run: bool,
     },
 }
 
@@ -242,6 +427,23 @@ enum ParticipantCmd {
     Register { file: PathBuf },
     /// Inspect a participant.
     Inspect { participant_id: String },
+    /// List registered participants.
+    List,
+    /// Identify the participant this session serves (#399). Resolves the
+    /// caller's session coordinates from hook-written pointer files (or
+    /// --session) and looks up the active session binding. When the
+    /// session is not yet bound, --participant binds it via
+    /// admin.session.auto_bind — the path for harnesses that sanitize
+    /// MACE_PARTICIPANT_ID out of the agent's shell.
+    Current {
+        /// Session coordinates as <namespace>:<session_ref>. Auto-detected
+        /// from hook pointer files when exactly one session is recorded.
+        #[arg(long)]
+        session: Option<String>,
+        /// Participant UUID to bind this session to.
+        #[arg(long)]
+        participant: Option<String>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -387,7 +589,13 @@ enum StreamsCmd {
 #[derive(Subcommand)]
 enum EvidenceCmd {
     /// Record verification evidence from a JSON file (WireVerificationResult shape).
-    Record { file: PathBuf },
+    Record {
+        /// Print a WireVerificationResult JSON template and exit.
+        #[arg(long)]
+        example: bool,
+        /// Path to the evidence JSON file. Required unless --example is given.
+        file: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -429,15 +637,25 @@ enum SessionCmd {
         #[arg(long)]
         participant: String,
     },
+    /// Record a liveness heartbeat for this session's participant (#399).
+    /// Resolves caller identity from MACE_PARTICIPANT_ID or the single
+    /// hook-written session pointer, so sanitized harness shells can
+    /// heartbeat during long generation bursts without a coordination RPC.
+    Touch,
 }
 
 fn endpoint(cli: &Cli) -> PathBuf {
     cli.endpoint
         .clone()
+        .or_else(|| std::env::var_os("MACE_ENDPOINT").map(PathBuf::from))
         .unwrap_or_else(net::default_endpoint_path)
 }
 
-fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> ExitCode {
+pub(crate) fn emit(
+    json_out: bool,
+    value: &Value,
+    human: impl FnOnce(&Value) -> String,
+) -> ExitCode {
     if json_out {
         println!("{}", serde_json::to_string_pretty(value).unwrap());
     } else {
@@ -446,7 +664,61 @@ fn emit(json_out: bool, value: &Value, human: impl FnOnce(&Value) -> String) -> 
     ExitCode::SUCCESS
 }
 
-fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
+/// Methods that must NOT refresh participant liveness (#395): wake-claim
+/// calls are watcher-internal machinery (watchers bypass `crate::rpc`
+/// entirely, but denylisting keeps a future CLI surface safe), and a
+/// surviving detached watcher must not mask its bearer's death. Agent
+/// `delivery await` DOES count — a bearer blocked in await is alive.
+fn liveness_touch_denied(method: &str) -> bool {
+    matches!(
+        method,
+        m if m == methods::method::DELIVERY_WAKE_CLAIM
+            || m == methods::method::DELIVERY_WAKE_RELEASE
+            || m == methods::method::DELIVERY_WAKE_CLAIMS
+            || m == methods::method::HOST_STATUS
+            || m == methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT
+    )
+}
+
+/// `delivery await --participant <id>` is a self-serve receive: the
+/// awaiting process acts as that participant, so the parameter also proves
+/// liveness when the harness strips MACE_PARTICIPANT_ID from tool-call
+/// environments (e.g. `codex exec` shell tools, #397).
+fn liveness_participant_fallback(method: &str, params: &Value) -> Option<String> {
+    if method != methods::method::DELIVERY_AWAIT {
+        return None;
+    }
+    params
+        .get("participant_id")
+        .and_then(Value::as_str)
+        .map(str::to_string)
+}
+
+/// Best-effort bearer/participant heartbeat (#395): any successful
+/// coordination RPC from a session carrying MACE_PARTICIPANT_ID marks its
+/// bindings as observed. Detached governance drivers scrub the variable
+/// so they cannot impersonate liveness.
+fn touch_liveness(ep: &Path, method: &str, params: &Value) {
+    if liveness_touch_denied(method) {
+        return;
+    }
+    let pid = std::env::var("MACE_PARTICIPANT_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| liveness_participant_fallback(method, params));
+    let Some(pid) = pid else {
+        return;
+    };
+    let req = JsonRpcRequest::new(
+        methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+        json!({"participant_id": pid}),
+    );
+    // Fire-and-forget with a short cap; liveness must never slow or fail
+    // the caller's actual command.
+    let _ = net::rpc_timeout(ep, &req, std::time::Duration::from_millis(1500));
+}
+
+pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     let req = JsonRpcRequest::new(method, params.clone());
     // TD 12.3: state-changing methods are journaled by operation_id; mint
     // one per invocation so transport retries replay instead of duplicating.
@@ -466,13 +738,326 @@ fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     } else {
         std::time::Duration::from_secs(30)
     };
-    net::rpc_failover(ep, &req, read_timeout).map_err(|e| {
-        eprintln!("error: {e}");
-        match e {
-            net::RpcError::Connect(_) => ExitCode::from(3),
-            _ => ExitCode::FAILURE,
+    match net::rpc_failover(ep, &req, read_timeout) {
+        Ok(v) => {
+            touch_liveness(ep, method, &params);
+            Ok(v)
         }
-    })
+        Err(e) => {
+            // Authority not running: try one on-demand spawn, then retry.
+            if matches!(&e, net::RpcError::Connect(_)) && !daemon::autostart_disabled() {
+                let _ = daemon::ensure(ep, daemon::READY_TIMEOUT);
+                if let Ok(v) = net::rpc_failover(ep, &req, read_timeout) {
+                    touch_liveness(ep, method, &params);
+                    return Ok(v);
+                }
+            }
+            eprintln!("error: {e}");
+            Err(match e {
+                net::RpcError::Connect(_) => ExitCode::from(3),
+                _ => ExitCode::FAILURE,
+            })
+        }
+    }
+}
+
+/// `mace participant current` — identify the participant this session
+/// serves (#399). Session coordinates come from `--session` or the
+/// hook-written pointer files next to the endpoint; the participant
+/// itself always comes from the authority's active session binding, or
+/// is established via `admin.session.auto_bind` when `--participant` is
+/// given (the env-sanitized harness bootstrap path).
+fn participant_current(
+    ep: &Path,
+    json_out: bool,
+    session: Option<String>,
+    participant: Option<String>,
+) -> ExitCode {
+    let (namespace, session_ref) = match session {
+        Some(spec) => match hook::session_pointer::parse_coords(&spec) {
+            Some(coords) => coords,
+            None => {
+                eprintln!("error: --session must be <namespace>:<session_ref>");
+                return ExitCode::from(2);
+            }
+        },
+        None => match resolve_session_pointer(ep) {
+            PointerResolution::Unique(ns, sr) => (ns, sr),
+            PointerResolution::NoPointers | PointerResolution::Unmatched => {
+                eprintln!(
+                    "error: cannot identify this session — no hook session pointer proves the caller; run inside a hooked harness session or pass --session <namespace>:<session_ref>"
+                );
+                return ExitCode::from(2);
+            }
+            PointerResolution::Ambiguous(candidates) => {
+                eprintln!(
+                    "error: cannot prove which session is yours — several sessions share this harness process; pass --session <namespace>:<session_ref>:"
+                );
+                for (ns, sr) in candidates {
+                    eprintln!("  {ns}:{sr}");
+                }
+                return ExitCode::from(2);
+            }
+        },
+    };
+    let coords_label = hook::session_pointer::format_coords(&namespace, &session_ref);
+
+    if let Some(pid) = participant {
+        let pid_typed: mace_core::ids::ParticipantId = match pid.parse() {
+            Ok(id) => id,
+            Err(e) => {
+                eprintln!("error: invalid --participant UUID: {e}");
+                return ExitCode::from(2);
+            }
+        };
+        return match rpc(
+            ep,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            json!({
+                "session_namespace": namespace,
+                "session_ref": session_ref,
+                "participant_id": pid_typed,
+            }),
+        ) {
+            Ok(r) => emit(json_out, &r, |_| {
+                format!("participant {pid} bound to session {coords_label}")
+            }),
+            Err(c) => c,
+        };
+    }
+
+    match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_RESOLVE,
+        json!({
+            "session_namespace": namespace,
+            "session_ref": session_ref,
+        }),
+    ) {
+        Ok(r) => {
+            let binding = &r["binding"];
+            if binding.is_null() {
+                eprintln!(
+                    "error: session {coords_label} has no active binding; pass --participant <uuid> to bind it"
+                );
+                return ExitCode::FAILURE;
+            }
+            match binding["participant_id"].as_str() {
+                Some(pid) => emit(json_out, &r, |_| format!("participant {pid}")),
+                None => {
+                    eprintln!(
+                        "error: session {coords_label} is bound but its participant is unknown; pass --participant <uuid>"
+                    );
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        Err(c) => c,
+    }
+}
+
+/// Outcome of resolving the caller's own session from hook-written
+/// pointers (#432).
+enum PointerResolution {
+    /// No pointer files recorded at all.
+    NoPointers,
+    /// Pointers exist but none prove this caller's ancestry — the caller
+    /// is outside every recorded session (plain shell, dead session, or
+    /// pre-upgrade pointer without ancestry).
+    Unmatched,
+    /// Several sessions share the caller's harness ancestry; any choice
+    /// would mis-attribute, so callers must refuse or take an explicit
+    /// --session/--participant.
+    Ambiguous(Vec<(String, String)>),
+    /// Exactly one session's hook ancestry proves the caller.
+    Unique(String, String),
+}
+
+/// Resolve which recorded session the calling process belongs to. Proof
+/// is descent from the recorded session host process (pid + start
+/// timestamp), never recency or ancestor counting: shared server/root
+/// pids are infrastructure and cannot identify a session (#432).
+/// Timestamps, binding order and "first seen" are not identity.
+fn resolve_session_pointer(ep: &Path) -> PointerResolution {
+    let pointers = hook::session_pointer::scan(ep);
+    if pointers.is_empty() {
+        return PointerResolution::NoPointers;
+    }
+    let matched =
+        hook::session_pointer::resolve_caller(&pointers, &hook::session_pointer::ancestor_procs());
+    // Collapse pointers that describe the SAME session: identical
+    // session host + native session ref under different namespace
+    // labels (e.g. codex and claude-code plugins both enabled). Those
+    // are one session, not an ambiguity; coords are disambiguated by
+    // which namespace actually holds a binding.
+    let winners: Vec<usize> = match matched {
+        hook::session_pointer::CallerMatch::NoMatch => return PointerResolution::Unmatched,
+        hook::session_pointer::CallerMatch::Unique(i) => vec![i],
+        hook::session_pointer::CallerMatch::Ambiguous(idxs) => idxs,
+    };
+    let mut groups: Vec<Vec<usize>> = Vec::new();
+    'outer: for i in winners {
+        let p = &pointers[i];
+        for g in groups.iter_mut() {
+            let q = &pointers[g[0]];
+            if q.session_pid == p.session_pid
+                && q.session_started == p.session_started
+                && q.session_ref == p.session_ref
+            {
+                g.push(i);
+                continue 'outer;
+            }
+        }
+        groups.push(vec![i]);
+    }
+    if groups.len() > 1 {
+        return PointerResolution::Ambiguous(
+            groups
+                .iter()
+                .map(|g| {
+                    let p = &pointers[g[0]];
+                    (p.session_namespace.clone(), p.session_ref.clone())
+                })
+                .collect(),
+        );
+    }
+    // Prefer coords whose namespace already holds a binding; fall back
+    // to the first recorded coords so auto_bind can establish one.
+    let mut fallback = None;
+    let mut bound: Vec<(String, String)> = Vec::new();
+    for &i in &groups[0] {
+        let p = &pointers[i];
+        let coords = (p.session_namespace.clone(), p.session_ref.clone());
+        if fallback.is_none() {
+            fallback = Some(coords.clone());
+        }
+        let resolved = rpc(
+            ep,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            json!({
+                "session_namespace": coords.0,
+                "session_ref": coords.1,
+            }),
+        )
+        .ok()
+        .filter(|r| r["binding"]["participant_id"].is_string());
+        if resolved.is_some() {
+            bound.push(coords);
+        }
+    }
+    match bound.first().or(fallback.as_ref()) {
+        Some((ns, sr)) => PointerResolution::Unique(ns.clone(), sr.clone()),
+        None => PointerResolution::Unmatched,
+    }
+}
+
+/// Bearer participant for `goal start` when neither `--participant` nor
+/// `MACE_PARTICIPANT_ID` is present (#346 audit): resolve the caller's
+/// hook-written session pointer. A bound session reuses its participant;
+/// an unbound session auto-binds a fresh participant id, so normal goal
+/// entry needs no manual identity step. Returns the participant and the
+/// session coordinates for binding disambiguation.
+fn bearer_from_session_pointer(
+    ep: &Path,
+) -> Result<(mace_core::ids::ParticipantId, Option<(String, String)>), ExitCode> {
+    let (namespace, session_ref) = match resolve_session_pointer(ep) {
+        PointerResolution::Unique(ns, sr) => (ns, sr),
+        PointerResolution::NoPointers | PointerResolution::Unmatched => {
+            eprintln!(
+                "error: bearer participant required — pass --participant <uuid>, set MACE_PARTICIPANT_ID, or run inside a hooked harness session"
+            );
+            return Err(ExitCode::from(2));
+        }
+        PointerResolution::Ambiguous(candidates) => {
+            eprintln!(
+                "error: cannot prove which session is yours — several sessions share this harness process; pass --participant <uuid>:"
+            );
+            for (ns, sr) in candidates {
+                eprintln!("  {ns}:{sr}");
+            }
+            return Err(ExitCode::from(2));
+        }
+    };
+    let coords = Some((namespace.clone(), session_ref.clone()));
+    match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_RESOLVE,
+        json!({
+            "session_namespace": namespace.clone(),
+            "session_ref": session_ref.clone(),
+        }),
+    ) {
+        Ok(r) => {
+            let binding = &r["binding"];
+            if binding.is_null() {
+                let pid = mace_core::ids::ParticipantId::new();
+                rpc(
+                    ep,
+                    methods::method::ADMIN_SESSION_AUTO_BIND,
+                    json!({
+                        "session_namespace": namespace,
+                        "session_ref": session_ref,
+                        "participant_id": pid,
+                    }),
+                )?;
+                Ok((pid, coords))
+            } else {
+                match binding["participant_id"]
+                    .as_str()
+                    .and_then(|s| s.parse().ok())
+                {
+                    Some(pid) => Ok((pid, coords)),
+                    None => {
+                        eprintln!(
+                            "error: session is bound but its participant is unknown; pass --participant <uuid>"
+                        );
+                        Err(ExitCode::FAILURE)
+                    }
+                }
+            }
+        }
+        Err(c) => Err(c),
+    }
+}
+
+/// `mace session touch` (#399): explicit liveness heartbeat. Identity
+/// resolution mirrors `participant current`: MACE_PARTICIPANT_ID first,
+/// then the single hook-written session pointer (the sanitized-harness
+/// path). Touching via the pointer keeps working mid-generation when no
+/// coordination RPC is flowing.
+fn session_touch(ep: &Path, json_out: bool) -> ExitCode {
+    let pid = std::env::var("MACE_PARTICIPANT_ID")
+        .ok()
+        .filter(|s| !s.trim().is_empty())
+        .or_else(|| match resolve_session_pointer(ep) {
+            PointerResolution::Unique(namespace, session_ref) => rpc(
+                ep,
+                methods::method::ADMIN_SESSION_RESOLVE,
+                json!({
+                    "session_namespace": namespace,
+                    "session_ref": session_ref,
+                }),
+            )
+            .ok()
+            .and_then(|r| r["binding"]["participant_id"].as_str().map(str::to_string)),
+            _ => None,
+        });
+    let Some(pid) = pid else {
+        eprintln!(
+            "error: cannot resolve caller participant; run inside a hooked session or set MACE_PARTICIPANT_ID"
+        );
+        return ExitCode::from(2);
+    };
+    match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+        json!({"participant_id": pid}),
+    ) {
+        Ok(r) => emit(json_out, &r, |_| {
+            format!("heartbeat recorded for participant {pid}")
+        }),
+        Err(c) => c,
+    }
 }
 
 fn read_json_file(path: &PathBuf) -> Result<Value, ExitCode> {
@@ -491,84 +1076,7 @@ fn main() -> ExitCode {
     let ep = endpoint(&cli);
     let json_out = cli.json;
     match cli.command {
-        Command::Authority {
-            cmd:
-                AuthorityCmd::Serve {
-                    db,
-                    endpoint: srv_ep,
-                    port,
-                    advisory_runner,
-                    advisory_program,
-                    advisory_args,
-                    advisory_cwd,
-                },
-        } => {
-            let db_path = if db.is_absolute() {
-                db.clone()
-            } else {
-                std::env::current_dir().unwrap_or_default().join(db)
-            };
-            if let Some(parent) = db_path.parent() {
-                if let Err(e) = std::fs::create_dir_all(parent) {
-                    eprintln!("error: cannot create db dir: {e}");
-                    return ExitCode::FAILURE;
-                }
-            }
-            let advisory_runner = match advisory_runner.as_deref() {
-                None => None,
-                Some("claude-code") => {
-                    let mut config = mace_bindings::claude_code::ClaudeCodeConfig::new(
-                        advisory_program,
-                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
-                    );
-                    config.args = advisory_args;
-                    Some(
-                        Arc::new(mace_bindings::claude_code::ClaudeCodeAdvisoryRunner::new(
-                            config,
-                        ))
-                            as Arc<dyn mace_runtime::advisory::AdvisoryRunner>,
-                    )
-                }
-                Some("opencode") => {
-                    let mut config = mace_bindings::OpenCodeAdvisoryConfig::new(
-                        advisory_program,
-                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
-                    );
-                    config.args = advisory_args;
-                    Some(Arc::new(mace_bindings::OpenCodeAdvisoryRunner::new(config))
-                        as Arc<dyn mace_runtime::advisory::AdvisoryRunner>)
-                }
-                Some(other) => {
-                    eprintln!(
-                        "error: unsupported --advisory-runner '{other}' (claude-code or opencode)"
-                    );
-                    return ExitCode::FAILURE;
-                }
-            };
-            let host = match mace_runtime::host::Host::open_with_runner(&db_path, advisory_runner) {
-                Ok(h) => Arc::new(h),
-                Err(e) => {
-                    eprintln!(
-                        "error: cannot open authority store {}: {e}",
-                        db_path.display()
-                    );
-                    return ExitCode::FAILURE;
-                }
-            };
-            let ep_path = srv_ep.unwrap_or_else(|| ep.clone());
-            eprintln!(
-                "mace authority serving on {} (db: {})",
-                ep_path.display(),
-                db_path.display()
-            );
-            match net::serve(host, &ep_path, Some(&db_path), port) {
-                Ok(_) => ExitCode::SUCCESS,
-                Err(e) => {
-                    eprintln!("error: serve failed: {e}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
+        Command::Authority { cmd } => authority_cmd(&ep, json_out, cmd),
         Command::Marker { cmd } => marker_cmd(&ep, json_out, cmd),
         Command::Participant { cmd } => match cmd {
             ParticipantCmd::Register { file } => {
@@ -585,6 +1093,19 @@ fn main() -> ExitCode {
                     Err(c) => c,
                 }
             }
+            ParticipantCmd::List => {
+                match rpc(&ep, methods::method::ADMIN_PARTICIPANT_LIST, json!({})) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        let n = v["participants"].as_array().map_or(0, Vec::len);
+                        format!("{n} participant(s)")
+                    }),
+                    Err(c) => c,
+                }
+            }
+            ParticipantCmd::Current {
+                session,
+                participant,
+            } => participant_current(&ep, json_out, session, participant),
             ParticipantCmd::Inspect { participant_id } => {
                 match rpc(
                     &ep,
@@ -739,8 +1260,26 @@ fn main() -> ExitCode {
                     )
                 });
                 // Default originator attribution to the harness participant
-                // identity injected by `mace hook` (MACE_PARTICIPANT_ID).
-                let from = from.or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok());
+                // identity injected by `mace hook` (MACE_PARTICIPANT_ID),
+                // then to the session pointer's bound participant when the
+                // caller's session is provably unique (#432). Ambiguous or
+                // unmatched pointers leave originator unset rather than
+                // mis-attribute the delivery to another session.
+                let from = from
+                    .or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok())
+                    .or_else(|| match resolve_session_pointer(&ep) {
+                        PointerResolution::Unique(ns, sr) => rpc(
+                            &ep,
+                            methods::method::ADMIN_SESSION_RESOLVE,
+                            json!({
+                                "session_namespace": ns,
+                                "session_ref": sr,
+                            }),
+                        )
+                        .ok()
+                        .and_then(|r| r["binding"]["participant_id"].as_str().map(str::to_string)),
+                        _ => None,
+                    });
                 let originator = match from {
                     Some(f) => match f.parse::<mace_core::ids::ParticipantId>() {
                         Ok(pid) => Some(json!(pid)),
@@ -1017,8 +1556,32 @@ fn main() -> ExitCode {
             Err(c) => c,
         },
         Command::Evidence {
-            cmd: EvidenceCmd::Record { file },
+            cmd: EvidenceCmd::Record { example, file },
         } => {
+            if example {
+                println!(
+                    "{}",
+                    serde_json::to_string_pretty(&json!({
+                        "evidence_id": "00000000-0000-4000-8000-000000000001",
+                        "marker_id": "00000000-0000-4000-8000-000000000000",
+                        "objective_revision": "1",
+                        "acceptance_ref": "file:<path> exists",
+                        "artifact_ref": "file:<path>",
+                        "commit_oid": "<commit-sha>",
+                        "verification_run_id": "<unique-run-id>",
+                        "verifier_id": "<verifier-id>",
+                        "outcome": "pass",
+                        "summary_ref": "file:<path>",
+                        "verified_at": "2026-01-01T00:00:00Z"
+                    }))
+                    .unwrap()
+                );
+                return ExitCode::SUCCESS;
+            }
+            let Some(file) = file else {
+                eprintln!("error: evidence file required (or pass --example)");
+                return ExitCode::from(2);
+            };
             let v = match read_json_file(&file) {
                 Ok(v) => v,
                 Err(c) => return c,
@@ -1147,16 +1710,113 @@ fn main() -> ExitCode {
                 }),
                 Err(c) => c,
             },
+            SessionCmd::Touch => session_touch(&ep, json_out),
         },
         Command::Doctor => doctor(&ep, json_out),
         Command::Hook { cmd } => {
             match cmd {
-                HookCmd::SessionStart => hook::session_start(),
-                HookCmd::PromptSubmit => hook::prompt_submit(),
-                HookCmd::Stop => hook::stop(),
+                HookCmd::SessionStart { namespace } => hook::session_start(namespace.as_deref()),
+                HookCmd::PromptSubmit { namespace } => hook::prompt_submit(namespace.as_deref()),
+                HookCmd::Stop { namespace } => hook::stop(namespace.as_deref()),
             }
             ExitCode::SUCCESS
         }
+        Command::Goal { cmd } => goal_cmd(&ep, json_out, cmd),
+        Command::Launch {
+            participant,
+            command,
+            prompt,
+            prompt_file,
+            marker,
+            cwd,
+            label,
+            operation_id,
+            requester_execution,
+        } => {
+            let prompt_text = match (prompt, prompt_file) {
+                (Some(p), None) => Some(p),
+                (None, Some(f)) => match std::fs::read_to_string(&f) {
+                    Ok(t) => Some(t),
+                    Err(e) => {
+                        eprintln!("error: cannot read --prompt-file {}: {e}", f.display());
+                        return ExitCode::FAILURE;
+                    }
+                },
+                (Some(_), Some(_)) => {
+                    eprintln!("error: --prompt and --prompt-file are mutually exclusive");
+                    return ExitCode::from(2);
+                }
+                (None, None) => None,
+            };
+            launch::run(
+                &ep,
+                json_out,
+                launch::LaunchSpec {
+                    participant_id: participant,
+                    marker_id: marker,
+                    command,
+                    prompt: prompt_text,
+                    cwd: cwd.unwrap_or_else(|| PathBuf::from(".")),
+                    label,
+                    operation_id,
+                    requester_execution_id: requester_execution,
+                },
+            )
+        }
+        Command::Transfer { cmd } => match cmd {
+            TransferCmd::Run {
+                marker,
+                to_execution,
+                to_participant,
+                transfer,
+                reason,
+                activate_timeout_secs,
+                no_activate,
+            } => transfer::run(
+                &ep,
+                json_out,
+                transfer::RunSpec {
+                    marker_id: marker,
+                    to_execution,
+                    to_participant,
+                    transfer_id: transfer,
+                    reason,
+                    activate_timeout_secs,
+                    no_activate,
+                },
+            ),
+        },
+        Command::Govern { cmd } => match cmd {
+            GovernCmd::Tick {
+                marker,
+                launch_command,
+                launch_prompt,
+                activate_timeout_secs,
+                bind_timeout_secs,
+                dry_run,
+                interval_secs,
+                bearer_stale_secs,
+                detach,
+            } => {
+                if detach {
+                    return govern::detach(&ep, json_out);
+                }
+                govern::tick(
+                    &ep,
+                    json_out,
+                    govern::TickSpec {
+                        marker,
+                        launch_command,
+                        launch_prompt,
+                        activate_timeout_secs,
+                        bind_timeout_secs,
+                        dry_run,
+                        interval_secs,
+                        bearer_stale_secs: (bearer_stale_secs > 0).then_some(bearer_stale_secs),
+                    },
+                )
+            }
+        },
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
         Command::Mcp => mcp::serve(),
         Command::Watch {
@@ -1165,7 +1825,11 @@ fn main() -> ExitCode {
             wake_command,
             await_timeout_ms,
             once,
+            detach,
         } => {
+            if detach {
+                return watch::detach(&ep, json_out);
+            }
             if binds.is_empty() && auto_binds.is_empty() {
                 eprintln!("error: at least one of --bind or --auto-bind is required");
                 return ExitCode::from(2);
@@ -1211,6 +1875,221 @@ fn main() -> ExitCode {
             }
             let timeout = await_timeout_ms.clamp(1, 300_000);
             watch::run(&ep, parsed, &wake_command, timeout, once)
+        }
+    }
+}
+
+fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
+    match cmd {
+        AuthorityCmd::Serve {
+            db,
+            endpoint,
+            port,
+            advisory_runner,
+            advisory_program,
+            advisory_args,
+            advisory_cwd,
+        } => {
+            let db_path = if db.is_absolute() {
+                db.clone()
+            } else {
+                std::env::current_dir().unwrap_or_default().join(db)
+            };
+            if let Some(parent) = db_path.parent() {
+                if let Err(e) = std::fs::create_dir_all(parent) {
+                    eprintln!("error: cannot create db dir: {e}");
+                    return ExitCode::FAILURE;
+                }
+            }
+            let advisory_runner = match advisory_runner.as_deref() {
+                None => None,
+                Some("claude-code") => {
+                    let mut config = mace_bindings::claude_code::ClaudeCodeConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(
+                        Arc::new(mace_bindings::claude_code::ClaudeCodeAdvisoryRunner::new(
+                            config,
+                        ))
+                            as Arc<dyn mace_runtime::advisory::AdvisoryRunner>,
+                    )
+                }
+                Some("opencode") => {
+                    let mut config = mace_bindings::OpenCodeAdvisoryConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(Arc::new(mace_bindings::OpenCodeAdvisoryRunner::new(config))
+                        as Arc<dyn mace_runtime::advisory::AdvisoryRunner>)
+                }
+                Some(other) => {
+                    eprintln!(
+                        "error: unsupported --advisory-runner '{other}' (claude-code or opencode)"
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let host = match mace_runtime::host::Host::open_with_runner(&db_path, advisory_runner) {
+                Ok(h) => Arc::new(h),
+                Err(e) => {
+                    eprintln!(
+                        "error: cannot open authority store {}: {e}",
+                        db_path.display()
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let ep_path = endpoint.unwrap_or_else(|| ep.to_path_buf());
+            // Single-instance guard: an OS service unit and an on-demand
+            // spawn can both try to serve the same endpoint. The second
+            // one must exit cleanly instead of overwriting the endpoint
+            // file and orphaning the first authority.
+            if let Ok(info) = daemon::probe(&ep_path) {
+                eprintln!(
+                    "authority already running on {} (pid {}, port {}) — exiting",
+                    ep_path.display(),
+                    info.pid,
+                    info.port
+                );
+                return ExitCode::SUCCESS;
+            }
+            eprintln!(
+                "mace authority serving on {} (db: {})",
+                ep_path.display(),
+                db_path.display()
+            );
+            match net::serve(host, &ep_path, Some(&db_path), port) {
+                Ok(_) => ExitCode::SUCCESS,
+                Err(e) => {
+                    eprintln!("error: serve failed: {e}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
+        AuthorityCmd::Status => {
+            let mut v = match daemon::probe(ep) {
+                Ok(info) => json!({
+                    "running": true,
+                    "endpoint": ep.to_string_lossy(),
+                    "pid": info.pid,
+                    "port": info.port,
+                    "host_version": info.host_version,
+                    "db_path": info.db_path,
+                }),
+                Err(reason) => json!({
+                    "running": false,
+                    "endpoint": ep.to_string_lossy(),
+                    "reason": reason,
+                }),
+            };
+            if let (Some(obj), svc) = (v.as_object_mut(), service::service_status(ep)) {
+                obj.insert("service".into(), svc["service"].clone());
+            }
+            emit(json_out, &v, |v| {
+                if v["running"].as_bool() == Some(true) {
+                    format!(
+                        "authority running: pid={} port={} version={} endpoint={}",
+                        v["pid"], v["port"], v["host_version"], v["endpoint"]
+                    )
+                } else {
+                    format!(
+                        "authority not running: {} ({})",
+                        v["reason"].as_str().unwrap_or("?"),
+                        v["endpoint"].as_str().unwrap_or("?")
+                    )
+                }
+            })
+        }
+        AuthorityCmd::Ensure => {
+            let v = daemon::ensure(ep, daemon::READY_TIMEOUT);
+            let ok = v["running"].as_bool() == Some(true);
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            } else if ok {
+                println!(
+                    "authority {}: pid={} port={}{}",
+                    if v["spawned"].as_bool() == Some(true) {
+                        "started"
+                    } else {
+                        "already running"
+                    },
+                    v["pid"],
+                    v["port"],
+                    v["db_path"]
+                        .as_str()
+                        .map(|d| format!(" db={d}"))
+                        .unwrap_or_default()
+                );
+            } else {
+                eprintln!(
+                    "error: authority not running: {}",
+                    v["error"].as_str().unwrap_or("unknown")
+                );
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        AuthorityCmd::Install { dry_run } => {
+            let v = service::install(ep, dry_run);
+            let ok = v["installed"].as_bool() == Some(true) || v["dry_run"].as_bool() == Some(true);
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            } else if ok {
+                println!(
+                    "authority autostart {}: kind={} definition={}",
+                    if v["dry_run"].as_bool() == Some(true) {
+                        "definition (dry-run)"
+                    } else {
+                        "installed"
+                    },
+                    v["kind"].as_str().unwrap_or("?"),
+                    v["definition"].as_str().unwrap_or("?")
+                );
+            } else {
+                eprintln!(
+                    "error: authority install failed: {}",
+                    v["error"].as_str().unwrap_or("unknown")
+                );
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        AuthorityCmd::Uninstall { dry_run } => {
+            let v = service::uninstall(ep, dry_run);
+            let ok =
+                v["uninstalled"].as_bool() == Some(true) || v["dry_run"].as_bool() == Some(true);
+            if json_out {
+                println!("{}", serde_json::to_string_pretty(&v).unwrap());
+            } else if ok {
+                println!(
+                    "authority autostart {}: kind={}",
+                    if v["dry_run"].as_bool() == Some(true) {
+                        "removal preview (dry-run)"
+                    } else {
+                        "uninstalled"
+                    },
+                    v["kind"].as_str().unwrap_or("?")
+                );
+            } else {
+                eprintln!(
+                    "error: authority uninstall failed: {}",
+                    v["error"].as_str().unwrap_or("unknown")
+                );
+            }
+            if ok {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
         }
     }
 }
@@ -1435,6 +2314,508 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
             }
         }
     }
+}
+
+struct GoalStartArgs {
+    goal: String,
+    policy: String,
+    participant: Option<String>,
+    acceptances: Vec<String>,
+    anchor: Option<String>,
+    no_brief: bool,
+}
+
+fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
+    match cmd {
+        GoalCmd::Start {
+            goal,
+            policy,
+            participant,
+            acceptances,
+            anchor,
+            no_brief,
+        } => goal_start(
+            ep,
+            json_out,
+            GoalStartArgs {
+                goal,
+                policy,
+                participant,
+                acceptances,
+                anchor,
+                no_brief,
+            },
+        ),
+        GoalCmd::Finish { marker } => goal_finish(ep, json_out, marker),
+    }
+}
+
+/// `mace goal start` (#375): the normal-session entry point. Creates the
+/// Marker with a derived ObjectiveAnchor, acquires ownership for the
+/// caller's bound session as bearer, and delivers the goal brief so the
+/// bearer picks it up through the ordinary delivery path.
+fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
+    let GoalStartArgs {
+        goal,
+        policy,
+        participant,
+        acceptances,
+        anchor,
+        no_brief,
+    } = args;
+    if goal.trim().is_empty() {
+        eprintln!("error: --goal must be non-empty");
+        return ExitCode::from(2);
+    }
+    // Bearer identity: explicit --participant / MACE_PARTICIPANT_ID first;
+    // otherwise resolve the caller's hook-written session pointer so a
+    // normal goal entry needs no manual identity step (#346 audit). A
+    // bound session reuses its participant; an unbound session auto-binds
+    // a fresh participant id. The pointer coordinates also disambiguate
+    // which of the participant's bindings is this session.
+    let (pid, caller_coords) = match participant
+        .or_else(|| std::env::var("MACE_PARTICIPANT_ID").ok())
+        .filter(|s| !s.trim().is_empty())
+    {
+        Some(s) => match s.parse() {
+            Ok(p) => (p, None),
+            Err(_) => {
+                eprintln!("error: invalid bearer participant UUID: {s}");
+                return ExitCode::from(2);
+            }
+        },
+        None => match bearer_from_session_pointer(ep) {
+            Ok(r) => r,
+            Err(c) => return c,
+        },
+    };
+    // Resolve the caller's active native session binding to an execution;
+    // the bearer must be a real bound session, not a bare participant id.
+    let found = match rpc(
+        ep,
+        methods::method::ADMIN_SESSION_FIND,
+        json!({"participant_id": pid}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    let bindings = found["bindings"].as_array().cloned().unwrap_or_default();
+    let chosen = caller_coords.as_ref().and_then(|(ns, sr)| {
+        bindings.iter().find(|b| {
+            b["session_namespace"].as_str() == Some(ns.as_str())
+                && b["session_ref"].as_str() == Some(sr.as_str())
+        })
+    });
+    let execution_id: ExecutionId = match chosen
+        .or_else(|| bindings.first())
+        .and_then(|b| b["execution_id"].as_str())
+        .and_then(|s| s.parse().ok())
+    {
+        Some(id) => id,
+        None => {
+            eprintln!(
+                "error: participant {pid} has no active session binding; run inside a bound harness session (plugin hooks auto-bind)"
+            );
+            return ExitCode::FAILURE;
+        }
+    };
+
+    // The caller's own session-start hook stamps last_seen_at moments
+    // before this command runs, so a binding whose liveness is old (or
+    // unknown) belongs to a different, likely dead session — the typical
+    // mis-selection when a harness strips MACE_PARTICIPANT_ID and the
+    // operator guesses a participant id (#399). Warn loudly; the marker
+    // would otherwise be born with a stale bearer.
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let seen = chosen
+        .or_else(|| bindings.first())
+        .and_then(|b| b["last_seen_at"].as_i64());
+    match seen {
+        Some(t) if now.saturating_sub(t) > 300 => eprintln!(
+            "warning: participant {pid} binding last seen {}s ago — this may be a dead session, not yours. If you are inside a live harness session, pass its own participant id instead",
+            now.saturating_sub(t)
+        ),
+        None => eprintln!(
+            "warning: participant {pid} binding has no liveness timestamp — cannot confirm it is your live session"
+        ),
+        _ => {}
+    }
+
+    // The bearer must be a registered participant for delivery
+    // attribution; register it idempotently when absent.
+    let existing = rpc(
+        ep,
+        methods::method::ADMIN_PARTICIPANT_GET,
+        json!({"participant_id": pid}),
+    );
+    let registered = existing
+        .as_ref()
+        .ok()
+        .and_then(|r| r["participant"].as_object().cloned());
+    if registered.is_none() {
+        let binding_kinds: Vec<String> = bindings
+            .iter()
+            .filter_map(|b| b["session_namespace"].as_str().map(str::to_string))
+            .collect();
+        if let Err(c) = rpc(
+            ep,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+            json!({"participant": {
+                "participant_id": pid,
+                "binding_kinds": binding_kinds,
+                "wait_refs": [],
+                "capability_profile_ref": "default",
+                "status": "registered",
+            }}),
+        ) {
+            return c;
+        }
+    }
+
+    let goal_hex = {
+        let h = Sha256::digest(goal.as_bytes());
+        h.iter().map(|b| format!("{b:02x}")).collect::<String>()
+    };
+    let anchor_json: Value = match anchor {
+        Some(a) => match serde_json::from_str(&a) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: invalid --anchor JSON: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => json!({
+            "source_kind": "goal",
+            "source_ref": format!("goal:{}", &goal_hex[..16]),
+            "revision": "1",
+            "content_digest": format!("sha256:{goal_hex}"),
+            "acceptance_refs": acceptances.clone(),
+        }),
+    };
+    // Idempotent goal entry (#375): repeating `goal start` for the same
+    // goal text derives the same anchor source_ref, so hand back the
+    // existing non-terminal marker instead of forking a duplicate goal.
+    if let Some(src) = anchor_json["source_ref"].as_str() {
+        if let Ok(listed) = rpc(
+            ep,
+            methods::method::ADMIN_MARKER_LIST,
+            json!({"anchor_source_ref": src}),
+        ) {
+            for id in listed["markers"].as_array().into_iter().flatten() {
+                let mid = id.as_str().unwrap_or_default().to_string();
+                if mid.is_empty() {
+                    continue;
+                }
+                let got = rpc(
+                    ep,
+                    methods::method::ADMIN_MARKER_GET,
+                    json!({"marker_id": mid}),
+                );
+                let Ok(got) = got else { continue };
+                let status = got["marker"]["status"].as_str().unwrap_or_default();
+                // Same goal text with different acceptance refs is a
+                // different goal — do not dedupe across them.
+                let refs_match = got["marker"]["objective_anchor"]["acceptance_refs"]
+                    == anchor_json["acceptance_refs"];
+                if status != "closed" && refs_match {
+                    let result = json!({
+                        "marker_id": mid,
+                        "bearer_participant_id": pid,
+                        "bearer_execution_id": execution_id,
+                        "policy_ref": policy,
+                        "status": status,
+                        "deduplicated": true,
+                    });
+                    return emit(json_out, &result, |v| {
+                        format!(
+                            "goal already active: marker {} (status {})",
+                            v["marker_id"].as_str().unwrap_or("?"),
+                            v["status"].as_str().unwrap_or("?")
+                        )
+                    });
+                }
+            }
+        }
+    }
+
+    let created = match rpc(
+        ep,
+        methods::method::ADMIN_MARKER_CREATE,
+        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    let marker_id = created["marker_id"]
+        .as_str()
+        .unwrap_or_default()
+        .to_string();
+    if marker_id.is_empty() {
+        eprintln!("error: marker create returned no marker_id");
+        return ExitCode::FAILURE;
+    }
+    // Acquire ownership for the bound session: Unowned -> Active.
+    if let Err(c) = rpc(
+        ep,
+        methods::method::ADMIN_MARKER_EVENT,
+        json!({
+            "marker_id": marker_id,
+            "event": {"event": "ownership_acquired", "bearer_execution_id": execution_id},
+        }),
+    ) {
+        return c;
+    }
+
+    let mut result = json!({
+        "marker_id": marker_id,
+        "bearer_participant_id": pid,
+        "bearer_execution_id": execution_id,
+        "policy_ref": policy,
+    });
+
+    if !no_brief {
+        // Persist the goal brief next to the authority state and deliver it
+        // to the bearer participant through the ordinary delivery path.
+        let dir = ep
+            .parent()
+            .map(Path::to_path_buf)
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| PathBuf::from("."));
+        let brief_path = dir.join(format!("goal-{marker_id}.md"));
+        let brief = format!(
+            "# Mace Goal {marker_id}\n\n\
+             - marker_id: {marker_id}\n\
+             - objective: {goal}\n\
+             - policy_ref: {policy}\n\
+             - acceptance_refs: {}\n\
+             - bearer_execution_id: {execution_id}\n\n\
+             You are the bearer of this marker. Coordinate the goal through \
+             Mace deliveries: decompose work with `mace delivery send --marker \
+             {marker_id} --participant <uuid> --payload-ref <ref>`, collect \
+             results with `mace delivery await` / `mace delivery list`, record \
+             verification with `mace evidence record --file <json>`, and treat \
+             `mace marker inspect {marker_id}` as the coordination state. When \
+             every acceptance ref has passing evidence, close the goal with \
+             `mace goal finish {marker_id}` (never `marker stop` for a \
+             verified finish).\n\n\
+             Autonomous coordination loop (run these yourself via the mace \
+             CLI — no external scripts):\n\
+             1. Launch workers with `mace launch --participant <uuid> --marker \
+             {marker_id} --command '<agent-cli invocation whose prompt tells \
+             the worker to self-serve deliveries via `mace delivery await` \
+             and complete them with `mace delivery complete`>'`. The launch \
+             command must be self-contained: the worker prompt carries the \
+             task-discovery procedure, not an external harness script.\n\
+             2. Start the governance driver once: `mace govern tick --detach \
+             --interval-secs 30 --bearer-stale-secs 900 --marker {marker_id}`. \
+             It drives term reevaluation, bearer-stall detection, candidate \
+             selection, and TD §15 transfer without further input from you. \
+             Set --bearer-stale-secs well above your longest single work \
+             stretch: agent turns (generation, verification, evidence \
+             recording) can run 5–15 minutes without any coordination RPC, \
+             and a too-small threshold causes false-stale transfers.\n\
+             3. Keep your liveness fresh during long work: between major \
+             steps run `mace delivery await --participant <your participant \
+             id> --marker {marker_id} --timeout-ms 1000` — the await itself \
+             is the heartbeat and also surfaces any inbound deliveries.\n\
+             4. If governance transfers bearership to you (activation \
+             delivery/brief), continue the same loop: inspect the marker, \
+             collect worker results, record evidence, and finish the goal. \
+             The previous bearer may be gone; the marker and deliveries are \
+             the durable state.\n",
+            acceptances
+                .iter()
+                .map(|a| format!("`{a}`"))
+                .collect::<Vec<_>>()
+                .join(", ")
+        );
+        if let Err(e) = std::fs::write(&brief_path, &brief) {
+            eprintln!(
+                "error: cannot write goal brief {}: {e}",
+                brief_path.display()
+            );
+            return ExitCode::FAILURE;
+        }
+        let generation = match rpc(
+            ep,
+            methods::method::ADMIN_MARKER_GET,
+            json!({"marker_id": marker_id}),
+        ) {
+            Ok(r) => r["marker"]["current_generation"].as_u64().unwrap_or(0),
+            Err(c) => return c,
+        };
+        let digest = {
+            let h = Sha256::digest(brief.as_bytes());
+            format!(
+                "sha256:{}",
+                h.iter().map(|b| format!("{b:02x}")).collect::<String>()
+            )
+        };
+        match rpc(
+            ep,
+            methods::method::DELIVERY_SUBMIT,
+            json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": marker_id,
+                "execution_id": execution_id,
+                "expected_generation": generation,
+                "address": {"kind": "participant", "participant_id": pid},
+                "mode": "normal",
+                "payload_ref": format!("file:{}", brief_path.display()),
+                "payload_digest": digest,
+                "originator": pid,
+            }}),
+        ) {
+            Ok(r) => {
+                result["brief_path"] = json!(brief_path.display().to_string());
+                result["delivery_id"] = r["delivery_id"].clone();
+                result["delivery_state"] = r["state"].clone();
+            }
+            Err(c) => return c,
+        }
+    }
+    emit(json_out, &result, |v| {
+        format!(
+            "goal started: marker {} (bearer {}, brief {})",
+            v["marker_id"].as_str().unwrap_or("?"),
+            v["bearer_participant_id"].as_str().unwrap_or("?"),
+            v["brief_path"].as_str().unwrap_or("none")
+        )
+    })
+}
+
+/// `mace goal finish` (#386): the verified-finish entry point the domain
+/// table requires — `finish_verified` is only legal from Evaluating, so
+/// this drives Active/Awaiting → Evaluating first, then closes the marker
+/// when every mandatory acceptance ref has current passing evidence, or
+/// parks it in Awaiting (`wait_accepted`) while evidence is missing.
+fn goal_finish(ep: &Path, json_out: bool, marker_id: String) -> ExitCode {
+    let mut got = match rpc(
+        ep,
+        methods::method::ADMIN_MARKER_GET,
+        json!({"marker_id": marker_id}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    // A finish racing an in-flight transfer used to fail instantly
+    // (#399). Transfers settle quickly once activation completes, so wait
+    // bounded — up to the TD activation budget — and re-read the marker.
+    let settle_deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while got["marker"]["status"].as_str() == Some("transferring") {
+        if std::time::Instant::now() >= settle_deadline {
+            eprintln!("error: marker {marker_id} is mid-transfer; retry after activation settles");
+            return ExitCode::FAILURE;
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        match rpc(
+            ep,
+            methods::method::ADMIN_MARKER_GET,
+            json!({"marker_id": marker_id}),
+        ) {
+            Ok(r) => got = r,
+            Err(c) => return c,
+        }
+    }
+    let marker = &got["marker"];
+    let status = marker["status"].as_str().unwrap_or("").to_string();
+    match status.as_str() {
+        "closed" => {
+            return emit(
+                json_out,
+                &json!({"marker_id": marker_id, "status": "closed", "action": "already_closed"}),
+                |_| "goal already closed".to_string(),
+            );
+        }
+        "blocked" | "unowned" => {
+            eprintln!("error: marker {marker_id} is {status}; reconcile before finishing");
+            return ExitCode::FAILURE;
+        }
+        _ => {}
+    }
+    if status != "evaluating" {
+        // Active and Awaiting both accept reevaluation_required (TD 8.2).
+        if let Err(c) = rpc(
+            ep,
+            methods::method::ADMIN_MARKER_EVENT,
+            json!({
+                "marker_id": marker_id,
+                "event": {"event": "reevaluation_required"},
+            }),
+        ) {
+            return c;
+        }
+    }
+
+    let anchor = &marker["objective_anchor"];
+    let revision = anchor["revision"].as_str().unwrap_or("").to_string();
+    let refs: Vec<String> = anchor["acceptance_refs"]
+        .as_array()
+        .map(|a| {
+            a.iter()
+                .filter_map(|r| r.as_str().map(str::to_string))
+                .collect()
+        })
+        .unwrap_or_default();
+    let listed = match rpc(
+        ep,
+        methods::method::ADMIN_EVIDENCE_LIST,
+        json!({"marker_id": marker_id}),
+    ) {
+        Ok(r) => r,
+        Err(c) => return c,
+    };
+    let evidence = listed["evidence"].as_array().cloned().unwrap_or_default();
+    let satisfied = |r: &str| {
+        evidence.iter().any(|e| {
+            e["acceptance_ref"].as_str() == Some(r)
+                && e["outcome"].as_str() == Some("pass")
+                && e["objective_revision"].as_str() == Some(revision.as_str())
+        })
+    };
+    let missing: Vec<String> = refs.iter().filter(|r| !satisfied(r)).cloned().collect();
+
+    let event = if missing.is_empty() {
+        "finish_verified"
+    } else {
+        "wait_accepted"
+    };
+    if let Err(c) = rpc(
+        ep,
+        methods::method::ADMIN_MARKER_EVENT,
+        json!({
+            "marker_id": marker_id,
+            "event": {"event": event},
+        }),
+    ) {
+        return c;
+    }
+    emit(
+        json_out,
+        &json!({
+            "marker_id": marker_id,
+            "action": if missing.is_empty() { "closed" } else { "awaiting_evidence" },
+            "acceptance_refs": refs,
+            "missing_refs": missing,
+        }),
+        |v| {
+            if v["action"].as_str() == Some("closed") {
+                format!(
+                    "goal {} closed: all acceptance refs verified",
+                    v["marker_id"].as_str().unwrap_or("?")
+                )
+            } else {
+                format!(
+                    "goal {} awaiting evidence: missing {}",
+                    v["marker_id"].as_str().unwrap_or("?"),
+                    v["missing_refs"].as_array().map(|a| a.len()).unwrap_or(0)
+                )
+            }
+        },
+    )
 }
 
 struct Check {

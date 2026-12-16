@@ -5,7 +5,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod advisory;
 pub mod delivery;
 pub mod execution;
 pub mod governance;
@@ -17,6 +16,7 @@ pub mod traits;
 pub mod transfer;
 pub mod types;
 
+pub use governance::advisory;
 pub use ids::*;
 pub use time::{DurationMs, MonoMillis, Timestamp};
 pub use traits::{CapabilityProfile, CapabilityStatus, Clock, IdGenerator};
