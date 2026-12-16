@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+# shellcheck source=../lib/import.sh
+source "$root/lib/import.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  import <file>
+  list
+  total [category]
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_import() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local src="$1"
+  local ledger
+  local line
+  local rows=""
+  local imported=0
+  local skipped=0
+
+  if [ ! -f "$src" ] || [ ! -r "$src" ]; then
+    echo "cannot read import file: $src" >&2
+    return 1
+  fi
+
+  ledger="$(store_path)"
+  import_eol "$ledger"
+
+  # Validate every row before touching the ledger, so a rejected file leaves
+  # the ledger untouched.
+  while IFS= read -r line || [ -n "$line" ]; do
+    # The line terminator never reaches the row fields.
+    line="${line%$'\r'}"
+    import_split_fields "$line"
+    if [ "${#IMPORT_FIELDS[@]}" -ne 4 ]; then
+      skipped=$((skipped + 1))
+      continue
+    fi
+    if ! import_row_valid "${IMPORT_FIELDS[0]}" "${IMPORT_FIELDS[1]}" \
+      "${IMPORT_FIELDS[2]}" "${IMPORT_FIELDS[3]}"; then
+      skipped=$((skipped + 1))
+      continue
+    fi
+    rows+="${IMPORT_FIELDS[0]}${import_tab}${IMPORT_FIELDS[1]}${import_tab}${IMPORT_FIELDS[2]}${import_tab}${IMPORT_FIELDS[3]}${IMPORT_EOL}"
+    imported=$((imported + 1))
+  done < "$src"
+
+  if [ -n "$rows" ]; then
+    mkdir -p "$(dirname "$ledger")" || return 1
+    # A ledger whose last row has no line terminator needs one before the
+    # first appended row.
+    if [ -s "$ledger" ] && [ "$(tail -c 1 "$ledger" | wc -l)" -eq 0 ]; then
+      rows=$'\n'"$rows"
+    fi
+    printf '%s' "$rows" >> "$ledger" || return 1
+  fi
+
+  printf 'imported=%s skipped=%s\n' "$imported" "$skipped"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  import) cmd_import "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  *) usage; exit 2 ;;
+esac

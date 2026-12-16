@@ -1,0 +1,48 @@
+I'll start by reading the task file.
+Now let me check the task directory for the acceptance script and fixture:
+I have the full picture. Let me check the environment and verify a couple of data details.
+Now let me check line endings in the scripts before editing:
+The fixture ships with CRLF endings throughout, so I'll preserve them. Now let me implement the core aggregation change in `lib/calc.sh`:
+CRLF endings preserved. Now the CLI wiring in `bin/ledger`:
+Now let me verify the behavior against the spec examples:
+All three examples match exactly. Now let me add regression tests to `tests/run.sh` and update the README:
+Now let me run the full verification suite and the acceptance script:
+`verify.sh` passes with all new tests. Let me run the acceptance script using a POSIX path:
+Acceptance passes (exit 0). Now let me run robustness checks on edge cases and confirm no regressions:
+Three failures — all three look like flaws in my *test expectations*, not the implementation. Let me verify the third one (the CRLF hypothesis):
+Confirmed — my test expectation was wrong, the implementation is right and `total`/`report` agree exactly. Let me correct the check script and re-run:
+All 20 edge checks pass. Let me verify determinism, confirm the data file is untouched, and review the complete diff:
+Deterministic across runs. Now let me clean up my temporary harness scripts and review the complete diff:
+One more edge to check — amounts with leading zeros (which `add` accepts via `parse_amount`) would break bash arithmetic:
+`10#` fixes leading zeros but breaks on negatives. Let me test a combined form:
+The `sign` + `10#` form handles every case. Let me apply it to the aggregation loop:
+Now let me re-run the full verification with additional leading-zero/negative amount cases:
+All 22 checks pass. Let me clean up and do the final verification:
+Let me do a final integrity check on line endings and confirm the data file is untouched:
+Done. `ledger report <category>` is implemented and all checks pass.
+
+## Changes
+
+**`lib/calc.sh`** — extracted a shared aggregation core and added the report helper:
+- `aggregate_file <file> [category]` — scans rows, filters by category, and prints `<sum_cents>\t<row_count>`. Always succeeds (missing file → `0\t0`), so it can never abort a command.
+- `sum_file` now delegates to it, keeping its exact contract (prints the sum, returns 1 when a category filter matches nothing) — so `total` behavior is unchanged.
+- `report_file <file> <category>` — prints `<category>\t<sum_cents>\t<row_count>`.
+
+**`bin/ledger`** — added `cmd_report` plus the `report` case and a usage line.
+
+**`tests/run.sh`** — 4 new tests (report food / transport / unknown-category / add-then-report), with expectations derived via `awk` like the existing ones.
+
+**`README.md`** — documented the new command.
+
+## Verification
+
+- `acceptance.sh` → exit 0, on 3/3 runs (deterministic).
+- `bash verify.sh` → 10/10 tests pass.
+- 22 extra edge checks: exact spec outputs (`food\t5100\t5`, `transport\t2500\t1`, `unknown-category\t0\t0`), one-line output, exit 0 for known/unknown categories, `LEDGER_FILE` honored, missing file → `0\t0`, malformed rows ignored without crashing, `total`/`list`/`add` unchanged.
+- `data/ledger.tsv` byte-identical to the fixture; CRLF endings preserved in every touched file; POSIX bash only, no new dependencies.
+
+## Two judgment calls worth flagging
+
+1. **`total` output is unchanged for all well-formed data**, but two latent crash paths became well-defined while sharing the aggregation core: a non-numeric amount (e.g. `abc` in `data/import-sample.tsv`) previously aborted the command with an "unbound variable" error and is now skipped, and a leading-zero amount (e.g. `08`, which `add` accepts) previously crashed on bash's octal arithmetic or was misread as octal (`010` → 8); amounts are now forced to base 10 (`10#`), so `010` → 10. Both cases make `total` and `report` agree instead of diverging.
+
+2. **Argument handling**: `ledger report` with no argument prints usage and exits 2 (matching `add`'s convention); an explicitly empty category prints `\t0\t0` and exits 0, so the command never fails on a category argument.

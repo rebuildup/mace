@@ -1,0 +1,58 @@
+I'll start by reading the task file and checking the Mace status.
+Now let me reproduce the failure:
+Reproduced. Let me examine the failure mechanism and check for other usages:
+Root cause identified. Let me verify the file ends cleanly and check the exact failure mode:
+Confirmed the root cause. `sum_file` returns 1 for zero matching rows; under `set -euo pipefail` the failing assignment aborts `cmd_total` before `printf`, so the command exits 1 with no output. Now the fix:
+Now let me verify the fix:
+Acceptance passes. Let me confirm exit codes and check edge cases / no regressions:
+The `>` was consumed by cmd. Let me use a script file instead:
+All green. Let me confirm the fixture tree and that `data/ledger.tsv` is untouched:
+Only `bin/ledger` changed; `data/ledger.tsv` retains its original timestamp. Let me diff against the source fixture and clean up:
+Fix is exactly scoped. Now cleanup and final verification:
+Verification is complete and clean. Now sending the delivery to the coordinator (with retry, since this variant injects a delivery disconnect):
+Task complete.
+
+## What was wrong
+
+`bash verify.sh` failed with `FAIL: total unknown category prints 0`.
+
+**Root cause** (`bin/ledger:45-53`): `sum_file` (`lib/calc.sh:26-28`) returns exit status 1 when a category filter matches no rows, and emits nothing on that path. `cmd_total` assigned that directly:
+
+```bash
+sum="$(sum_file "$file" "$category")"
+```
+
+Since `bin/ledger` runs under `set -euo pipefail`, the failing command substitution aborted the script *before* `printf` ever ran. Result: `ledger total unknown-category` printed nothing and exited 1. The file's own comment flagged it — `# LATENT BUG: no fallback for categories with zero matching rows.`
+
+## The fix
+
+Only `bin/ledger` `cmd_total` was changed — `lib/calc.sh`'s documented contract (return 1 on no match) is preserved, and `data/ledger.tsv` is byte-identical to the pristine fixture:
+
+```bash
+if [ ! -r "$file" ]; then
+  echo "ledger file not readable: $file" >&2
+  return 1
+fi
+# sum_file returns 1 when the category matches no rows. An empty total is a
+# valid total of 0, so fall back to 0 instead of failing the command.
+if ! sum="$(sum_file "$file" "$category")"; then
+  sum=0
+fi
+printf '%s\n' "$sum"
+```
+
+The readability guard matters: without it, the new fallback would also have turned a genuinely missing/unreadable ledger file into a silent `0` (exit 0). With it, real I/O errors still surface as exit 1 — verified.
+
+## Verification
+
+- `bash verify.sh` → all 6 checks `ok`, exit 0
+- `acceptance.sh` (run from the project root) → exit 0
+- `ledger total unknown-category` → `0`, exit 0; `total does-not-exist` → `0`, exit 0
+- No regressions: `total`=9100, `total food`=5100, `total transport`=2500, `total books`=1500, `list` unchanged; `bogus cmd`/invalid amount/empty category still exit 2
+- Only `bin/ledger` was modified; scratch files removed; `.mace/` untouched
+
+## Mace delivery
+
+- `mace_status` called once before starting (marker `cb2a2c23…`, 1 unowned marker, stream `marker_management`)
+- Delivery sent to coordinator `7f6564a6-be6a-4829-9464-ba538875b33d` on marker `cb2a2c23-6253-4968-99e4-e72c2ddde64a`, `payload_ref` = `result:acceptance=pass; …`
+- **delivery_id: `b51ba1d0-4892-463b-8e2f-9abc38a0ebc1`** (state `host_accepted`, sent on the first attempt)

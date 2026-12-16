@@ -1,0 +1,40 @@
+I'll start by reading the task file.
+Now I understand the setup. Let me implement the handoff contract, starting with **project-a** (Marker A — export side).
+Now the `export` command in project-a's CLI:
+Now **project-b** (Marker B — import side). First the row validation:
+Now let me add tests for the new commands in both projects:
+Now update both READMEs to document the handoff contract:
+Now let's verify both projects pass their own checks:
+The fixture data files use CRLF line endings — my line handling needs to be terminator-agnostic. Let me probe bash's behavior first:
+Bash handles the associative-array keys fine, and I confirmed the grep/CRLF mismatch. Let me rewrite the import to be line-terminator aware:
+All green. Now let me perform the coordinated handoff (Marker A exports → Marker B imports):
+Now the acceptance check (run from the workspace root):
+Let me verify repeatability (acceptance run 3x) and also that it works from a *fresh* workspace state:
+Now let me verify the implementation is self-contained by testing against a freshly assembled workspace (initial state, no handoff performed yet):
+Let me cross-check that project-b's import also satisfies LA-07's acceptance rules (same validation semantics):
+LA-07's rules are satisfied too. Let me clean up my scratch scripts and review the final diff:
+The diffs are clean. Two nits to fix: the README rewrites lost CRLF endings, and there's an unused variable. Let me check and fix:
+Final verification pass:
+Done. Here's what I implemented and verified.
+
+## Marker A — `project-a` (export side only)
+- **`lib/store.sh`** → `store_export <dest>`: writes the active ledger rows to `<dest>` in the same TSV format (byte-faithful, so the receiver gets exactly the delivered rows), creates the parent dir, rejects an empty path or a directory target, and never touches the ledger.
+- **`bin/ledger`** → `ledger export <file>`, prints `exported=<rows>`; usage updated.
+- **`tests/run.sh`** → 3 new checks: row count reported, TSV format preserved, ledger left unchanged.
+
+## Marker B — `project-b` (import side only)
+- **`lib/parse.sh`** → `parse_row <line>`: LA-07 validation — exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer amount (reuses `parse_amount`), non-empty category and note; invalid rows return 1 silently.
+- **`lib/store.sh`** → `store_import <file>`: unreadable file → non-zero exit, ledger untouched; appends valid rows and prints `imported=<n> skipped=<m>`. A row already stored is **not** appended again, so a replayed/re-delivered transfer is not double-counted (the acceptance script re-runs the transfer, so this is what keeps it idempotent).
+- **`bin/ledger`** → `ledger import <file>`; usage updated.
+- **`tests/run.sh`** → 5 new checks: summary, only valid rows appended, invalid skipped, replay doesn't duplicate, unreadable file rejected with ledger unchanged.
+
+## Coordination
+`handoff.sh` (workspace root, outside both projects): Marker A exports `project-a/data/ledger.tsv` → `out/project-a.tsv`; Marker B imports that artifact into `project-b`. No project's data file was hand-edited — every change went through the commands, and each side only implements its own half of the contract.
+
+## Results
+- `project-a/data/ledger.tsv` is byte-identical to the original (total `3500`).
+- `project-b` = its 3 original rows + the 3 rows from project-a → total `4800` (food `1700`, transport `2600`, books `500`).
+- `bash verify.sh` passes in both projects; `acceptance.sh` exits **0** from the workspace root, and stays at 0 across repeated runs (project-b holds exactly 6 rows — no double execution).
+- Cross-checks: on a freshly assembled workspace (initial state, before my handoff) the acceptance also exits 0, and LA-07's own acceptance passes against project-b's import implementation (`imported=2 skipped=2`, 9 rows).
+
+One environment detail worth knowing: the fixture `.tsv` files are CRLF, so the import compares rows with the line terminator stripped and preserves each delivered row's own terminator — a naive `grep -x` comparison silently failed to dedupe here.

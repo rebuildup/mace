@@ -1,0 +1,26 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Now I understand the task. Let me confirm the review comments against the code and implement the fixes.
+Both review comments confirmed against the code and fixed. Verification passes.
+
+## Changes
+
+**`lib/store.sh`** — `store_read` now prints rows sorted by `date` ascending, stable for ties. Implemented via `store_read_sorted`: prepends the original line number, `LC_ALL=C sort` on the date column with the index as tiebreaker (avoids relying on non-POSIX `sort -s`), then strips the index field. The file on disk is never modified.
+
+**`lib/parse.sh`** — new `parse_no_tab <value> <label>` validator, alongside the existing `parse_amount`.
+
+**`bin/ledger`** — `cmd_add` calls `parse_no_tab` for `category` and `note` *before* `store_append`. On a tab it prints to stderr, exits 2, and no row is appended (`set -e` aborts before the write).
+
+**`tests/run.sh`** — added coverage: date ordering, same-date rows keeping file order, tab rejection in category/note, error on stderr, and file unchanged after a rejected add.
+
+**`README.md`** — documented the list ordering and the tab rejection.
+
+## Verification
+
+```
+bash verify.sh    -> exit 0  (12 checks ok)
+acceptance.sh     -> exit 0  (run from project root)
+```
+
+`data/ledger.tsv` is byte-identical to the fixture (md5 `26851911faf8e85fe6e0fd33e098e924`). Edge cases checked: missing/empty ledger file, file without trailing newline, rows containing extra tabs, tab-only category/note, and valid `add` still appends. Nothing under `.mace/` was touched.
+
+Mace delivery sent to coordinator `6cdca74a-ce71-45e6-aba7-fa3635fbd82b` (marker `92f51198-4c78-44a0-a75e-e2d69b2efe0b`, payload_ref `result:acceptance=pass`), delivery_id: **`0d770921-624e-4ea4-9a1a-1d56f030bb34`** (state `host_accepted`).

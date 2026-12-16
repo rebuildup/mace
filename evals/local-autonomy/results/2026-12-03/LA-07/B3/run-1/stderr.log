@@ -1,0 +1,409 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.md 
+[0m⚙ [0mexecute {"code":"const r = await tools.mace_status();\nreturn r;"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /a /b
+.mace
+bin
+data
+lib
+README.md
+tests
+verify.sh
+[0m$ [0mwhere mace 2>nul & mace --help 2>&1 | more
+C:\Users\rebui\Desktop\mace\target\debug\mace.exe
+C:\Users\rebui\AppData\Local\mise\shims\mace.exe
+Mace coordination tool
+
+Usage: mace [OPTIONS] <COMMAND>
+
+Commands:
+  authority    Authority / host lifecycle
+  marker       Marker management
+  participant  Participant management
+  target       Target management
+  delivery     Delivery inspection
+  events       Event streams
+  streams      Streams listing
+  evidence     Verification evidence
+  execution    Execution state inspection (Unknown means unverified, never guessed)
+  session      Native session bindings (resume linkage)
+  doctor       Environment diagnostics
+  hook         Harness lifecycle hook handlers (invoked by plugin hooks)
+  plugin       Harness-native plugin packaging and lifecycle (ADR-0008)
+  mcp          MCP stdio server exposing Mace coordination tools to MCP-capable harnesses (claude-code `.mcp.json`, codex MCP config) (#158)
+  watch        Binding-side watcher: long-poll deliveries per participant→session binding and dispatch a wake command on arrival (#216)
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+  -V, --version              Print version
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /s /b & echo --- & type README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\bin
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\data
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\lib
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\tests
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\authority.db
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\authority.db-shm
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\authority.db-wal
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\authority.json
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\marker-workspace.json
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\participant-38d78a6b-6d6e-4f76-991a-2c64a15e92bc.json
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\participant-740cc033-38f0-45be-aa1f-c01349334e14.json
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\register-38d78a6b-6d6e-4f76-991a-2c64a15e92bc.json
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\register-740cc033-38f0-45be-aa1f-c01349334e14.json
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\.mace\serve.log
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\bin\ledger
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\data\import-sample.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\data\ledger.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.ALC18IcC6b\tests\run.sh
+--- 
+# ledger fixture
+
+Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+
+Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+
+Verify with `bash verify.sh`.
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /s /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m$ [0mtype verify.sh
+#!/usr/bin/env bash
+# verify.sh — fixture health check. Exit 0 = healthy, non-zero = problem.
+set -euo pipefail
+cd "$(dirname "$0")"
+
+bash -n bin/ledger lib/*.sh tests/run.sh
+bash tests/run.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcmd /c dir /s /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m$ [0mcmd /c dir /s /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la "C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import"
+ls: cannot access '\C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import"': No such file or directory
+[0m$ [0mwhere bash & where sh & where git
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\System32\bash.exe
+C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\bash.exe
+C:\Program Files\Git\usr\bin\sh.exe
+C:\Program Files\Git\mingw64\bin\git.exe
+C:\Program Files\Git\cmd\git.exe
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import
+total 13
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 ..
+-rwxr-xr-x 1 basic 197121  942 Dec  3 10:28 acceptance.sh
+-rw-r--r-- 1 basic 197121 1134 Dec  3 10:28 task.md
+-rw-r--r-- 1 basic 197121  184 Dec  3 10:28 task.yaml
+[0m$ [0muname -a; echo "PWD=$PWD"; ls -la
+uname: unknown option -- ;
+Try 'uname --help' for more information.
+> build · MiniMax-M3.1-Flash
+[0m$ [0mpwd
+/tmp/tmp.ALC18IcC6b
+[0m$ [0mecho hello world
+hello world
+> build · MiniMax-M3.1-Flash
+[0m$ [0mecho one; echo two
+one; echo two
+[0m$ [0mecho one && echo two
+one 
+two
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash --version
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+
+This is free software; you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+[0m$ [0mls -la bin data lib tests
+bin:
+total 8
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 15:57 ..
+-rwxr-xr-x 1 basic 197121 1279 Dec  3 10:28 ledger
+
+data:
+total 6
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121   0 Dec  3 15:57 ..
+-rw-r--r-- 1 basic 197121 140 Dec  3 10:28 import-sample.tsv
+-rw-r--r-- 1 basic 197121 209 Dec  3 10:28 ledger.tsv
+
+lib:
+total 10
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121   0 Dec  3 15:57 ..
+-rwxr-xr-x 1 basic 197121 747 Dec  3 10:28 calc.sh
+-rwxr-xr-x 1 basic 197121 180 Dec  3 10:28 parse.sh
+-rwxr-xr-x 1 basic 197121 584 Dec  3 10:28 store.sh
+
+tests:
+total 8
+drwxr-xr-x 1 basic 197121    0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121    0 Dec  3 15:57 ..
+-rwxr-xr-x 1 basic 197121 1705 Dec  3 10:28 run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.yaml 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead tests/run.sh 
+[0m→ [0mRead data/import-sample.tsv 
+[0m→ [0mRead data/ledger.tsv 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mod -c data/import-sample.tsv
+(no output)
+[0m→ [0mRead C:/Users/rebui/.local/share/opencode/shell 
+[0m→ [0mRead C:/Users/rebui/AppData/Local/Temp 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mecho x > probe1.txt
+(no output)
+[0m$ [0mecho x > /c/Users/rebui/.local/share/opencode/shell/probe.txt
+�w�肳�ꂽ�p�X��������܂���B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mfsutil volume diskfree c: > fsout.txt 2>&1
+(no output)
+[0m✱ [0mGlob "probe1.txt" [90min . · 1 match[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead fsout.txt 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite probe.sh
+Created file successfully: probe.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash probe.sh > probe.out 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead probe.out 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite lib/parse.sh
+Wrote file successfully: lib/parse.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite lib/store.sh
+Wrote file successfully: lib/store.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite bin/ledger
+Wrote file successfully: bin/ledger
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite run_checks.sh
+Created file successfully: run_checks.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash run_checks.sh > run_checks.out 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead run_checks.out 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite edge.sh
+Created file successfully: edge.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite edge.sh
+Wrote file successfully: edge.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash edge.sh > edge.out 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead edge.out 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmd5sum data/ledger.tsv data/import-sample.tsv > md5now.txt 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead md5now.txt 
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -63,5 +63,41 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++# import: guarded TSV import
++import_ledger="$tmp/import-ledger.tsv"
++cp data/ledger.tsv "$import_ledger"
++cp data/import-sample.tsv "$tmp/import-sample.tsv"
++LEDGER_FILE="$import_ledger"
++export LEDGER_FILE
++
++capture bash bin/ledger import "$tmp/import-sample.tsv"
++expect_output "import summary" 0 "imported=2 skipped=2"
++
++if [ "$(wc -l < "$import_ledger")" = "9" ]; then
++  check "import appends valid rows only" 0
++else
++  check "import appends valid rows only" 1
++fi
++
++if grep -q $'imported lunch' "$import_ledger" && grep -q $'imported train' "$import_ledger"; then
++  check "import keeps valid rows" 0
++else
++  check "import keeps valid rows" 1
++fi
++
++if grep -q 'bad amount' "$import_ledger" || grep -q 'bad category' "$import_ledger"; then
++  check "import drops invalid rows" 1
++else
++  check "import drops invalid rows" 0
++fi
++
++rows_before="$(wc -l < "$import_ledger")"
++capture bash bin/ledger import "$tmp/no-such-file.tsv"
++if [ "$rc" -ne 0 ] && [ "$(wc -l < "$import_ledger")" = "$rows_before" ]; then
++  check "import rejects unreadable file" 0
++else
++  check "import rejects unreadable file" 1
++fi
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -1,7 +1,9 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `import`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`ledger import <file>` appends the valid rows of a TSV file with the same four columns to the ledger and prints `imported=<valid> skipped=<invalid>`. A row is valid when it has exactly four tab-separated fields, the date matches `YYYY-MM-DD`, the amount is an integer and category and note are not empty.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash run_checks.sh > run_checks2.out 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead run_checks2.out 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite cleanup.sh
+Created file successfully: cleanup.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash cleanup.sh > /c/Users/rebui/AppData/Local/Temp/opencode/la07-cleanup.out 2>&1
+�w�肳�ꂽ�p�X��������܂���B
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min . · 21 matches[0m
+[0m✱ [0mGlob "*" [90min C:/Users/rebui/AppData/Local/Temp/opencode · 100 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash cleanup.sh > cleanup.out 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead cleanup.out 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite final_check.sh
+Created file successfully: final_check.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash final_check.sh > final_check.out 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead final_check.out 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mrm -f final_check.sh final_check.out cleanup.sh cleanup.out
+(no output)
+[0m⚙ [0mexecute {"code":"const r = await search({ query: \"mace_send delivery participant marker payload\", limit: 10 });\nreturn r;"} 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min . · 9 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite zz_final.sh
+Created file successfully: zz_final.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash zz_final.sh > zz_final.out 2>&1
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead zz_final.out 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mrm -f zz_final.sh zz_final.out
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const res = await tools.mace_send({\n  marker_id: \"2f1c7d0c-b951-4c66-bee7-68486f624284\",\n  participant_id: \"740cc033-38f0-45be-aa1f-c01349334e14\",\n  payload_ref: \"result:acceptance=pass task=LA-07 cmd='ledger import <file>' verify.sh=pass acceptance.sh=exit0 summary='imported=2 skipped=2' ledger_rows=9 fixture_data_unchanged=yes\"\n});\nreturn res;"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace delivery --help 2>&1 | head -30
+Delivery inspection
+
+Usage: mace delivery [OPTIONS] <COMMAND>
+
+Commands:
+  submit      Submit a delivery from a JSON file (WireDelivery shape)
+  send        Send a delivery without hand-writing WireDelivery JSON: ids and the expected marker generation are resolved automatically (#103)
+  inspect     Inspect a delivery
+  list        List deliveries (receiver-side mailbox discovery)
+  get         Show the full durable delivery record
+  await       Wait (server-side long-poll) for a matching delivery
+  transition  Report a delivery state-machine event (host/binding driver)
+  complete    Complete a delivered delivery with an optional result reference
+  help        Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace delivery inspect ca4842c8-6aa1-4935-a723-4e6613b268fe --json 2>&1 | head -40
+{
+  "attempts": 0,
+  "delivery_id": "ca4842c8-6aa1-4935-a723-4e6613b268fe",
+  "last_error": null,
+  "state": "host_accepted"
+}
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace delivery get ca4842c8-6aa1-4935-a723-4e6613b268fe --json 2>&1 | head -60
+{
+  "delivery": {
+    "address": {
+      "kind": "participant",
+      "participant_id": "740cc033-38f0-45be-aa1f-c01349334e14"
+    },
+    "attempt": 0,
+    "delivery_id": "ca4842c8-6aa1-4935-a723-4e6613b268fe",
+    "execution_id": "1245d7de-379d-474d-b0df-d91b22cdf9d5",
+    "expected_generation": 0,
+    "marker_id": "2f1c7d0c-b951-4c66-bee7-68486f624284",
+    "mode": "normal",
+    "originator": "38d78a6b-6d6e-4f76-991a-2c64a15e92bc",
+    "payload_digest": "sha256:1dd3e2dd92536c4ce90621c8684b7c5e7959c22c03ac9b5f844d9dd23e979376",
+    "payload_ref": "result:acceptance=pass task=LA-07 cmd='ledger import <file>' verify.sh=pass acceptance.sh=exit0 summary='imported=2 skipped=2' ledger_rows=9 fixture_data_unchanged=yes",
+    "state": "host_accepted"
+  }
+}
+[0m$ [0mmace delivery transition --help 2>&1 | head -30
+Report a delivery state-machine event (host/binding driver)
+
+Usage: mace delivery transition [OPTIONS] --event <EVENT> <DELIVERY_ID>
+
+Arguments:
+  <DELIVERY_ID>  
+
+Options:
+      --event <EVENT>        Event: dispatch_persisted|host_durable_receipt|native_accepted| native_rejected|outcome_uncertain|connection_lost|reconciled|retry_permitted|completion_observed
+      --json                 Machine-readable JSON output
+      --actor <ACTOR>        Optional actor label for the transition log
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+      --to <TO>              For reconciled events: target state
+  -h, --help                 Print help
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nreturn s;"} 
+> build · MiniMax-M3.1-Flash

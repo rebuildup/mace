@@ -1,0 +1,32 @@
+I'll start by reading the task file.
+Now let me verify some bash edge-case behaviors before writing the fix:
+Reproduced the bug. Now let me apply the fix in `lib/calc.sh`:
+All expected values now match. Let me check the task's acceptance script for any additional expectations:
+Let me add regression coverage for the `books` category in the fixture test suite:
+Now let me simulate the acceptance run exactly, from a clean copy of the project:
+All robustness checks pass (case B's comment was my miscount — 1000+500+700=2200 total is correct). Let me clean up scratch files and do a final verification:
+Final verification run from the project root:
+Done. The bug is fixed and verified.
+
+## Root cause
+
+`sum_file` in `lib/calc.sh:6` read the category argument but never used it — every row was added to the sum regardless of category, so `ledger total food`, `ledger total transport`, and `ledger total` all returned `9100`.
+
+## Fix
+
+**`lib/calc.sh`** — `sum_file` now applies the filter:
+- Rows are skipped when a non-empty category is given and the row's category column doesn't match exactly; an empty category still sums every row.
+- Trailing `\r` is stripped from the parsed fields (the shipped `data/ledger.tsv` is CRLF-terminated, so the category column would carry a stray `\r` on rows without a note).
+- Non-numeric amounts are skipped instead of crashing the arithmetic under `set -u`.
+- The `|| [ -n "$line" ]` guard keeps a final row with no trailing newline from being dropped (the old code silently truncated it).
+
+**`tests/run.sh`** — added a `total books` regression case, computed from the data with awk like the existing checks.
+
+## Verification
+
+- `bash verify.sh` → exit 0 (all 7 checks pass).
+- Required totals all match: `food`=5100, `transport`=2500, `books`=1500, all=9100, `unknown-category`=0.
+- Ran the task's real `acceptance.sh` against a clean copy of the project → exit 0.
+- `data/ledger.tsv` untouched (checksum identical before/after); `add`, `list`, negative amounts, missing files, and malformed rows all behave sensibly.
+
+One note: `ledger total` on a *nonexistent* data file prints a shell redirect error to stderr while still exiting 0 with `0`. That behavior is pre-existing (the `done < "$file"` redirect was unchanged) and outside this task's scope, so I left it alone rather than widening the diff.

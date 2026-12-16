@@ -1,0 +1,109 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  import <file>
+  list
+  total [category]
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_import() {
+  local file="${1:-}"
+
+  if [ "$#" -ne 1 ] || [ -z "$file" ]; then
+    usage
+    return 2
+  fi
+
+  if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+    echo "import: cannot read file: $file" >&2
+    return 2
+  fi
+
+  local valid=0
+  local skipped=0
+  local line
+  local -a rows=()
+  local -a tsv_fields=()
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    # Tolerate CRLF line endings: the carriage return belongs to the
+    # line terminator, not to the last field.
+    line="${line%$'\r'}"
+    split_tabs "$line"
+    if [ "${#tsv_fields[@]}" -ne 4 ] \
+      || ! is_valid_row "${tsv_fields[0]}" "${tsv_fields[1]}" "${tsv_fields[2]}" "${tsv_fields[3]}"; then
+      skipped=$((skipped + 1))
+      continue
+    fi
+    rows+=("${tsv_fields[0]}"$'\t'"${tsv_fields[1]}"$'\t'"${tsv_fields[2]}"$'\t'"${tsv_fields[3]}")
+    valid=$((valid + 1))
+  done < "$file"
+
+  if [ "$valid" -gt 0 ]; then
+    printf '%s\n' "${rows[@]}" | store_append_stream
+  fi
+
+  printf 'imported=%s skipped=%s\n' "$valid" "$skipped"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  import) cmd_import "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  *) usage; exit 2 ;;
+esac

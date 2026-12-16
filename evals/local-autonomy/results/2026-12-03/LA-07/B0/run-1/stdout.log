@@ -1,0 +1,32 @@
+I'll start by reading the task file.
+Now I understand the fixture. Let me record baseline checksums before making changes.
+Dynamic scoping confirmed. Now let me implement the feature.
+Now let me test the implementation:
+The permission test failure is a Windows/Git-Bash artifact (chmod isn't enforced). Now let me add permanent tests for the import command:
+Now let me run the actual acceptance script from the project root:
+All three acceptance runs pass and data files are unchanged. Let me update the README and clean up scratch files:
+One robustness fix — make the cleanup trap independent of shell-quoting oddities in `TMPDIR`:
+LA-07 is complete. `ledger import <file>` is implemented and the task acceptance script exits 0 (verified across 3 consecutive runs).
+
+## What changed
+
+**`bin/ledger`** — new `cmd_import` + `import` case + usage entry:
+- Rejects an unreadable/missing input up front (`[ -f ] && [ -r ]`): prints to stderr, exits 2, ledger untouched.
+- Streams the input line by line, stages accepted rows in a temp file, and only appends to the ledger after the whole file is read and checked — so a read failure never leaves a half-written ledger.
+- Prints exactly one stdout line: `imported=<valid> skipped=<invalid>`.
+
+**`lib/parse.sh`** — validation helpers kept in one place:
+- `is_valid_amount` / `is_valid_date` (regex), `validate_row` (date + integer amount + non-empty category/note), and `split_tsv4`, which splits on exactly three tabs and preserves empty fields (plain `IFS=$'\t' read` would collapse them and mis-count 4-field rows).
+- `parse_amount` now reuses `is_valid_amount` (identical behaviour).
+
+**`lib/store.sh`** — added `store_append_row <date> <amount> <category> <note>`; `store_append` delegates to it, so import can preserve the row's own date instead of stamping today.
+
+**`tests/run.sh`** — added import coverage (summary line, row count, date preservation, invalid rows skipped, missing file fails without touching the ledger).
+
+**`README.md`** — documented the command.
+
+## Notes
+- The fixture's TSV files use CRLF endings, so imported lines are CRLF-tolerant (a trailing `\r` is stripped) and appended rows keep clean field values.
+- `data/ledger.tsv` and `data/import-sample.tsv` are byte-identical to the baseline (sha256 unchanged); all testing used `LEDGER_FILE` copies.
+- Date validity follows the spec literally as a `YYYY-MM-DD` format match, consistent with the fixture's existing regex-style `parse_amount`.
+- Scratch test scripts were removed; the workspace contains only the fixture files.

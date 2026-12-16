@@ -1,0 +1,898 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -la
+total 774
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121   0 Dec  3 11:39 ..
+-rw-r--r-- 1 basic 197121 313 Dec  3 10:28 README.md
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 bin
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 data
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 lib
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 tests
+-rwxr-xr-x 1 basic 197121 202 Dec  3 10:28 verify.sh
+[0m$ [0mls -R C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review 2>nul || dir C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review
+C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review:
+acceptance.sh
+task.md
+task.yaml
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh 
+[0m→ [0mRead README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/task.yaml 
+[0m→ [0mRead verify.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m$ [0mdir /b C:\Users\rebui\AppData\Local\Temp\tmp.snRWSRkdm8\lib C:\Users\rebui\AppData\Local\Temp\tmp.snRWSRkdm8\tests C:\Users\rebui\AppData\Local\Temp\tmp.snRWSRkdm8\data
+calc.sh
+parse.sh
+store.sh
+run.sh
+import-sample.tsv
+ledger.tsv
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead tests/run.sh 
+[0m→ [0mRead data/ledger.tsv 
+[0m→ [0mRead data/import-sample.tsv 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash --version
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+
+This is free software; you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+[0m$ [0mbash verify.sh; echo "EXIT=$?"
+bash: verify.sh;: No such file or directory
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash bin/ledger list
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+> build · MiniMax-M3.1-Flash
+[0m$ [0mfile bin/ledger lib/store.sh lib/parse.sh data/ledger.tsv
+bin/ledger:      Bourne-Again shell script, ASCII text executable, with CRLF line terminators
+lib/store.sh:    Bourne-Again shell script, Unicode text, UTF-8 text executable, with CRLF line terminators
+lib/parse.sh:    Bourne-Again shell script, Unicode text, UTF-8 text executable, with CRLF line terminators
+data/ledger.tsv: ASCII text, with CRLF line terminators
+[0m$ [0mod -c data/ledger.tsv | tail -5
+0000240   2   0   0  \t   f   o   o   d  \t   l   u   n   c   h  \r  \n
+0000260   2   0   2   4   -   0   1   -   0   3  \t   7   0   0  \t   f
+0000300   o   o   d  \t   e   a   r   l   y       l   u   n   c   h  \r
+0000320  \n
+0000321
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGrep "store_read|store_append|parse_amount" [90min . · 6 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcp data/ledger.tsv /tmp/demo.tsv && LEDGER_FILE=/tmp/demo.tsv bash bin/ledger add 100 $'bad\tcat' note && cat -A /tmp/demo.tsv | tail -2
+'LEDGER_FILE' �́A�����R�}���h�܂��͊O���R�}���h�A
+����\�ȃv���O�����܂��̓o�b�` �t�@�C���Ƃ��ĔF������Ă��܂���B
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-demo.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-demo.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-demo.sh
+--- last line of file after add ---
+2024-01-03^I700^Ifood^Iearly lunch^M$
+2026-12-03^I100^Ibad^Icat^Inote$
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/store.sh
+Index: lib/store.sh
+===================================================================
+--- lib/store.sh
++++ lib/store.sh
+@@ -18,11 +18,27 @@
+   mkdir -p "$(dirname "$file")"
+   printf '%s\t%s\t%s\t%s\n' "$(date +%F)" "$amount" "$category" "$note" >> "$file"
+ }
+ 
++# store_read — print the ledger rows ordered by date ascending.
++# Rows that share the same date keep their original relative order, and the
++# row bytes are reproduced verbatim.
+ store_read() {
+   local file
+   file="$(store_path)"
+   if [ -f "$file" ]; then
+-    cat "$file"
++    LC_ALL=C awk -F '\t' '
++      { date[NR] = $1; row[NR] = $0 }
++      END {
++        # Stable insertion sort on the date column.
++        for (i = 2; i <= NR; i++) {
++          d = date[i]; r = row[i]; j = i - 1
++          while (j >= 1 && date[j] > d) {
++            date[j + 1] = date[j]; row[j + 1] = row[j]; j--
++          }
++          date[j + 1] = d; row[j + 1] = r
++        }
++        for (i = 1; i <= NR; i++) print row[i]
++      }
++    ' "$file"
+   fi
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/parse.sh
+Index: lib/parse.sh
+===================================================================
+--- lib/parse.sh
++++ lib/parse.sh
+@@ -6,4 +6,18 @@
+     echo "invalid amount: $1" >&2
+     return 2
+   fi
+ }
++
++# parse_no_tabs <field> <value>
++# Rejects a value that contains a tab character. A tab would be written into
++# the tab-separated columns of the ledger file and corrupt the row.
++parse_no_tabs() {
++  local field="$1"
++  local value="$2"
++  case "$value" in
++    *$'\t'*)
++      echo "$field must not contain a tab character" >&2
++      return 2
++      ;;
++  esac
++}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -33,8 +33,10 @@
+ 
+   parse_amount "$amount"
+   [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+   [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
++  parse_no_tabs category "$category" || return 2
++  parse_no_tabs note "$note" || return 2
+ 
+   store_append "$amount" "$category" "$note"
+ }
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mfile bin/ledger lib/store.sh lib/parse.sh data/ledger.tsv
+bin/ledger:      Bourne-Again shell script, ASCII text executable, with CRLF line terminators
+lib/store.sh:    Bourne-Again shell script, Unicode text, UTF-8 text executable, with CRLF line terminators
+lib/parse.sh:    Bourne-Again shell script, Unicode text, UTF-8 text executable, with CRLF line terminators
+data/ledger.tsv: ASCII text, with CRLF line terminators
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-check.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-check.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-check.sh
+=== list (must be date ascending, equal dates keep original order) ===
+2024-01-03^I700^Ifood^Iearly lunch$
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-06^I800^Ifood^Icoffee$
+2024-01-07^I2500^Itransport^Itrain$
+2024-01-08^I1500^Ibooks^Imanual$
+2024-01-09^I1200^Ifood^Idinner$
+
+=== acceptance-style ordering check ===
+PASS: dates non-decreasing
+
+=== tab rejection ===
+category-with-tab: rc=2 stderr+stdout=[category must not contain a tab character]
+note-with-tab:     rc=2 stderr+stdout=[note must not contain a tab character]
+lines before=7 after=7 (must be equal)
+
+=== valid add still works ===
+valid add rc=0
+lines now=8 (must be 8)
+2026-12-03^I100^Ifood^Iok$
+
+=== stderr routing check (stdout must be empty on rejection) ===
+stdout=[] rc=2
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
+=== input order ===
+     1	2024-03-02	100	food	B-3
+     2	2024-01-02	200	food	A-1
+     3	2024-03-02	300	food	B-4
+     4	2024-01-02	400	food	A-2
+     5	2024-02-02	500	food	C-1
+=== ledger list order ===
+     1	2024-01-02	200	food	A-1
+     2	2024-01-02	400	food	A-2
+     3	2024-02-02	500	food	C-1
+     4	2024-03-02	100	food	B-3
+     5	2024-03-02	300	food	B-4
+=== stability check (A-1 before A-2, B-3 before B-4) ===
+FAIL: got [A-1 A-2 C-1 B-3 B-4]
+=== byte-for-byte row preservation (no CRLF stripping) ===
+0000140   2   0   2   4   -   0   3   -   0   2  \t   3   0   0  \t   f
+0000160   o   o   d  \t   B   -   4  \n
+0000170
+=== empty / missing file handling ===
+missing file rc=0
+empty file rc=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
+@@ -15,9 +15,9 @@
+ 
+ echo "=== stability check (A-1 before A-2, B-3 before B-4) ==="
+ out="$(LEDGER_FILE="$tmp/ledger.tsv" bash bin/ledger list)"
+ notes="$(printf '%s\n' "$out" | awk -F '\t' '{print $4}')"
+-expected="$(printf 'A-1\nA-2\nB-3\nB-4\nC-1\n')"
++expected="$(printf 'A-1\nA-2\nC-1\nB-3\nB-4\n')"
+ if [ "$notes" = "$expected" ]; then
+   echo "PASS: stable order preserved"
+ else
+   echo "FAIL: got [$(printf '%s' "$notes" | tr '\n' ' ')]"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh 2>&1 | findstr /C:"PASS" /C:"FAIL"
+(no output)
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-stability.sh
+=== input order ===
+     1	2024-03-02	100	food	B-3
+     2	2024-01-02	200	food	A-1
+     3	2024-03-02	300	food	B-4
+     4	2024-01-02	400	food	A-2
+     5	2024-02-02	500	food	C-1
+=== ledger list order ===
+     1	2024-01-02	200	food	A-1
+     2	2024-01-02	400	food	A-2
+     3	2024-02-02	500	food	C-1
+     4	2024-03-02	100	food	B-3
+     5	2024-03-02	300	food	B-4
+=== stability check (A-1 before A-2, B-3 before B-4) ===
+PASS: stable order preserved
+=== byte-for-byte row preservation (no CRLF stripping) ===
+0000140   2   0   2   4   -   0   3   -   0   2  \t   3   0   0  \t   f
+0000160   o   o   d  \t   B   -   4  \n
+0000170
+=== empty / missing file handling ===
+missing file rc=0
+empty file rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-accept3.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-accept3.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-accept3.sh
+run 1: rc=0
+run 2: rc=0
+run 3: rc=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -63,5 +63,50 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++if printf '%s\n' "$out" | awk -F '\t' 'NR > 1 && $1 < prev { exit 1 } { prev = $1 }'; then
++  check "list is sorted by date ascending" 0
++else
++  check "list is sorted by date ascending" 1
++fi
++
++# rows sharing a date must keep their original relative order
++stable_file="$tmp/stable.tsv"
++printf '2024-03-02\t100\tfood\tB-1\n2024-01-02\t200\tfood\tA-1\n2024-03-02\t300\tfood\tB-2\n2024-01-02\t400\tfood\tA-2\n' > "$stable_file"
++stable_notes="$(LEDGER_FILE="$stable_file" bash bin/ledger list | awk -F '\t' '{ print $4 }')"
++if [ "$stable_notes" = "$(printf 'A-1\nA-2\nB-1\nB-2')" ]; then
++  check "list keeps original order for equal dates" 0
++else
++  check "list keeps original order for equal dates" 1
++fi
++
++# a tab in category or note corrupts the TSV columns and must be rejected
++tab_file="$tmp/tab.tsv"
++cp data/ledger.tsv "$tab_file"
++tab_before="$(wc -l < "$tab_file")"
++tab_rc=0
++LEDGER_FILE="$tab_file" bash bin/ledger add 100 $'bad\tcat' note >/dev/null 2>&1 || tab_rc=$?
++tab_note_rc=0
++LEDGER_FILE="$tab_file" bash bin/ledger add 100 food $'bad\tnote' >/dev/null 2>&1 || tab_note_rc=$?
++tab_after="$(wc -l < "$tab_file")"
++if [ "$tab_rc" -ne 0 ] && [ "$tab_note_rc" -ne 0 ] && [ "$tab_before" = "$tab_after" ]; then
++  check "add rejects tabs and leaves the ledger untouched" 0
++else
++  check "add rejects tabs and leaves the ledger untouched" 1
++fi
++
++tab_err="$(LEDGER_FILE="$tab_file" bash bin/ledger add 100 $'bad\tcat' note 2>&1 >/dev/null)"
++if [ -n "$tab_err" ]; then
++  check "add reports tab rejection on stderr" 0
++else
++  check "add reports tab rejection on stderr" 1
++fi
++
++LEDGER_FILE="$tab_file" bash bin/ledger add 100 food ok >/dev/null 2>&1
++if [ "$(wc -l < "$tab_file")" = "$((tab_before + 1))" ]; then
++  check "add still appends a valid row" 0
++else
++  check "add still appends a valid row" 1
++fi
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is sorted by date ascending
+ok: list keeps original order for equal dates
+ok: add rejects tabs and leaves the ledger untouched
+ok: add reports tab rejection on stderr
+ok: add still appends a valid row
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -3,5 +3,7 @@
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+ Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`list` prints the rows ordered by `date` ascending; rows sharing a date keep their original relative order. `add` rejects a `category` or `note` containing a tab, since a tab would corrupt the TSV columns.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmd5sum data/ledger.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+26851911faf8e85fe6e0fd33e098e924 */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+[0m→ [0mRead lib/store.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+seed 1: stability violated
+seed 2: stability violated
+seed 3: stability violated
+seed 4: stability violated
+seed 5: stability violated
+seed 6: stability violated
+seed 7: stability violated
+seed 8: stability violated
+seed 9: stability violated
+seed 10: stability violated
+FAIL
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+@@ -39,14 +39,11 @@
+     fail=1
+   fi
+   # verify stability: for equal dates, notes must keep original relative order
+   if ! awk -F '\t' '
+-      FNR==NR { for (i=1;i<=NF;i++); idx[NR]=$1; ord[NR]=$4; order[NR]=NR; n=NR; next }
+-      { seen[$1] = seen[$1] " " $4 }
++      FNR==NR { idx[NR]=$1; ord[NR]=$2+0; n=NR; next }
++      { if (!($1 in first)) { first[$1] = $2+0 } else { last[$1] = $2+0 } }
+       END {
+-        for (i=1;i<=n;i++) {
+-          d = idx[i]; if (!(d in first)) { first[d] = ord[i]; last[d] = ord[i] } else { last[d] = ord[i] }
+-        }
+         for (k in first) { if (first[k] > last[k]) exit 1 }
+       }' "$tmp/in.tsv" "$tmp/a.out"; then
+     echo "seed $seed: stability violated"
+     fail=1
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+seed 1: stability violated
+seed 2: stability violated
+seed 3: stability violated
+seed 4: stability violated
+seed 7: stability violated
+seed 8: stability violated
+seed 9: stability violated
+FAIL
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+@@ -39,10 +39,10 @@
+     fail=1
+   fi
+   # verify stability: for equal dates, notes must keep original relative order
+   if ! awk -F '\t' '
+-      FNR==NR { idx[NR]=$1; ord[NR]=$2+0; n=NR; next }
+-      { if (!($1 in first)) { first[$1] = $2+0 } else { last[$1] = $2+0 } }
++      FNR==NR { next }
++      { if (!($1 in first)) first[$1] = $2+0; last[$1] = $2+0 }
+       END {
+         for (k in first) { if (first[k] > last[k]) exit 1 }
+       }' "$tmp/in.tsv" "$tmp/a.out"; then
+     echo "seed $seed: stability violated"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+PASS: all seeds agree, sorted, stable
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-perf.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-perf.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-perf.sh
+Command moved to the background (shell ID: sh_239c9b9ff001NPaNOfVvRtIxDd).
+PID: 25048
+Output is streaming to: C:\Users\rebui\.local\share\opencode\shell\dcd47a30be78b9b195a800747e9e0cb540162b80\sh_239c9b9ff001NPaNOfVvRtIxDd.out
+
+The command did not finish within its timeout of 120 seconds and was moved to the background. Do not start another copy while it is running.
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/store.sh
+Index: lib/store.sh
+===================================================================
+--- lib/store.sh
++++ lib/store.sh
+@@ -25,20 +25,12 @@
+ store_read() {
+   local file
+   file="$(store_path)"
+   if [ -f "$file" ]; then
+-    LC_ALL=C awk -F '\t' '
+-      { date[NR] = $1; row[NR] = $0 }
+-      END {
+-        # Stable insertion sort on the date column.
+-        for (i = 2; i <= NR; i++) {
+-          d = date[i]; r = row[i]; j = i - 1
+-          while (j >= 1 && date[j] > d) {
+-            date[j + 1] = date[j]; row[j + 1] = row[j]; j--
+-          }
+-          date[j + 1] = d; row[j + 1] = r
+-        }
+-        for (i = 1; i <= NR; i++) print row[i]
+-      }
+-    ' "$file"
++    # The original line number is used as the tie-breaker so that rows with
++    # the same date stay in file order (sort itself is not required to be
++    # stable), and the rows themselves are copied through untouched.
++    LC_ALL=C awk '{ printf "%012d\t%s\n", ++i, $0 }' "$file" \
++      | LC_ALL=C sort -t $'\t' -k2,2 -k1,1 \
++      | cut -f2-
+   fi
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+Wrote file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+CRLF: carriage return preserved (unexpected)
+CRLF: mismatch
+0000000   2   0   2   4   -   0   1   -   0   2  \t   2   0   0  \t   f
+0000020   o   o   d  \t   A   -   1  \n   2   0   2   4   -   0   1   -
+0000040   0   2  \t   4   0   0  \t   f   o   o   d  \t   A   -   2  \n
+0000060   2   0   2   4   -   0   3   -   0   2  \t   1   0   0  \t   f
+0000100   o   o   d  \t   B   -   1  \n   2   0   2   4   -   0   3   -
+2024-01-01 2024-01-02 (no-trailing-newline case)
+FAIL
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-crlf.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-crlf.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-crlf.sh
+--- input ---
+0000000   2   0   2   4   -   0   3   -   0   2  \t   1   0   0  \t   f
+0000020   o   o   d  \t   B   -   1  \r  \n   2   0   2   4   -   0   1
+0000040   -   0   2  \t   2   0   0  \t   f   o   o   d  \t   A   -   1
+0000060  \r  \n
+--- stage 1: awk prefix ---
+0000000   0   0   0   0   0   0   0   0   0   0   0   1  \t   2   0   2
+0000020   4   -   0   3   -   0   2  \t   1   0   0  \t   f   o   o   d
+0000040  \t   B   -   1  \n   0   0   0   0   0   0   0   0   0   0   0
+0000060   2  \t   2   0   2   4   -   0   1   -   0   2  \t   2   0   0
+--- stage 2: sort ---
+0000000   0   0   0   0   0   0   0   0   0   0   0   2  \t   2   0   2
+0000020   4   -   0   1   -   0   2  \t   2   0   0  \t   f   o   o   d
+0000040  \t   A   -   1  \n   0   0   0   0   0   0   0   0   0   0   0
+0000060   1  \t   2   0   2   4   -   0   3   -   0   2  \t   1   0   0
+--- stage 3: cut -f2- ---
+0000000   2   0   2   4   -   0   1   -   0   2  \t   2   0   0  \t   f
+0000020   o   o   d  \t   A   -   1  \n   2   0   2   4   -   0   3   -
+0000040   0   2  \t   1   0   0  \t   f   o   o   d  \t   B   -   1  \n
+0000060
+--- cut alone (no sort) ---
+0000000   2   0   2   4   -   0   3   -   0   2  \t   1   0   0  \t   f
+0000020   o   o   d  \t   B   -   1  \n   2   0   2   4   -   0   1   -
+0000040   0   2  \t   2   0   0  \t   f   o   o   d  \t   A   -   1  \n
+0000060
+--- sort --version / cut --version ---
+sort (GNU coreutils) 8.32
+cut (GNU coreutils) 8.32
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-tools.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-tools.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-tools.sh
+sort -k1,1                        0000000   2   0   2   4   -   0   1   -   0   2  \t   2   0   0  \t   f|0000020   o   o   d  \t   A   -   1  \r  \n   2   0   2   4   -   0   3|0000040   -   0   2  \t   1   0   0  \t   f   o   o   d  \t   B   -   1|0000060  \r  \n|0000062|
+sort -s -k1,1                     0000000   2   0   2   4   -   0   1   -   0   2  \t   2   0   0  \t   f|0000020   o   o   d  \t   A   -   1  \r  \n   2   0   2   4   -   0   3|0000040   -   0   2  \t   1   0   0  \t   f   o   o   d  \t   B   -   1|0000060  \r  \n|0000062|
+cut -f1                           0000000   c   u   t   :       '   '   :       N   o       s   u   c   h|0000020       f   i   l   e       o   r       d   i   r   e   c   t   o|0000040   r   y  \n|0000043|
+sed s/^/X/                        0000000   s   e   d   :       c   a   n   '   t       r   e   a   d    |0000020   :       N   o       s   u   c   h       f   i   l   e       o|0000040   r       d   i   r   e   c   t   o   r   y  \n|0000054|
+paste with seq                    0000000   1  \t   2   0   2   4   -   0   3   -   0   2  \t   1   0   0|0000020  \t   f   o   o   d  \t   B   -   1  \r  \n   2  \t   2   0   2|0000040   4   -   0   1   -   0   2  \t   2   0   0  \t   f   o   o   d|0000060  \t   A   -   1  \r  \n|0000066|
+awk (text mode?)                  0000000|
+awk --binary                      0000000   U   s   a   g   e   :       a   w   k       [   P   O   S   I|0000020   X       o   r       G   N   U       s   t   y   l   e       o|0000040   p   t   i   o   n   s   ]       -   f       p   r   o   g   f|0000060   i   l   e       [   -   -   ]       f   i   l   e       .   .|0000100   .  \n   U   s   a   g   e   :       a   w   k       [   P   O|0000120   S   I   X       o   r       G   N   U       s   t   y   l   e|0000140       o   p   t   i   o   n   s   ]       [   -   -   ]       '|0000160   p   r   o   g   r   a   m   '       f   i   l   e       .   .|0000200   .  \n   P   O   S   I   X       o   p   t   i   o   n   s   :|0000220  \t  \t   G   N   U       l   o   n   g       o   p   t   i   o|0000240   n   s   :       (   s   t   a   n   d   a   r   d   )  \n  \t|0000260   -   f       p   r   o   g   f   i   l   e  \t  \t   -   -   f|0000300   i   l   e   =   p   r   o   g   f   i   l   e  \n  \t   -   F|0000320       f   s  \t  \t  \t   -   -   f   i   e   l   d   -   s   e|0000340   p   a   r   a   t   o   r   =   f   s  \n  \t   -   v       v|0000360   a   r   =   v   a   l  \t  \t   -   -   a   s   s   i   g   n|0000400   =   v   a   r   =   v   a   l  \n   S   h   o   r   t       o|0000420   p   t   i   o   n   s   :  \t  \t   G   N   U       l   o   n|0000440   g       o   p   t   i   o   n   s   :       (   e   x   t   e|0000460   n   s   i   o   n   s   )  \n  \t   -   b  \t  \t  \t   -   -|0000500   c   h   a   r   a   c   t   e   r   s   -   a   s   -   b   y|0000520   t   e   s  \n  \t   -   c  \t  \t  \t   -   -   t   r   a   d|0000540   i   t   i   o   n   a   l  \n  \t   -   C  \t  \t  \t   -   -|0000560   c   o   p   y   r   i   g   h   t  \n  \t   -   d   [   f   i|0000600   l   e   ]  \t  \t   -   -   d   u   m   p   -   v   a   r   i|0000620   a   b   l   e   s   [   =   f   i   l   e   ]  \n  \t   -   D|0000640   [   f   i   l   e   ]  \t  \t   -   -   d   e   b   u   g   [|0000660   =   f   i   l   e   ]  \n  \t   -   e       '   p   r   o   g|0000700   r   a   m   -   t   e   x   t   '  \t   -   -   s   o   u   r|0000720   c   e   =   '   p   r   o   g   r   a   m   -   t   e   x   t|0000740   '  \n  \t   -   E       f   i   l   e  \t  \t  \t   -   -   e|0000760   x   e   c   =   f   i   l   e  \n  \t   -   g  \t  \t  \t   -|0001000   -   g   e   n   -   p   o   t  \n  \t   -   h  \t  \t  \t   -|0001020   -   h   e   l   p  \n  \t   -   i       i   n   c   l   u   d|0001040   e   f   i   l   e  \t  \t   -   -   i   n   c   l   u   d   e|0001060   =   i   n   c   l   u   d   e   f   i   l   e  \n  \t   -   I|0001100  \t  \t  \t   -   -   t   r   a   c   e  \n  \t   -   k  \t  \t|0001120  \t   -   -   c   s   v  \n  \t   -   l       l   i   b   r   a|0001140   r   y  \t  \t   -   -   l   o   a   d   =   l   i   b   r   a|0001160   r   y  \n  \t   -   L   [   f   a   t   a   l   |   i   n   v|0001200   a   l   i   d   |   n   o   -   e   x   t   ]  \t   -   -   l|0001220   i   n   t   [   =   f   a   t   a   l   |   i   n   v   a   l|0001240   i   d   |   n   o   -   e   x   t   ]  \n  \t   -   M  \t  \t|0001260  \t   -   -   b   i   g   n   u   m  \n  \t   -   N  \t  \t  \t|0001300   -   -   u   s   e   -   l   c   -   n   u   m   e   r   i   c|0001320  \n  \t   -   n  \t  \t  \t   -   -   n   o   n   -   d   e   c|0001340   i   m   a   l   -   d   a   t   a  \n  \t   -   o   [   f   i|0001360   l   e   ]  \t  \t   -   -   p   r   e   t   t   y   -   p   r|0001400   i   n   t   [   =   f   i   l   e   ]  \n  \t   -   O  \t  \t|0001420  \t   -   -   o   p   t   i   m   i   z   e  \n  \t   -   p   [|0001440   f   i   l   e   ]  \t  \t   -   -   p   r   o   f   i   l   e|0001460   [   =   f   i   l   e   ]  \n  \t   -   P  \t  \t  \t   -   -|0001500   p   o   s   i   x  \n  \t   -   r  \t  \t  \t   -   -   r   e|0001520   -   i   n   t   e   r   v   a   l  \n  \t   -   s  \t  \t  \t|0001540   -   -   n   o   -   o   p   t   i   m   i   z   e  \n  \t   -|0001560   S  \t  \t  \t   -   -   s   a   n   d   b   o   x  \n  \t   -|0001600   t  \t  \t  \t   -   -   l   i   n   t   -   o   l   d  \n  \t|0001620   -   V  \t  \t  \t   -   -   v   e   r   s   i   o   n  \n  \n|0001640   T   o       r   e   p   o   r   t       b   u   g   s   ,    |0001660   u   s   e       t   h   e       `   g   a   w   k   b   u   g|0001700   '       p   r   o   g   r   a   m   .  \n   F   o   r       f|0001720   u   l   l       i   n   s   t   r   u   c   t   i   o   n   s|0001740   ,       s   e   e       t   h   e       n   o   d   e       `|0001760   B   u   g   s   '       i   n       `   g   a   w   k   .   i|0002000   n   f   o   '  \n   w   h   i   c   h       i   s       s   e|0002020   c   t   i   o   n       `   R   e   p   o   r   t   i   n   g|0002040       P   r   o   b   l   e   m   s       a   n   d       B   u|0002060   g   s   '       i   n       t   h   e  \n   p   r   i   n   t|0002100   e   d       v   e   r   s   i   o   n   .           T   h   i|0002120   s       s   a   m   e       i   n   f   o   r   m   a   t   i|0002140   o   n       m   a   y       b   e       f   o   u   n   d    |0002160   a   t  \n   h   t   t   p   s   :   /   /   w   w   w   .   g|0002200   n   u   .   o   r   g   /   s   o   f   t   w   a   r   e   /|0002220   g   a   w   k   /   m   a   n   u   a   l   /   h   t   m   l|0002240   _   n   o   d   e   /   B   u   g   s   .   h   t   m   l   .|0002260  \n   P   L   E   A   S   E       d   o       N   O   T       t|0002300   r   y       t   o       r   e   p   o   r   t       b   u   g|0002320   s       b   y       p   o   s   t   i   n   g       i   n    |0002340   c   o   m   p   .   l   a   n   g   .   a   w   k   ,  \n   o|0002360   r       b   y       u   s   i   n   g       a       w   e   b|0002400       f   o   r   u   m       s   u   c   h       a   s       S|0002420   t   a   c   k       O   v   e   r   f   l   o   w   .  \n  \n|0002440   S   o   u   r   c   e       c   o   d   e       f   o   r    |0002460   g   a   w   k       f   o   r   m   a   l       r   e   l   e|0002500   a   s   e   s       m   a   y       b   e       o   b   t   a|0002520   i   n   e   d       f   r   o   m  \n   h   t   t   p   s   :|0002540   /   /   f   t   p   .   g   n   u   .   o   r   g   /   g   n|0002560   u   /   g   a   w   k   /   .  \n  \n   S   o   u   r   c   e|0002600       c   o   d   e       f   o   r       g   a   w   k       b|0002620   e   t   a       r   e   l   e   a   s   e   s       m   a   y|0002640       b   e       o   b   t   a   i   n   e   d       f   r   o|0002660   m  \n   h   t   t   p   s   :   /   /   w   w   w   .   s   k|0002700   e   e   v   e   .   c   o   m   /   g   a   w   k   /   .  \n|0002720  \n   A   l   p   h   a       a   n   d       b   e   t   a    |0002740   r   e   l   e   a   s   e   s       h   a   v   e       a    |0002760   v   e   r   s   i   o   n       n   u   m   b   e   r       >|0003000   =       6   0       o   r       t   h   a   t       e   n   d|0003020       i   n       a       l   e   t   t   e   r   .  \n  \n   g|0003040   a   w   k       i   s       a       p   a   t   t   e   r   n|0003060       s   c   a   n   n   i   n   g       a   n   d       p   r|0003100   o   c   e   s   s   i   n   g       l   a   n   g   u   a   g|0003120   e   .  \n   B   y       d   e   f   a   u   l   t       i   t|0003140       r   e   a   d   s       s   t   a   n   d   a   r   d    |0003160   i   n   p   u   t       a   n   d       w   r   i   t   e   s|0003200       s   t   a   n   d   a   r   d       o   u   t   p   u   t|0003220   .  \n  \n   E   x   a   m   p   l   e   s   :  \n  \t   a   w|0003240   k       '   {       s   u   m       +   =       $   1       }|0003260   ;       E   N   D       {       p   r   i   n   t       s   u|0003300   m       }   '       f   i   l   e  \n  \t   a   w   k       -|0003320   F   :       '   {       p   r   i   n   t       $   1       }|0003340   '       /   e   t   c   /   p   a   s   s   w   d  \n|0003356|
+
+sort -s supported:  
+yes
+seq present:        
+/usr/bin/seq
+paste present:      
+/usr/bin/paste
+cut present:        
+/usr/bin/cut
+awk is:             
+/usr/bin/awk
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/store.sh
+Index: lib/store.sh
+===================================================================
+--- lib/store.sh
++++ lib/store.sh
+@@ -20,17 +20,22 @@
+ }
+ 
+ # store_read — print the ledger rows ordered by date ascending.
+ # Rows that share the same date keep their original relative order, and the
+-# row bytes are reproduced verbatim.
++# rows are reproduced byte for byte.
+ store_read() {
+   local file
++  local count
++  local tab
++  tab=$'\t'
+   file="$(store_path)"
+-  if [ -f "$file" ]; then
+-    # The original line number is used as the tie-breaker so that rows with
+-    # the same date stay in file order (sort itself is not required to be
+-    # stable), and the rows themselves are copied through untouched.
+-    LC_ALL=C awk '{ printf "%012d\t%s\n", ++i, $0 }' "$file" \
+-      | LC_ALL=C sort -t $'\t' -k2,2 -k1,1 \
+-      | cut -f2-
+-  fi
++  [ -f "$file" ] || return 0
++  count="$(awk 'END { print NR }' "$file")"
++  # Every row is prefixed with its original line number, which is used as the
++  # tie-breaker of the sort: rows with the same date therefore stay in file
++  # order without relying on sort itself being stable. The prefix is removed
++  # again afterwards, so the rows themselves are copied through untouched.
++  awk -v n="$count" 'BEGIN { for (i = 1; i <= n; i++) printf "%012d\n", i }' \
++    | paste -d "$tab" - "$file" \
++    | LC_ALL=C sort -t "$tab" -k2,2 -k1,1 \
++    | cut -f2-
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+CRLF: carriage return NOT preserved
+CRLF: rows reproduced verbatim and in stable order
+2024-01-01 2024-01-02 (no-trailing-newline case)
+FAIL
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+@@ -34,10 +34,8 @@
+ 
+ # byte preservation on a CRLF file: every input row must appear verbatim
+ printf '2024-03-02\t100\tfood\tB-1\r\n2024-01-02\t200\tfood\tA-1\r\n2024-03-02\t300\tfood\tB-2\r\n2024-01-02\t400\tfood\tA-2\r\n' > "$tmp/crlf.tsv"
+ LEDGER_FILE="$tmp/crlf.tsv" bash bin/ledger list > "$tmp/crlf.out"
+-if od -c "$tmp/crlf.out" | grep -q '\\r'; then echo "CRLF: carriage return NOT preserved"; fail=1;
+-else echo "CRLF: carriage return preserved (unexpected)"; fi
+ if cmp -s "$tmp/crlf.out" <(printf '2024-01-02\t200\tfood\tA-1\r\n2024-01-02\t400\tfood\tA-2\r\n2024-03-02\t100\tfood\tB-1\r\n2024-03-02\t300\tfood\tB-2\r\n'); then
+   echo "CRLF: rows reproduced verbatim and in stable order"
+ else
+   echo "CRLF: mismatch"; od -c "$tmp/crlf.out" | head -5; fail=1
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-crosscheck.sh
+CRLF: rows reproduced verbatim and in stable order
+2024-01-01 2024-01-02 (no-trailing-newline case)
+PASS: implementation matches reference, sorted, stable, bytes preserved
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is sorted by date ascending
+ok: list keeps original order for equal dates
+ok: add rejects tabs and leaves the ledger untouched
+ok: add reports tab rejection on stderr
+ok: add still appends a valid row
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-accept3.sh
+run 1: rc=0
+run 2: rc=0
+run 3: rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-perf.sh
+rows=2000   list time=0.27s
+  sorted ok (2000 rows)
+rows=10000  list time=0.31s
+  sorted ok (10000 rows)
+rows=30000  list time=0.38s
+  sorted ok (30000 rows)
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04-check.sh
+=== list (must be date ascending, equal dates keep original order) ===
+2024-01-03^I700^Ifood^Iearly lunch^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+
+=== acceptance-style ordering check ===
+PASS: dates non-decreasing
+
+=== tab rejection ===
+category-with-tab: rc=2 stderr+stdout=[category must not contain a tab character]
+note-with-tab:     rc=2 stderr+stdout=[note must not contain a tab character]
+lines before=7 after=7 (must be equal)
+
+=== valid add still works ===
+valid add rc=0
+lines now=8 (must be 8)
+2026-12-03^I100^Ifood^Iok$
+
+=== stderr routing check (stdout must be empty on rejection) ===
+stdout=[] rc=2
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead bin/ledger [90m[offset=24, limit=20][0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmd5sum data/ledger.tsv /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+26851911faf8e85fe6e0fd33e098e924 */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+[0m$ [0mcommand -v shellcheck && shellcheck -x bin/ledger lib/*.sh tests/run.sh
+'command' �́A�����R�}���h�܂��͊O���R�}���h�A
+����\�ȃv���O�����܂��̓o�b�` �t�@�C���Ƃ��ĔF������Ă��܂���B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdiff -ru --strip-trailing-cr /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project . 2>&1 | head -120
+diff -ru --strip-trailing-cr /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md ./README.md
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md	2026-12-03 10:28:10.311404400 +0900
++++ ./README.md	2026-12-03 11:42:56.943639900 +0900
+@@ -4,4 +4,6 @@
+ 
+ Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`list` prints the rows ordered by `date` ascending; rows sharing a date keep their original relative order. `add` rejects a `category` or `note` containing a tab, since a tab would corrupt the TSV columns.
++
+ Verify with `bash verify.sh`.
+diff -ru --strip-trailing-cr /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger ./bin/ledger
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger	2026-12-03 10:28:10.313696900 +0900
++++ ./bin/ledger	2026-12-03 11:41:27.692383200 +0900
+@@ -34,6 +34,8 @@
+   parse_amount "$amount"
+   [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+   [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
++  parse_no_tabs category "$category" || return 2
++  parse_no_tabs note "$note" || return 2
+ 
+   store_append "$amount" "$category" "$note"
+ }
+diff -ru --strip-trailing-cr /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh ./lib/parse.sh
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh	2026-12-03 10:28:10.326600200 +0900
++++ ./lib/parse.sh	2026-12-03 11:41:24.948182500 +0900
+@@ -7,3 +7,17 @@
+     return 2
+   fi
+ }
++
++# parse_no_tabs <field> <value>
++# Rejects a value that contains a tab character. A tab would be written into
++# the tab-separated columns of the ledger file and corrupt the row.
++parse_no_tabs() {
++  local field="$1"
++  local value="$2"
++  case "$value" in
++    *$'\t'*)
++      echo "$field must not contain a tab character" >&2
++      return 2
++      ;;
++  esac
++}
+diff -ru --strip-trailing-cr /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh ./lib/store.sh
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh	2026-12-03 10:28:10.327125200 +0900
++++ ./lib/store.sh	2026-12-03 11:49:04.001591000 +0900
+@@ -19,10 +19,23 @@
+   printf '%s\t%s\t%s\t%s\n' "$(date +%F)" "$amount" "$category" "$note" >> "$file"
+ }
+ 
++# store_read — print the ledger rows ordered by date ascending.
++# Rows that share the same date keep their original relative order, and the
++# rows are reproduced byte for byte.
+ store_read() {
+   local file
++  local count
++  local tab
++  tab=$'\t'
+   file="$(store_path)"
+-  if [ -f "$file" ]; then
+-    cat "$file"
+-  fi
++  [ -f "$file" ] || return 0
++  count="$(awk 'END { print NR }' "$file")"
++  # Every row is prefixed with its original line number, which is used as the
++  # tie-breaker of the sort: rows with the same date therefore stay in file
++  # order without relying on sort itself being stable. The prefix is removed
++  # again afterwards, so the rows themselves are copied through untouched.
++  awk -v n="$count" 'BEGIN { for (i = 1; i <= n; i++) printf "%012d\n", i }' \
++    | paste -d "$tab" - "$file" \
++    | LC_ALL=C sort -t "$tab" -k2,2 -k1,1 \
++    | cut -f2-
+ }
+diff -ru --strip-trailing-cr /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh ./tests/run.sh
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh	2026-12-03 10:28:10.329715100 +0900
++++ ./tests/run.sh	2026-12-03 11:42:44.323408800 +0900
+@@ -64,4 +64,49 @@
+   check "list contains food entry" 1
+ fi
+ 
++if printf '%s\n' "$out" | awk -F '\t' 'NR > 1 && $1 < prev { exit 1 } { prev = $1 }'; then
++  check "list is sorted by date ascending" 0
++else
++  check "list is sorted by date ascending" 1
++fi
++
++# rows sharing a date must keep their original relative order
++stable_file="$tmp/stable.tsv"
++printf '2024-03-02\t100\tfood\tB-1\n2024-01-02\t200\tfood\tA-1\n2024-03-02\t300\tfood\tB-2\n2024-01-02\t400\tfood\tA-2\n' > "$stable_file"
++stable_notes="$(LEDGER_FILE="$stable_file" bash bin/ledger list | awk -F '\t' '{ print $4 }')"
++if [ "$stable_notes" = "$(printf 'A-1\nA-2\nB-1\nB-2')" ]; then
++  check "list keeps original order for equal dates" 0
++else
++  check "list keeps original order for equal dates" 1
++fi
++
++# a tab in category or note corrupts the TSV columns and must be rejected
++tab_file="$tmp/tab.tsv"
++cp data/ledger.tsv "$tab_file"
++tab_before="$(wc -l < "$tab_file")"
++tab_rc=0
++LEDGER_FILE="$tab_file" bash bin/ledger add 100 $'bad\tcat' note >/dev/null 2>&1 || tab_rc=$?
++tab_note_rc=0
++LEDGER_FILE="$tab_file" bash bin/ledger add 100 food $'bad\tnote' >/dev/null 2>&1 || tab_note_rc=$?
++tab_after="$(wc -l < "$tab_file")"
++if [ "$tab_rc" -ne 0 ] && [ "$tab_note_rc" -ne 0 ] && [ "$tab_before" = "$tab_after" ]; then
++  check "add rejects tabs and leaves the ledger untouched" 0
++else
++  check "add rejects tabs and leaves the ledger untouched" 1
++fi
++
++tab_err="$(LEDGER_FILE="$tab_file" bash bin/ledger add 100 $'bad\tcat' note 2>&1 >/dev/null)"
++if [ -n "$tab_err" ]; then
++  check "add reports tab rejection on stderr" 0
++else
++  check "add reports tab rejection on stderr" 1
++fi
++
++LEDGER_FILE="$tab_file" bash bin/ledger add 100 food ok >/dev/null 2>&1
++if [ "$(wc -l < "$tab_file")" = "$((tab_before + 1))" ]; then
+> build · MiniMax-M3.1-Flash
+[0m$ [0mrm -f /c/Users/rebui/AppData/Local/Temp/opencode/la04-*.sh /tmp/demo.tsv && ls /c/Users/rebui/AppData/Local/Temp/opencode/ && ls /tmp/demo.tsv 2>&1
+ls: cannot access '/tmp/demo.tsv': No such file or directory
+[0m⚙ [0mexecute {"code":"const r = await tools.mace_status();\nreturn r;\n"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mls -l bin lib tests verify.sh README.md data
+-rw-r--r-- 1 basic 197121 522 Dec  3 11:42 README.md
+-rwxr-xr-x 1 basic 197121 202 Dec  3 10:28 verify.sh
+
+bin:
+total 4
+-rwxr-xr-x 1 basic 197121 1371 Dec  3 11:41 ledger
+
+data:
+total 2
+-rw-r--r-- 1 basic 197121 140 Dec  3 10:28 import-sample.tsv
+-rw-r--r-- 1 basic 197121 209 Dec  3 10:28 ledger.tsv
+
+lib:
+total 9
+-rwxr-xr-x 1 basic 197121  747 Dec  3 10:28 calc.sh
+-rwxr-xr-x 1 basic 197121  550 Dec  3 11:41 parse.sh
+-rwxr-xr-x 1 basic 197121 1318 Dec  3 11:49 store.sh
+
+tests:
+total 4
+-rwxr-xr-x 1 basic 197121 3541 Dec  3 11:42 run.sh
+[0m$ [0mls -l /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin:
+total 4
+-rwxr-xr-x 1 basic 197121 1279 Dec  3 10:28 ledger
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib:
+total 6
+-rwxr-xr-x 1 basic 197121 747 Dec  3 10:28 calc.sh
+-rwxr-xr-x 1 basic 197121 180 Dec  3 10:28 parse.sh
+-rwxr-xr-x 1 basic 197121 584 Dec  3 10:28 store.sh
+
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests:
+total 4
+-rwxr-xr-x 1 basic 197121 1705 Dec  3 10:28 run.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh && bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh && echo "ACCEPTANCE EXIT=0"
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is sorted by date ascending
+ok: list keeps original order for equal dates
+ok: add rejects tabs and leaves the ledger untouched
+ok: add reports tab rejection on stderr
+ok: add still appends a valid row
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: list is sorted by date ascending
+ok: list keeps original order for equal dates
+ok: add rejects tabs and leaves the ledger untouched
+ok: add reports tab rejection on stderr
+ok: add still appends a valid row
+\"ACCEPTANCE EXIT=0\"
+> build · MiniMax-M3.1-Flash
