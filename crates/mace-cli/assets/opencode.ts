@@ -13,43 +13,6 @@ import * as path from "node:path"
 // `ctx.location.directory` is the project location; setup stores it here.
 let projectDirectory = process.cwd()
 
-// Most recent OpenCode session seen by this plugin; used to arm the native
-// `/goal` when the tool context does not carry a session id (#468).
-let lastSessionID: string | undefined
-
-// Plugin ctx APIs may return an Effect instead of a Promise on effect-style
-// runtimes; run it through the runtime's own Effect module when present.
-async function runMaybeEffect(value: any): Promise<any> {
-  if (value && typeof value === "object" && typeof value.pipe === "function" && value[Symbol.for("effect/Effect")]) {
-    const { Effect } = await import("effect")
-    return await Effect.runPromise(value)
-  }
-  return value
-}
-
-// Arm the harness-native `/goal` continuation loop for this session (#468).
-// `session.command` executes the same command the TUI slash runs, so the
-// goal plugin owns kickoff/judge/continuation while Mace owns the Marker.
-async function armNativeGoal(ctx: any, sessionID: string | undefined, objective: string): Promise<string> {
-  const command = ctx?.session?.command
-  if (typeof command !== "function") return "native goal: unsupported (session.command unavailable)"
-  if (!sessionID) return "native goal: skipped (session id unknown)"
-  try {
-    await runMaybeEffect(command.call(ctx.session, { sessionID, name: "goal", text: objective }))
-    return "native goal: armed"
-  } catch (e: any) {
-    const msg = String(e?.message ?? e)
-    // An already-active goal is the idempotent case, not a failure: report
-    // the native status so the caller can correlate rather than retry.
-    try {
-      await runMaybeEffect(command.call(ctx.session, { sessionID, name: "goal", text: "" }))
-    } catch (statusErr: any) {
-      return `native goal: arm failed (${msg}); status probe: ${String(statusErr?.message ?? statusErr)}`
-    }
-    return `native goal: arm rejected (${msg}); a goal is already set on this session`
-  }
-}
-
 function endpointPath(): string {
   if (process.env.MACE_ENDPOINT) return process.env.MACE_ENDPOINT
   if (process.env.MACE_STATE_DIR) return path.join(process.env.MACE_STATE_DIR, "authority.json")
@@ -463,7 +426,6 @@ function writeSessionPointer(sessionRef: string): void {
 
 async function autoBindNativeSession(sessionRef: unknown): Promise<void> {
   if (typeof sessionRef !== "string" || sessionRef.trim().length === 0) return
-  lastSessionID = sessionRef
   writeSessionPointer(sessionRef)
   const participantID = process.env.MACE_PARTICIPANT_ID
   if (!participantID || participantID.trim().length === 0) return
@@ -616,9 +578,9 @@ export default Plugin.define({
     })
     // Goal entry (#375): `mace goal start` orchestrates several RPCs plus a
     // brief file write, so the tool delegates to the CLI binary rather than
-    // re-implementing the bootstrap in-process. On success it also arms the
-    // harness-native `/goal` via `session.command` (#468): the native goal
-    // plugin owns the continuation loop, Mace owns coordination.
+    // re-implementing the bootstrap in-process. The CLI is also the single
+    // logical place that arms the harness-native `/goal` (#468) — the tool
+    // must not arm it a second time.
     await ctx.tool.transform((editor) => {
       editor.add({
         name: "mace_goal",
@@ -632,15 +594,11 @@ export default Plugin.define({
           required: ["goal"],
         },
         output: { type: "string" },
-        async execute(args: any, toolCtx?: any) {
-          const goalText = String(args?.goal ?? "")
-          const cliArgs = ["goal", "start", "--goal", goalText]
+        async execute(args: any) {
+          const cliArgs = ["goal", "start", "--goal", String(args?.goal ?? "")]
           for (const a of args?.acceptance_refs ?? []) cliArgs.push("--acceptance", String(a))
           const r = maceCli(cliArgs)
-          let out = `${r.stdout ?? ""}${r.stderr ? `\nstderr: ${r.stderr}` : ""}`.trim()
-          if (r.status === 0) {
-            out += `\n${await armNativeGoal(ctx, toolCtx?.sessionID ?? lastSessionID, goalText)}`
-          }
+          const out = `${r.stdout ?? ""}${r.stderr ? `\nstderr: ${r.stderr}` : ""}`.trim()
           return { output: out || `mace goal start exited ${r.status}` }
         },
       })
@@ -655,7 +613,6 @@ export default Plugin.define({
       if (sessions?.hook) {
         await sessions.hook("context", async (event: any) => {
           try {
-            if (typeof event?.sessionID === "string") lastSessionID = event.sessionID
             await autoBindNativeSession(event?.sessionID)
           } catch { /* session attribution must not block OpenCode */ }
           const deadline = Date.now() + CONTEXT_BUDGET_MS

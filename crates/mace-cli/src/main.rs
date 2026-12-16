@@ -2602,9 +2602,6 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         "bearer_execution_id": execution_id,
         "policy_ref": policy,
     });
-    if let Some((ns, sr)) = &native_session {
-        result["native_goal"] = json!(arm_native_goal(ns, sr, &goal));
-    }
 
     if !no_brief {
         // Persist the goal brief next to the authority state and deliver it
@@ -2707,6 +2704,14 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
             Err(c) => return c,
         }
     }
+
+    // Arm the harness-native goal only after the Marker, brief file, and
+    // bearer delivery exist (#468): the native kickoff injects a prompt
+    // immediately, and the bearer must be able to read its brief when the
+    // first continuation turn starts.
+    if let Some((ns, sr)) = &native_session {
+        result["native_goal"] = json!(arm_native_goal(ns, sr, &goal));
+    }
     emit(json_out, &result, |v| {
         format!(
             "goal started: marker {} (bearer {}, brief {}, native_goal {})",
@@ -2718,23 +2723,12 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
     })
 }
 
-/// Arm the harness-native goal continuation loop for the caller's session
-/// when the harness exposes a formal programmatic set path (#468). Returns a
-/// status string recorded in the `native_goal` result field; namespaces
-/// without a known path report `unsupported` rather than silently skipping.
-fn arm_native_goal(namespace: &str, session_ref: &str, goal: &str) -> String {
-    match namespace {
-        "opencode" => arm_opencode_goal(session_ref, goal),
-        other => format!("unsupported: {other}"),
-    }
-}
-
-/// OpenCode's built-in `opencode.goal` plugin owns the continuation loop;
-/// `POST /api/session/{id}/command` runs its `/goal` command — the same
-/// entry the TUI slash uses (verified against opencode 2.5.1,
-/// docs/harness-goal-surfaces.md).
-fn arm_opencode_goal(session_ref: &str, goal: &str) -> String {
-    let body = json!({"name": "goal", "text": goal}).to_string();
+/// Run OpenCode's built-in `goal` command on a session through the formal
+/// command API (`POST /api/session/{id}/command`, same entry as the TUI
+/// slash; verified against opencode 2.5.1, docs/harness-goal-surfaces.md).
+/// Returns the combined CLI output; transport-level spawn failure is Err.
+fn opencode_goal_command(session_ref: &str, text: &str) -> Result<String, String> {
+    let body = json!({"name": "goal", "text": text}).to_string();
     let out = std::process::Command::new("opencode")
         .args([
             "api",
@@ -2743,25 +2737,87 @@ fn arm_opencode_goal(session_ref: &str, goal: &str) -> String {
             "--data",
             &body,
         ])
-        .output();
-    match out {
-        Ok(o) => {
-            let mut text = format!(
-                "{}{}",
-                String::from_utf8_lossy(&o.stdout),
-                String::from_utf8_lossy(&o.stderr)
-            );
-            text = text.trim().to_string();
-            let clipped: String = text.chars().take(300).collect();
-            if o.status.success() && !text.contains("\"_tag\"") {
-                "armed".to_string()
-            } else if clipped.contains("already") {
-                format!("already set: {clipped}")
+        .output()
+        .map_err(|e| e.to_string())?;
+    Ok(format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    )
+    .trim()
+    .to_string())
+}
+
+fn clip(text: &str, n: usize) -> String {
+    text.chars().take(n).collect()
+}
+
+/// Arm the harness-native goal continuation loop for the caller's session
+/// when the harness exposes a formal programmatic set path (#468). Returns a
+/// status string recorded in the `native_goal` result field; namespaces
+/// without a known path report `unsupported` rather than silently skipping.
+///
+/// OpenCode contract: dispatch success alone is not proof — the native goal
+/// state must be re-observed and match this session's objective. A different
+/// existing goal is an explicit conflict and is never overwritten.
+fn arm_native_goal(namespace: &str, session_ref: &str, goal: &str) -> String {
+    match namespace {
+        "opencode" => arm_opencode_goal(session_ref, goal),
+        other => format!("unsupported: {other}"),
+    }
+}
+
+/// Extract the human-readable `message` from an `opencode api` JSON error
+/// envelope; the goal status text lives there JSON-escaped, so objective
+/// matching must run on the decoded string, not the raw payload.
+fn opencode_goal_message(text: &str) -> String {
+    let start = text.find('{').unwrap_or(0);
+    serde_json::from_str::<Value>(&text[start..])
+        .ok()
+        .and_then(|v| v["message"].as_str().map(str::to_string))
+        .unwrap_or_else(|| text.to_string())
+}
+
+fn arm_opencode_goal(session_ref: &str, goal: &str) -> String {
+    // Probe first: the status command reports `Goal <status>: <objective>`
+    // for a set goal and the usage text when none exists.
+    let probe_raw = match opencode_goal_command(session_ref, "") {
+        Ok(t) => t,
+        Err(e) => return format!("unavailable: {e}"),
+    };
+    let probe = opencode_goal_message(&probe_raw);
+    if probe.contains("Goal active:")
+        || probe.contains("Goal paused:")
+        || probe.contains("Goal achieved")
+    {
+        if probe.contains(goal) {
+            return "already set (verified)".to_string();
+        }
+        return format!(
+            "conflict: session already has a different native goal ({}); not overwritten",
+            clip(&probe, 200)
+        );
+    }
+    // No goal reported: dispatch the set, then re-observe to verify the
+    // stored objective actually matches — a dispatch ACK is not proof.
+    match opencode_goal_command(session_ref, goal) {
+        Ok(t) if !t.contains("\"_tag\"") => {}
+        Ok(t) => return format!("failed: {}", clip(&opencode_goal_message(&t), 300)),
+        Err(e) => return format!("unavailable: {e}"),
+    }
+    match opencode_goal_command(session_ref, "") {
+        Ok(verify_raw) => {
+            let verify = opencode_goal_message(&verify_raw);
+            if verify.contains(goal) {
+                "armed (verified)".to_string()
             } else {
-                format!("failed: {clipped}")
+                format!(
+                    "unverified: post-set status did not match ({})",
+                    clip(&verify, 200)
+                )
             }
         }
-        Err(e) => format!("unavailable: {e}"),
+        Err(e) => format!("armed unverified: status probe failed ({e})"),
     }
 }
 
