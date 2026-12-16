@@ -4,11 +4,11 @@
 
 ## 結論サマリ
 
-**現行正式版 4 ハーネスすべてにネイティブ `/goal` 相当が存在する。** ただし「エージェント・外部ツールが Goal を設定・観測できるか」はハーネスごとに大きく異なる。OpenCode は goal が内蔵 plugin であり RPC/storage 経由の観測・制御が原理上可能だが REST 公開はなく実測未了。他 3 ハーネスは対話 TUI の slash コマンドが正式入口で、エージェント自身や外部連携が Goal を「設定」する公式経路は未確認（未検証を確認済みとしない）。
+**現行正式版 4 ハーネスすべてにネイティブ `/goal` 相当が存在する。** 「エージェント・外部ツールが Goal を設定できるか」はハーネスと session 形態で異なる。**Devin は ACP client 保有 session で `session/prompt` "/goal" による set を実測確認**したが、通常の TUI session は排他 lock で外部から触れない。OpenCode は goal が内蔵 plugin で RPC/storage 経由の制御が原理上可能（実測未了）。Claude Code / Codex は対話 slash が入口で agent/外部 set は未確認。
 
 | ハーネス | 確認版 | native goal | 公式入口 | agent/外部からの set | 状態観測 | Mace 連携の現状 |
 |---|---|---|---|---|---|---|
-| Devin CLI | 3000.17.16 | `/goal`（v3000.11.92〜） | TUI slash のみ確認 | 未確認（daemon RPC 型は存在、外部公開は未検証） | `/goal` status、session export | plugin あり。`goal_entry: unverified` |
+| Devin CLI | 3000.17.16 | `/goal`（v3000.11.92〜） | TUI slash / **ACP `session/prompt` "/goal …"（実測）** | **ACP 保有 session のみ可（実測）**。TUI session は排他 lock で不可 | ACP prompt 応答・`/goal` status | plugin あり。`goal_entry: unverified` |
 | Claude Code | 2.1.346 | `/goal`（v2.1.139〜、2026-05-11 GA） | interactive / `-p` / Remote Control | 未確認 | transcript + per-turn hook | plugin bundle に goal command あり（native goal は未接続） |
 | Codex CLI | 0.177.4 | `/goal`（`features.goals`、stable・既定 ON） | interactive slash | 未確認（app-server API は experimental） | 未確認 | plugin bundle あり（native goal は未接続） |
 | OpenCode | 2.5.1 | `/goal`（内蔵 plugin `opencode.goal`） | TUI / `opencode run` / plugin RPC（REST 公開なし・実測） | plugin RPC/storage 経由で原理上可能（要実装・実測） | plugin storage + RPC `get`/`changed` | `mace_goal` tool + `/mace-goal` command あり（native goal は未接続） |
@@ -16,10 +16,11 @@
 ## Devin CLI
 
 - `/goal <objective>`: turn 終了ごとに自動継続し、Goal 完了・blocked・割り込みまで働き続ける。`/goal`（status）・`/goal resume`・`/goal clear`。50 turn で自動 pause。prompt-based plan では利用不可（changelog stable.mdx、v3000.11.92）。
-- agent 側には `update_goal` tool が存在するが「Only the main agent can update the goal」「set by the user with /goal」の記述があり、**ユーザー設定の Goal の更新系**であって新規 set の公式経路とは確認できていない。
-- binary 内に `GoalSetParams` / `GoalGetParams` / `GoalResumeParams` / `GoalClearParams` の RPC 型が存在し、daemon（`devin daemon`）管理の session に対する goal 操作 API が内部的にあることは確認できるが、**外部クライアントからの正式な呼出方法は未検証**。
-- slash command は ACP host（Zed / JetBrains）へ advertise されるため、ACP client 経由の呼出は原理上可能だが、本 CLI session からの直接 set は不可能。
-- `/handoff` で local↔cloud session を継続できる（Goal 状態の cloud 越え継続は未検証）。
+- agent 側には `update_goal` tool があるが `UpdateGoalInput` は status/outcome 系 2 field のみで、**Goal の新規 set はできない**（"set by the user with /goal"）。
+- **アーキテクチャ（実測）**: `devin` TUI は ACP client であり、agent は `devin acp --process-model=in-process` 子 process が ACP server として動く。goal 状態機械は `chisel_agent::goal`（status: running/paused/complete/cleared）にあり、`chisel_agent::acp_server::slash_commands` が `/goal` を処理する。
+- **ACP 経路（実測・verified）**: `devin acp` の `session/new` で `availableCommands` に `goal`（hint `[<objective>|resume|clear]`）が advertise され、`session/prompt` に `/goal` を送ると goal command が実行され `agent_message_chunk` で応答が返る（"No goal set. Usage: …" を実測）。**ACP client が保有する session では native goal を正式に set/resume/clear/観測できる**。
+- **TUI session の制約（実測）**: `session/load` は別 process が開いている session を `session_locked` で拒否する（"already open in another process"）。ユーザーが通常使う `devin` TUI session に対し、外部 ACP client からの goal set は**不可能**。daemon socket（`~/.local/share/devin/cli/daemon/daemon.sock`）は `devin acp --process-model=daemon` 用で、TUI の in-process session には関与しない。
+- 結論: Devin の native goal 自動設定は **ACP 保有 session では verified、TUI session では unsupported**（正式な外部 set 経路なし）。TUI session での自動化には Devin CLI 側の新規 API（例: session 共有 attach、goal RPC 公開）が必要。
 
 ## Claude Code
 
@@ -48,13 +49,13 @@ native Goal（ハーネス所有の継続 loop）と Mace Marker（協調・所�
 - **正本の分担**: 目標の継続実行状態はハーネスの native goal が持ち、参加者・任期・delivery・evidence は Mace Marker が持つ。Mace は native goal の状態を**観測**し、Marker の bearer/session binding と相関させる。
 - **入口**: ユーザーの Goal 一回投入で両方を確立するのが理想。実現可能性はハーネス別:
   - OpenCode: `mace_goal` tool / `/mace-goal` command が `mace goal start` に加えて native goal を set できる可能性が最も高いが、正式な外部 set 経路は未確認。goal plugin の RPC/storage を Mace plugin から利用できるか、または `/goal` slash を session prompt として注入できるかを実装時に検証する。
-  - Devin / Claude Code / Codex: native `/goal` は対話 slash が正式入口。plugin hook（UserPromptSubmit/SessionStart）が `/goal` 入力を観測できれば「native goal 投入 → Mace goal start」の自動相関が可能だが、slash command が hook に現れるかは**未検証**。観測できない場合は、入口を「native `/goal` を先に打つ」運用とし、Mace 側は bearer session の native goal 状態を観測・照合する契約とする。
+  - Devin: ACP 保有 session では `session/prompt` "/goal <objective>" で native goal を正式に set できる（実測）。TUI session は排他 lock により外部 set 不可 — Mace が session を保有する形（ACP client として session を開く）か、Devin CLI 側の session 共有 API が必要。plugin hook が `/goal` 入力を観測できるかは未検証。
 - **状態相関**: Marker status（active/transferring/closed）× native goal status（active/paused/completed/cleared/none）× session binding を対応付け、以下を検出する: native goal 未設定・停止・完了済みなのに Marker active、Marker closed なのに goal 継続、bearer 移譲後の旧 session の goal 残存（fencing: 旧 bearer の goal は pause/clear または session 終了で止める）。
 - **失敗時**: native goal の paused/blocked/cleared を Marker の評価材料にし、未達を成功へ強制遷移しない。native goal が存在しないハーネス/接続不能は `unsupported`/`unverified` として capability matrix に明示する。
 
 ## 未検証・残件
 
-- Devin daemon goal RPC の外部呼出可否、`update_goal` tool の正確な契約。
+- ~~Devin ACP `/goal` 経路~~ → verified（`session/prompt` で goal command 実行を実測）。残: TUI session への適用可否（lock により現状不可）、goal 状態の観測面（status prompt の応答形式）。
 - Claude Code `/goal` の `-p`/Remote Control での観測面と、agent からの set 可否。
 - Codex app-server の goal 状態公開面。
 - OpenCode goal plugin の RPC schema（`get`/`changed`）の外部呼出可否、Mace plugin からの storage/RPC 共有可否、slash `/goal` の session prompt 注入による set の可否。
