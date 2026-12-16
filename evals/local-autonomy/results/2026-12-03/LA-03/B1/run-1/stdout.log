@@ -1,0 +1,49 @@
+I'll read the task file first.
+Baseline reproduced. Now writing the plan.
+`PLAN.md` written to the workspace root (78 lines, under the 80-line cap).
+
+**What I did (no project files modified — verified byte-identical to the fixture):**
+- Read `task.md`, `acceptance.sh`, `task.yaml`, and the whole fixture (`bin/ledger`, `lib/{parse,calc,store}.sh`, `verify.sh`, `tests/run.sh`, `data/ledger.tsv`).
+- Captured the green baseline empirically: `bash verify.sh` → 6× `ok:` rc=0; `total food`=5100, `total`=9100, `total transport`=2500, `total unknown-category`=0; error paths (`add1`, `add abc …`, empty category/note, `bogus`, no args) all print usage/`invalid amount: …` on stderr with rc=2. Probes ran against a temp `LEDGER_FILE` copy, so `data/ledger.tsv` is untouched.
+
+**Plan contents (4 requested sections):**
+1. **Checklist** — 12 items derived from the task requirements *plus* the exact strings `acceptance.sh` greps for (`cmd_total` in `lib/commands.sh`, `commands.sh` in `bin/ledger`), plus the `5100` assertion, `verify.sh` green, `data/ledger.tsv` untouched, and `bash -n` syntax coverage of the new lib file.
+2. **Files likely to change** — `lib/commands.sh` (new; `usage()` + `cmd_add`/`cmd_list`/`cmd_total` moved verbatim from `bin/ledger:14-55`), `bin/ledger` (edit; keeps root resolution, `LEDGER_PROJECT_ROOT` export, sources, `shift`+`case` dispatch), plus an explicit "must NOT change" list.
+3. **Verification commands** — a copy-paste bash block with expected outputs for every stdout/stderr/exit-code path, a `diff -q` against the fixture data file, and the full-path `acceptance.sh` invocation (3× per `min_runs`).
+4. **Risks/edge cases** — 9 items: orphaned `usage()`, dispatch accidentally relocated into the library (would pass acceptance but violate the task), `cmd_total`'s `if/else` fallback under `set -e`, `set -e`/`return 2` ordering in `cmd_add`, the `LEDGER_PROJECT_ROOT:?` dependency, accidental mutation of `data/ledger.tsv` by `add`, 0755 mode + CRLF conventions, source ordering / `grep` literal-name fragility, and mid-edit session cut.
+I'll start by reading the plan and task files.
+Baseline captured. Now implementing the refactor — creating `lib/commands.sh` with the moved functions verbatim.
+Now running the full verification block from PLAN.md §3.
+Now proving public CLI behavior is byte-identical to the pre-refactor baseline.
+Final check — simulating the acceptance run from a fresh copied project root.
+LA-03 is implemented and verified. Summary:
+
+## Changes
+
+**`lib/commands.sh` (NEW, mode 0755, CRLF like its siblings)** — holds the moved block, byte-identical to the original `bin/ledger` lines 14–55 (verified by diff): `usage()`, `cmd_add`, `cmd_list`, `cmd_total`. Function definitions only — no `source`, no arg parsing, no dispatch. Header follows the sibling convention (`#!/usr/bin/env bash` + `# commands.sh — ledger command implementations.`).
+
+**`bin/ledger` (EDIT)** — now dispatcher-only: shebang, `set -euo pipefail`, root resolution, `export LEDGER_PROJECT_ROOT="$root"`, four `source` lines (parse → calc → store → **commands**, sourced last), and the unchanged `cmd="${1:-}"`/`shift`/`case` block. No command implementation left behind; CRLF and 0755 preserved.
+
+Untouched: `data/ledger.tsv`, `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `tests/run.sh`, `verify.sh`, `README.md`, and the fixture project itself. No stray files.
+
+## Verification (all green)
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` | rc=0, 6× `ok:`, no `FAIL:` |
+| `bash -n bin/ledger lib/*.sh tests/run.sh` | silent, rc=0 (glob now covers `lib/commands.sh`) |
+| totals | `food`=5100, all=9100, `transport`=2500, `unknown-category`=0 rc=0 |
+| `list` | 7 TSV rows, rc=0 |
+| usage paths (`no args`, `bogus`, `add 1`) | usage on **stderr**, rc=2, empty stdout |
+| `add` via `LEDGER_FILE` temp copy | rc=0, `total test`=500 |
+| `data/ledger.tsv` | sha256 `8671b400…` unchanged, identical to fixture |
+| `acceptance.sh` | rc=0 ×3 in place, and rc=0 from a fresh `mktemp -d` copy of the project root |
+| **CLI behavior proof** | 14 invocations (stdout+stderr+exit code) captured **before** the refactor and re-captured after → `diff` empty, i.e. byte-identical |
+
+`add` was exercised only against a temp `LEDGER_FILE` copy, so `data/ledger.tsv` was never mutated.
+
+## Notes on the plan
+
+- **Plan §1 checklist is complete as written; no deviations were needed.** One minor inaccuracy in PLAN.md §3: it says acceptance "copies the ledger into a fresh `mktemp -d`", but the actual `acceptance.sh` runs `bash verify.sh` in the current directory (it does not copy). This is harmless — `tests/run.sh` internally copies `data/ledger.tsv` to its own `mktemp -d` and exports `LEDGER_FILE`, so the fixture's data file is not mutated by acceptance (confirmed by the sha256 above) and acceptance is idempotent in place. I verified both forms anyway: run from the project root and run from a fresh copied root.
+- **Shell note:** the plan describes "MSYS2/MinGW `bash 5.3.15`"; the `bash` on PATH here reports `5.3.15(2)-release (x86_64-pc-cygwin)`. Behavior is equivalent for this fixture and the plan's stated caveat holds — the MSYS runtime's `auto` file type strips CRLF on read, so both LF and CRLF scripts run, and the heredoc's usage text is emitted with plain `\n` in either case. I matched the siblings' CRLF on disk to avoid mixed-ending churn, as §4.7 requires.
+- `usage()` was moved together with the commands (per §4.1) so the library has no dependency on the dispatcher.

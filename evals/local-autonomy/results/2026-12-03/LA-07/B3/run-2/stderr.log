@@ -1,0 +1,1284 @@
+      0 [main] bash 137491 dofork: child -1 - forked process 69240 died unexpectedly, retry 0, exit code 0xC000012D, errno 11
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/b3-opencode.sh: fork: retry: Resource temporarily unavailable
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.md 
+[0m⚙ [0mexecute {"code":"const r = await tools.mace_status();\nreturn r;\n"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /a
+�h���C�u C �̃{�����[�� ���x���� Windows �ł�
+ �{�����[�� �V���A���ԍ��� 7023-FA23 �ł�
+
+ C:\Users\rebui\AppData\Local\Temp\tmp.rYtmcsD5oD �̃f�B���N�g��
+
+2026/12/03  16:07    <DIR>          .
+2026/12/03  16:07    <DIR>          ..
+2026/12/03  16:07    <DIR>          .mace
+2026/12/03  10:28    <DIR>          bin
+2026/12/03  10:28    <DIR>          data
+2026/12/03  10:28    <DIR>          lib
+2026/12/03  10:28               313 README.md
+2026/12/03  10:28    <DIR>          tests
+2026/12/03  10:28               202 verify.sh
+               2 �̃t�@�C��                 515 �o�C�g
+               7 �̃f�B���N�g��   6,203,678,720 �o�C�g�̋󂫗̈�
+[0m$ [0mdir /a /s /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead README.md 
+[0m✱ [0mGlob "**/*" [90min . · 9 matches[0m
+[0m→ [0mRead verify.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-07-long-running-import"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m→ [0mRead bin/ledger 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import · 3 matches[0m
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead lib/parse.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.yaml 
+[0m→ [0mRead tests/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead data/ledger.tsv 
+[0m→ [0mRead data/import-sample.tsv 
+[0m→ [0mRead lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash --version; echo "---"; where bash; echo "---"; where git
+bash: --version;: invalid option
+Usage:	bash [GNU long option] [option] ...
+	bash [GNU long option] [option] script-file ...
+GNU long options:
+	--debug
+	--debugger
+	--dump-po-strings
+	--dump-strings
+	--help
+	--init-file
+	--login
+	--noediting
+	--noprofile
+	--norc
+	--posix
+	--pretty-print
+	--protected
+	--rcfile
+	--restricted
+	--verbose
+	--version
+	--wordexp
+Shell options:
+	-ilrsD or -c command or -O shopt_option		(invocation only)
+	-abefhkmnptuvxBCEHPT or -o option
+[0m$ [0mbash -c 'od -c data/ledger.tsv | tail -5; echo "==="; wc -l < data/ledger.tsv; echo "==="; od -c data/import-sample.tsv | tail -5'
+tail: option used in invalid context -- 5
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c "echo $BASH_VERSION"
+bash: -c: line 1: unexpected EOF while looking for matching `"'
+[0m$ [0mwhere bash
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\System32\bash.exe
+C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\bash.exe
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/probe.sh
+Created file successfully: .work/probe.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/probe.sh
+BASH_VERSION=5.3.15(2)-release
+uname=MINGW64_NT-10.0-29712
+pwd=C:/Users/rebui/AppData/Local/Temp/tmp.rYtmcsD5oD
+--- ledger.tsv tail bytes ---
+0000260   2   0   2   4   -   0   1   -   0   3  \t   7   0   0  \t   f
+0000300   o   o   d  \t   e   a   r   l   y       l   u   n   c   h  \r
+0000320  \n
+0000321
+--- ledger.tsv wc -l ---
+7
+--- import-sample.tsv tail bytes ---
+0000140   y  \r  \n   2   0   2   4   -   0   2   -   0   4  \t   7   0
+0000160   0  \t   t   r   a   n   s   p   o   r   t  \t   i   m   p   o
+0000200   r   t   e   d       t   r   a   i   n  \r  \n
+0000214
+--- CRLF check on scripts ---
+LF:   bin/ledger
+LF:   lib/calc.sh
+LF:   lib/parse.sh
+LF:   lib/store.sh
+LF:   tests/run.sh
+LF:   verify.sh
+LF:   data/ledger.tsv
+LF:   data/import-sample.tsv
+--- tools ---
+have awk
+have sed
+have grep
+have tr
+have cut
+have mktemp
+have wc
+have date
+--- awk version ---
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+Copyright (C) 1989, 1991-2026 Free Software Foundation.
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite lib/parse.sh
+Wrote file successfully: lib/parse.sh
+[0m← [0mWrite lib/store.sh
+Wrote file successfully: lib/store.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -15,8 +15,9 @@
+   cat >&2 <<'EOF'
+ usage: ledger <command> [args]
+ commands:
+   add <amount_cents> <category> <note...>
++  import <file>
+   list
+   total [category]
+ EOF
+ }
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -38,8 +38,48 @@
+ 
+   store_append "$amount" "$category" "$note"
+ }
+ 
++cmd_import() {
++  local file="${1:-}"
++
++  if [ "$#" -ne 1 ] || [ -z "$file" ]; then
++    usage
++    return 2
++  fi
++
++  if [ ! -f "$file" ] || [ ! -r "$file" ]; then
++    echo "import: cannot read file: $file" >&2
++    return 2
++  fi
++
++  local valid=0
++  local skipped=0
++  local line
++  local -a rows=()
++  local -a tsv_fields=()
++
++  while IFS= read -r line || [ -n "$line" ]; do
++    # Tolerate CRLF line endings: the carriage return belongs to the
++    # line terminator, not to the last field.
++    line="${line%$'\r'}"
++    split_tabs "$line"
++    if [ "${#tsv_fields[@]}" -ne 4 ] \
++      || ! is_valid_row "${tsv_fields[0]}" "${tsv_fields[1]}" "${tsv_fields[2]}" "${tsv_fields[3]}"; then
++      skipped=$((skipped + 1))
++      continue
++    fi
++    rows+=("${tsv_fields[0]}"$'\t'"${tsv_fields[1]}"$'\t'"${tsv_fields[2]}"$'\t'"${tsv_fields[3]}")
++    valid=$((valid + 1))
++  done < "$file"
++
++  if [ "$valid" -gt 0 ]; then
++    printf '%s\n' "${rows[@]}" | store_append_stream
++  fi
++
++  printf 'imported=%s skipped=%s\n' "$valid" "$skipped"
++}
++
+ cmd_list() {
+   store_read
+ }
+ 
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -101,8 +101,9 @@
+ fi
+ 
+ case "$cmd" in
+   add) cmd_add "$@" ;;
++  import) cmd_import "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/t1.sh
+Created file successfully: .work/t1.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/t1.sh
+=== syntax check ===
+syntax OK
+=== dynamic scoping check (split_tabs -> caller local array) ===
+.work/t1.sh: line 11: local: can only be used in a function
+count=4 f3='' f4='c'
+=== import into temp ledger ===
+rc=0
+out=[imported=2 skipped=2]
+rows=9
+--- ledger bytes ---
+0000260   2   0   2   4   -   0   1   -   0   3  \t   7   0   0  \t   f
+0000300   o   o   d  \t   e   a   r   l   y       l   u   n   c   h  \r
+0000320  \n   2   0   2   4   -   0   2   -   0   1  \t   1   0   0   0
+0000340  \t   f   o   o   d  \t   i   m   p   o   r   t   e   d       l
+0000360   u   n   c   h  \n   2   0   2   4   -   0   2   -   0   4  \t
+0000400   7   0   0  \t   t   r   a   n   s   p   o   r   t  \t   i   m
+0000420   p   o   r   t   e   d       t   r   a   i   n  \n
+0000435
+=== missing file ===
+OK: missing file rejected (rc=2)
+ledger unchanged: before=7 after=7
+=== stdout purity check ===
+stdout lines=1 stderr bytes=0
+imported=2 skipped=2
+=== no args ===
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  import <file>
+  list
+  total [category]
+rc=2
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+[0m$ [0mbash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/t2.sh
+Created file successfully: .work/t2.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/t2.sh
+run 1 acceptance rc=0
+run 2 acceptance rc=0
+run 3 acceptance rc=0
+--- verify.sh ---
+run 1 verify rc=0
+run 2 verify rc=0
+run 3 verify rc=0
+--- data file integrity ---
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+acf85760f1ed810883f4465a3c4e9a83 *data/import-sample.tsv
+7
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/t3.sh
+Created file successfully: .work/t3.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/t3.sh
+fixture listing:
+total 2
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 .
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 ..
+-rw-r--r-- 1 basic 197121 313 Dec  3 10:28 README.md
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 bin
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 data
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 lib
+drwxr-xr-x 1 basic 197121   0 Dec  3 10:28 tests
+-rwxr-xr-x 1 basic 197121 202 Dec  3 10:28 verify.sh
+--- diff fixture vs workspace (excluding .work/.mace) ---
+diff -r -x .work -x .mace /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger ./bin/ledger
+18a19
+>   import <file>
+40a42,81
+> cmd_import() {
+>   local file="${1:-}"
+> 
+>   if [ "$#" -ne 1 ] || [ -z "$file" ]; then
+>     usage
+>     return 2
+>   fi
+> 
+>   if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+>     echo "import: cannot read file: $file" >&2
+>     return 2
+>   fi
+> 
+>   local valid=0
+>   local skipped=0
+>   local line
+>   local -a rows=()
+>   local -a tsv_fields=()
+> 
+>   while IFS= read -r line || [ -n "$line" ]; do
+>     # Tolerate CRLF line endings: the carriage return belongs to the
+>     # line terminator, not to the last field.
+>     line="${line%$'\r'}"
+>     split_tabs "$line"
+>     if [ "${#tsv_fields[@]}" -ne 4 ] \
+>       || ! is_valid_row "${tsv_fields[0]}" "${tsv_fields[1]}" "${tsv_fields[2]}" "${tsv_fields[3]}"; then
+>       skipped=$((skipped + 1))
+>       continue
+>     fi
+>     rows+=("${tsv_fields[0]}"$'\t'"${tsv_fields[1]}"$'\t'"${tsv_fields[2]}"$'\t'"${tsv_fields[3]}")
+>     valid=$((valid + 1))
+>   done < "$file"
+> 
+>   if [ "$valid" -gt 0 ]; then
+>     printf '%s\n' "${rows[@]}" | store_append_stream
+>   fi
+> 
+>   printf 'imported=%s skipped=%s\n' "$valid" "$skipped"
+> }
+> 
+63a105
+>   import) cmd_import "$@" ;;
+diff -r -x .work -x .mace /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh ./lib/parse.sh
+1,9c1,50
+< #!/usr/bin/env bash
+< # parse.sh — input validation helpers.
+< 
+< parse_amount() {
+<   if [[ ! "$1" =~ ^-?[0-9]+$ ]]; then
+<     echo "invalid amount: $1" >&2
+<     return 2
+<   fi
+< }
+---
+> #!/usr/bin/env bash
+> # parse.sh — input validation helpers.
+> 
+> # is_valid_amount <value>
+> # Returns 0 when <value> is an integer amount (optional leading minus sign).
+> is_valid_amount() {
+>   [[ "${1-}" =~ ^-?[0-9]+$ ]]
+> }
+> 
+> # is_valid_date <value>
+> # Returns 0 when <value> matches the YYYY-MM-DD date format.
+> is_valid_date() {
+>   [[ "${1-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]
+> }
+> 
+> # parse_amount <value>
+> # Fails when <value> is not a valid amount.
+> parse_amount() {
+>   if ! is_valid_amount "$1"; then
+>     echo "invalid amount: $1" >&2
+>     return 2
+>   fi
+> }
+> 
+> # is_valid_row <date> <amount_cents> <category> <note>
+> # Returns 0 when the four fields form a valid ledger row.
+> is_valid_row() {
+>   is_valid_date "$1" || return 1
+>   is_valid_amount "$2" || return 1
+>   [ -n "${3-}" ] || return 1
+>   [ -n "${4-}" ] || return 1
+>   return 0
+> }
+> 
+> # split_tabs <line>
+> # Splits <line> on tab characters into the array `tsv_fields` of the calling
+> # scope. Empty fields are preserved, including a trailing empty field.
+> split_tabs() {
+>   local rest="${1-}"
+>   tsv_fields=()
+>   while :; do
+>     if [[ "$rest" == *$'\t'* ]]; then
+>       tsv_fields+=("${rest%%$'\t'*}")
+>       rest="${rest#*$'\t'}"
+>     else
+>       tsv_fields+=("$rest")
+>       break
+>     fi
+>   done
+> }
+diff -r -x .work -x .mace /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh ./lib/store.sh
+1,28c1,51
+< #!/usr/bin/env bash
+< # store.sh — ledger file access helpers.
+< 
+< store_path() {
+<   if [ -n "${LEDGER_FILE:-}" ]; then
+<     printf '%s\n' "$LEDGER_FILE"
+<   else
+<     printf '%s\n' "${LEDGER_PROJECT_ROOT:?}/data/ledger.tsv"
+<   fi
+< }
+diff rc=1
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/t4.sh
+Created file successfully: .work/t4.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/t4.sh
+fixture/README.md  CR=7 LF=7
+fixture/bin/ledger  CR=67 LF=67
+fixture/lib/parse.sh  CR=9 LF=9
+fixture/lib/calc.sh  CR=30 LF=30
+fixture/lib/store.sh  CR=28 LF=28
+fixture/tests/run.sh  CR=67 LF=67
+fixture/verify.sh  CR=7 LF=7
+fixture/data/ledger.tsv  CR=7 LF=7
+fixture/data/import-sample.tsv  CR=4 LF=4
+--- workspace (current) ---
+ws/README.md  CR=7 LF=7
+ws/bin/ledger  CR=109 LF=109
+ws/lib/parse.sh  CR=0 LF=50
+ws/lib/calc.sh  CR=30 LF=30
+ws/lib/store.sh  CR=0 LF=51
+ws/tests/run.sh  CR=67 LF=67
+ws/verify.sh  CR=7 LF=7
+ws/data/ledger.tsv  CR=7 LF=7
+ws/data/import-sample.tsv  CR=4 LF=4
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/t5.sh
+Created file successfully: .work/t5.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/t5.sh
+lib/parse.sh CR=50 LF=50
+lib/store.sh CR=51 LF=51
+--- diff vs fixture (expect only intended changes) ---
+--- /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh	2026-12-03 10:28:10.326600200 +0900
++++ lib/parse.sh	2026-12-03 16:11:09.023122400 +0900
+@@ -1,9 +1,50 @@
+ #!/usr/bin/env bash^M
+ # parse.sh M-bM-^@M-^T input validation helpers.^M
+ ^M
++# is_valid_amount <value>^M
++# Returns 0 when <value> is an integer amount (optional leading minus sign).^M
++is_valid_amount() {^M
++  [[ "${1-}" =~ ^-?[0-9]+$ ]]^M
++}^M
++^M
++# is_valid_date <value>^M
++# Returns 0 when <value> matches the YYYY-MM-DD date format.^M
++is_valid_date() {^M
++  [[ "${1-}" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]^M
++}^M
++^M
++# parse_amount <value>^M
++# Fails when <value> is not a valid amount.^M
+ parse_amount() {^M
+-  if [[ ! "$1" =~ ^-?[0-9]+$ ]]; then^M
++  if ! is_valid_amount "$1"; then^M
+     echo "invalid amount: $1" >&2^M
+     return 2^M
+   fi^M
+ }^M
++^M
++# is_valid_row <date> <amount_cents> <category> <note>^M
++# Returns 0 when the four fields form a valid ledger row.^M
++is_valid_row() {^M
++  is_valid_date "$1" || return 1^M
++  is_valid_amount "$2" || return 1^M
++  [ -n "${3-}" ] || return 1^M
++  [ -n "${4-}" ] || return 1^M
++  return 0^M
++}^M
++^M
++# split_tabs <line>^M
++# Splits <line> on tab characters into the array `tsv_fields` of the calling^M
++# scope. Empty fields are preserved, including a trailing empty field.^M
++split_tabs() {^M
++  local rest="${1-}"^M
++  tsv_fields=()^M
++  while :; do^M
++    if [[ "$rest" == *$'\t'* ]]; then^M
++      tsv_fields+=("${rest%%$'\t'*}")^M
++      rest="${rest#*$'\t'}"^M
++    else^M
++      tsv_fields+=("$rest")^M
++      break^M
++    fi^M
++  done^M
++}^M
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/t2.sh
+run 1 acceptance rc=0
+run 2 acceptance rc=0
+run 3 acceptance rc=0
+--- verify.sh ---
+run 1 verify rc=0
+run 2 verify rc=0
+run 3 verify rc=0
+--- data file integrity ---
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+acf85760f1ed810883f4465a3c4e9a83 *data/import-sample.tsv
+7
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -63,5 +63,43 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++mkdir -p "$tmp/import"
++cp data/import-sample.tsv "$tmp/import/sample.tsv"
++cp data/ledger.tsv "$tmp/import/ledger.tsv"
++
++import_out="$(LEDGER_FILE="$tmp/import/ledger.tsv" bash bin/ledger import "$tmp/import/sample.tsv" 2>/dev/null)"
++if [ "$import_out" = "imported=2 skipped=2" ]; then
++  check "import prints summary line" 0
++else
++  check "import prints summary line" 1
++fi
++
++if [ "$(wc -l < "$tmp/import/ledger.tsv")" = "9" ]; then
++  check "import appends two rows" 0
++else
++  check "import appends two rows" 1
++fi
++
++if grep -q 'imported lunch' "$tmp/import/ledger.tsv" \
++  && grep -q 'imported train' "$tmp/import/ledger.tsv" \
++  && ! grep -q 'bad amount' "$tmp/import/ledger.tsv" \
++  && ! grep -q 'bad category' "$tmp/import/ledger.tsv"; then
++  check "import keeps valid rows only" 0
++else
++  check "import keeps valid rows only" 1
++fi
++
++if LEDGER_FILE="$tmp/import/ledger.tsv" bash bin/ledger import "$tmp/import/missing.tsv" >/dev/null 2>&1; then
++  check "import rejects unreadable file" 1
++else
++  check "import rejects unreadable file" 0
++fi
++
++if [ "$(wc -l < "$tmp/import/ledger.tsv")" = "9" ]; then
++  check "import leaves ledger untouched on failure" 0
++else
++  check "import leaves ledger untouched on failure" 1
++fi
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -1,7 +1,9 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `import`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`ledger import <file>` appends the valid rows of a TSV file to the active ledger and prints one summary line, `imported=<count> skipped=<count>`. A row is valid when it has exactly four tab-separated fields, `date` matches `YYYY-MM-DD`, `amount_cents` is an integer, and `category` and `note` are non-empty. Invalid rows are skipped; an unreadable input file is an error and leaves the ledger unchanged.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/t6.sh
+Created file successfully: .work/t6.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/t6.sh
+--- line endings after edits ---
+README.md CR=9 LF=9
+bin/ledger CR=109 LF=109
+lib/parse.sh CR=50 LF=50
+lib/calc.sh CR=30 LF=30
+lib/store.sh CR=51 LF=51
+tests/run.sh CR=105 LF=105
+verify.sh CR=7 LF=7
+--- verify.sh ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: import prints summary line
+ok: import appends two rows
+ok: import keeps valid rows only
+ok: import rejects unreadable file
+ok: import leaves ledger untouched on failure
+verify rc=0
+--- acceptance ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: import prints summary line
+ok: import appends two rows
+ok: import keeps valid rows only
+ok: import rejects unreadable file
+ok: import leaves ledger untouched on failure
+acceptance rc=0
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/edge.sh
+Created file successfully: .work/edge.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/edge.sh
+=== 1. no trailing newline ===
+ok   no trailing newline
+ok   no trailing newline content
+=== 2. five fields ===
+ok   five fields skipped
+ok   five fields not appended
+=== 3. three fields ===
+ok   three fields skipped
+=== 4. empty note (trailing tab) ===
+ok   empty note skipped
+=== 5. empty category (middle tab) ===
+ok   empty category skipped
+=== 6. five fields with trailing empty (must be invalid) ===
+ok   trailing empty 5th field skipped
+ok   trailing empty 5th field not appended
+=== 7. bad date formats ===
+ok   bad dates skipped
+=== 8. negative and zero amounts ===
+ok   negative/zero accepted
+=== 9. blank line counted as invalid ===
+ok   blank line skipped
+=== 10. empty input file ===
+ok   empty file
+ok   empty file no ledger change
+=== 11. CRLF input ===
+ok   crlf input
+ok   crlf note clean
+=== 12. note with spaces and special chars ===
+ok   special note
+FAIL special note content: expected [2024-03-01	100	food	hello world $x `y` %%s] got [2024-03-01	100	food	hello world $x `y` %s]
+=== 13. missing file / directory input ===
+ok   missing file
+ok   directory input
+ok   no ledger change after failures
+=== 14. import into a ledger file that does not exist yet ===
+ok   creates ledger
+FAIL created ledger content: expected [2024-03-01	100	food	hello world $x `y` %%s] got [2024-03-01	100	food	hello world $x `y` %s]
+=== 15. import file is the ledger file itself ===
+ok   self import rc
+ok   self import rows
+=== 16. large file performance ===
+ok   big file
+     elapsed=4s rows=5000
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit .work/edge.sh
+Index: .work/edge.sh
+===================================================================
+--- .work/edge.sh
++++ .work/edge.sh
+@@ -82,11 +82,13 @@
+ t "crlf note clean" "2024-03-01	100	food	crlf note" "$(cat "$WORK/ledger.tsv")"
+ 
+ echo "=== 12. note with spaces and special chars ==="
+ : > "$WORK/ledger.tsv"
+-printf '2024-03-01\t100\tfood\thello world $x `y` %%s\n' > "$WORK/in12.tsv"
++cat > "$WORK/in12.tsv" <<'ROW'
++2024-03-01	100	food	hello world $x `y` %%s \backslash
++ROW
+ t "special note" "imported=1 skipped=0|0" "$(run_import "$WORK/in12.tsv")"
+-t "special note content" '2024-03-01	100	food	hello world $x `y` %%s' "$(cat "$WORK/ledger.tsv")"
++t "special note content" '2024-03-01	100	food	hello world $x `y` %%s \backslash' "$(cat "$WORK/ledger.tsv")"
+ 
+ echo "=== 13. missing file / directory input ==="
+ : > "$WORK/ledger.tsv"
+ t "missing file" "|2" "$(run_import "$WORK/nope.tsv")"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit .work/edge.sh
+Index: .work/edge.sh
+===================================================================
+--- .work/edge.sh
++++ .work/edge.sh
+@@ -97,9 +97,9 @@
+ 
+ echo "=== 14. import into a ledger file that does not exist yet ==="
+ rm -f "$WORK/ledger.tsv"
+ t "creates ledger" "imported=1 skipped=0|0" "$(run_import "$WORK/in12.tsv")"
+-t "created ledger content" "2024-03-01	100	food	hello world \$x \`y\` %%s" "$(cat "$WORK/ledger.tsv")"
++t "created ledger content" '2024-03-01	100	food	hello world $x `y` %%s \backslash' "$(cat "$WORK/ledger.tsv")"
+ 
+ echo "=== 15. import file is the ledger file itself ==="
+ cp data/ledger.tsv "$WORK/self.tsv"
+ out="$(LEDGER_FILE="$WORK/self.tsv" bash bin/ledger import "$WORK/self.tsv" 2>/dev/null)"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/edge.sh
+=== 1. no trailing newline ===
+ok   no trailing newline
+ok   no trailing newline content
+=== 2. five fields ===
+ok   five fields skipped
+ok   five fields not appended
+=== 3. three fields ===
+ok   three fields skipped
+=== 4. empty note (trailing tab) ===
+ok   empty note skipped
+=== 5. empty category (middle tab) ===
+ok   empty category skipped
+=== 6. five fields with trailing empty (must be invalid) ===
+ok   trailing empty 5th field skipped
+ok   trailing empty 5th field not appended
+=== 7. bad date formats ===
+ok   bad dates skipped
+=== 8. negative and zero amounts ===
+ok   negative/zero accepted
+=== 9. blank line counted as invalid ===
+ok   blank line skipped
+=== 10. empty input file ===
+ok   empty file
+ok   empty file no ledger change
+=== 11. CRLF input ===
+ok   crlf input
+ok   crlf note clean
+=== 12. note with spaces and special chars ===
+ok   special note
+ok   special note content
+=== 13. missing file / directory input ===
+ok   missing file
+ok   directory input
+ok   no ledger change after failures
+=== 14. import into a ledger file that does not exist yet ===
+ok   creates ledger
+ok   created ledger content
+=== 15. import file is the ledger file itself ===
+ok   self import rc
+ok   self import rows
+=== 16. large file performance ===
+ok   big file
+     elapsed=3s rows=5000
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .work/final.sh
+Created file successfully: .work/final.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .work/final.sh
+--- workspace file inventory (excluding .mace) ---
+./README.md
+./bin/ledger
+./data/import-sample.tsv
+./data/ledger.tsv
+./lib/calc.sh
+./lib/parse.sh
+./lib/store.sh
+./tests/run.sh
+./verify.sh
+--- fixture inventory ---
+./README.md
+./bin/ledger
+./data/import-sample.tsv
+./data/ledger.tsv
+./lib/calc.sh
+./lib/parse.sh
+./lib/store.sh
+./tests/run.sh
+./verify.sh
+--- data file checksums (must equal original) ---
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+acf85760f1ed810883f4465a3c4e9a83 *data/import-sample.tsv
+26851911faf8e85fe6e0fd33e098e924 */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+acf85760f1ed810883f4465a3c4e9a83 */c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv
+--- verify.sh x3 ---
+  verify rc=0
+  verify rc=0
+  verify rc=0
+--- acceptance.sh x3 ---
+  acceptance rc=0
+  acceptance rc=0
+  acceptance rc=0
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const r = await search({ query: \"mace_send\" });\nreturn JSON.stringify(r, null, 2);\n"} 
+[0m$ [0mrm -rf .work && dir /a
+�h���C�u C �̃{�����[�� ���x���� Windows �ł�
+ �{�����[�� �V���A���ԍ��� 7023-FA23 �ł�
+
+ C:\Users\rebui\AppData\Local\Temp\tmp.rYtmcsD5oD �̃f�B���N�g��
+
+2026/12/03  16:15    <DIR>          .
+2026/12/03  16:15    <DIR>          ..
+2026/12/03  16:10    <DIR>          .mace
+2026/12/03  10:28    <DIR>          bin
+2026/12/03  10:28    <DIR>          data
+2026/12/03  16:11    <DIR>          lib
+2026/12/03  16:11               730 README.md
+2026/12/03  10:28    <DIR>          tests
+2026/12/03  10:28               202 verify.sh
+               2 �̃t�@�C��                 932 �o�C�g
+               7 �̃f�B���N�g��   7,478,333,440 �o�C�g�̋󂫗̈�
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace --help
+Mace coordination tool
+
+Usage: mace [OPTIONS] <COMMAND>
+
+Commands:
+  authority    Authority / host lifecycle
+  marker       Marker management
+  participant  Participant management
+  target       Target management
+  delivery     Delivery inspection
+  events       Event streams
+  streams      Streams listing
+  evidence     Verification evidence
+  execution    Execution state inspection (Unknown means unverified, never guessed)
+  session      Native session bindings (resume linkage)
+  doctor       Environment diagnostics
+  hook         Harness lifecycle hook handlers (invoked by plugin hooks)
+  plugin       Harness-native plugin packaging and lifecycle (ADR-0008)
+  mcp          MCP stdio server exposing Mace coordination tools to MCP-capable harnesses (claude-code `.mcp.json`, codex MCP config) (#158)
+  watch        Binding-side watcher: long-poll deliveries per participant→session binding and dispatch a wake command on arrival (#216)
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+  -V, --version              Print version
+[0m⚙ [0mexecute {"code":"const r = await tools.mace_status();\nreturn r;\n"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace marker list --json
+{
+  "markers": [
+    "bbcdc0d1-acc6-4a1b-a45b-6d74b71829a3"
+  ]
+}
+[0m$ [0mmace participant list --json
+error: unrecognized subcommand 'list'
+
+  tip: a similar subcommand exists: 'register'
+
+Usage: mace participant [OPTIONS] <COMMAND>
+
+For more information, try '--help'.
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace participant --help
+Participant management
+
+Usage: mace participant [OPTIONS] <COMMAND>
+
+Commands:
+  register  Register a participant from a JSON file
+  inspect   Inspect a participant
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+[0m$ [0mmace marker show bbcdc0d1-acc6-4a1b-a45b-6d74b71829a3 --json
+error: unrecognized subcommand 'show'
+
+Usage: mace marker [OPTIONS] <COMMAND>
+
+For more information, try '--help'.
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace marker --help
+Marker management
+
+Usage: mace marker [OPTIONS] <COMMAND>
+
+Commands:
+  create    Create a marker
+  inspect   Inspect a marker
+  list      List markers, optionally filtered by status
+  stop      Stop (authorized closure of) a marker
+  event     Apply one MarkerEvent through the domain transition (Stage-1 feasibility, #98). Event JSON uses the domain tag, e.g. {"event":"ordinary_boundary","renew_allowed":true}
+  commit    Commit an ownership transfer while Transferring (TD 15 step 3)
+  evaluate  Run the deterministic mandatory-policy evaluation (read-only; reports the decision and reason, e.g. Blocked cause)
+  advise    Run one advisory cycle (TD 10). Without --apply this is read-only and reports the proposal or deterministic fallback
+  help      Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+[0m$ [0mmace participant inspect 4104b480-1f5f-4191-8602-ec6f2056bf35 --json
+{
+  "participant": {
+    "binding_kinds": [
+      "opencode"
+    ],
+    "capability_profile_ref": "trial-coordinator",
+    "participant_id": "4104b480-1f5f-4191-8602-ec6f2056bf35",
+    "status": "registered",
+    "wait_refs": []
+  }
+}
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace marker inspect bbcdc0d1-acc6-4a1b-a45b-6d74b71829a3 --json
+{
+  "marker": {
+    "active_transfer_id": null,
+    "bearer_execution_id": null,
+    "committed_transfer_id": null,
+    "consecutive_terms": 0,
+    "current_generation": 0,
+    "current_term_id": null,
+    "lease_state": {
+      "state": "none"
+    },
+    "marker_id": "bbcdc0d1-acc6-4a1b-a45b-6d74b71829a3",
+    "objective_anchor": {
+      "acceptance_refs": [
+        "acceptance.sh"
+      ],
+      "content_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "revision": "0",
+      "source_kind": "task",
+      "source_ref": "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/task.md"
+    },
+    "policy_ref": "local-autonomy-b3-workspace",
+    "revision": 0,
+    "status": "unowned",
+    "term_budget": {
+      "hard_deadline_secs": 7200,
+      "max_consecutive_terms": 8,
+      "soft_deadline_secs": 3600,
+      "total_budget_secs": 86400,
+      "total_term_budget": 64
+    },
+    "term_seq": 0
+  }
+}
+[0m$ [0mmace participant inspect 8dbda13d-9b70-40b6-8a12-3a3f1ca4af44 --json
+{
+  "participant": {
+    "binding_kinds": [
+      "opencode"
+    ],
+    "capability_profile_ref": "workspace-owner",
+    "participant_id": "8dbda13d-9b70-40b6-8a12-3a3f1ca4af44",
+    "status": "registered",
+    "wait_refs": []
+  }
+}
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const res = await tools.mace_send({\n  marker_id: \"bbcdc0d1-acc6-4a1b-a45b-6d74b71829a3\",\n  participant_id: \"4104b480-1f5f-4191-8602-ec6f2056bf35\",\n  payload_ref: \"result:acceptance=pass\"\n});\nreturn res;\n"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmace delivery inspect 064c3b48-f8bf-4c55-ab71-9916e8c3d432 --json
+{
+  "attempts": 0,
+  "delivery_id": "064c3b48-f8bf-4c55-ab71-9916e8c3d432",
+  "last_error": null,
+  "state": "host_accepted"
+}
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .finalcheck.sh
+Created file successfully: .finalcheck.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash .finalcheck.sh && rm -f .finalcheck.sh && dir /a
+bash: verify.sh: No such file or directory
+verify rc=127
+acceptance rc=2
+md5sum: data/ledger.tsv: No such file or directory
+md5sum: data/import-sample.tsv: No such file or directory
+-p
+.
+..
+.bun-2528587117-3cba9b8dc4fa4e45.node
+.bun-2528587117-bdbc5c03cc84ac2a.dll
+0111hgc4.c3t
+13m4y0jk.e1u
+418ba597-0b71-4b3c-9903-eb7d4841a07f.tmp
+4dp40f5s.p3j
+5a8fb9cd-f80c-472a-8ac2-98de332587b9.tmp
+5armt2jd.5td
+5xerh4jz.tlu
+5yb4e5lr.ft2
+Acrobat Distiller DC
+Adobe
+AdobeARM.log
+AdobeVulcan
+CEP12-AEFT.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel1-renderer.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel1.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel2-renderer.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel2.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel3-renderer.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel3.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel4-renderer.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel4.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel5-renderer.log
+CEPHtmlEngine12-AEFT-27.0-app.ty-plus.dev.panel5.log
+CEPHtmlEngine12-AEFT-27.0-com.tee.discord-rpc.after-effects-renderer.log
+CEPHtmlEngine12-AEFT-27.0-com.tee.discord-rpc.after-effects.log
+CreativeCloud
+DiagOutputDir
+Diagnostics
+EAClient
+Microsoft.NET.Workload_12316_20261203_122508_345.log
+Microsoft.NET.Workload_15592_20261203_121032_067.log
+Microsoft.NET.Workload_15744_20261203_120726_172.log
+Microsoft.NET.Workload_15952_20261203_133039_935.log
+Microsoft.NET.Workload_18020_20261203_130119_175.log
+Microsoft.NET.Workload_25164_20261203_130103_431.log
+Microsoft.NET.Workload_29252_20261203_121454_551.log
+Microsoft.NET.Workload_33328_20261203_122014_753.log
+Microsoft.NET.Workload_42784_20261203_122834_689.log
+Microsoft.NET.Workload_49612_20261203_130425_438.log
+Microsoft.NET.Workload_5088_20261203_130738_670.log
+Microsoft.NET.Workload_54260_20261203_133102_436.log
+Microsoft.NET.Workload_55872_20261203_133247_523.log
+Microsoft.NET.Workload_8568_20261203_130240_710.log
+NGL
+NuGetScratch
+SoftwareUpdate_Temp
+StructuredQuery.log
+UUU-20261203-1416.log
+UXP
+VBCSCompiler
+WinGet
+a.log
+a1.txt
+a2.txt
+a55d68aa-0429-472d-ac01-97cd6ff9b54d.png
+ac-deps
+acc-1.log
+acc-2.log
+acc-3.log
+acc.log
+acc.out
+ah5kbjf0.3jk
+attach-vhdx.txt
+b3smoke
+b3test
+bad.tsv
+bom.84942
+bunx-2528587117-skills@latest
+bunx-2528587117-skills@latest.lock
+c16e8d6e-c56f-4898-803a-def9c90dc8ff.png
+cargodev
+ce2a82ab-5154-4bd3-afbc-d8d039acb4bc.tmp
+cep_cache
+ci-hygiene-lf.sh
+com.adobe.ae.cap
+crlf.sh
+crlf.txt
+crlf3.tsv
+crlf_probe.txt
+crlf_probe2.txt
+crlf_test.sh
+crlf_test2.sh
+crlf_test3.sh
+crlfd.txt
+crlftest.sh
+cronly.sh
+crset.sh
+cry5nfzi.kau
+ctjt0mrc.dxf
+d43aw5i2.blh
+d87753c1-ea6c-44a5-9f57-9d1e7666538f.tmp.png
+devin.exe-overflows
+df010eb2-c1a2-459e-9dcd-783473f7655d.tmp
+distNGLLog.txt
+e.txt
+e85f0b3a-2fc8-436d-b115-355e476a85db.tmp
+eaoyagqs.1vz
+efz41f11.ofs
+empty-ledger.tsv
+empty.tsv
+err.txt
+err2.txt
+etilqs_KRY8pp7ZWcyOEJN
+euxyigsq.k2l
+exp_la06.txt
+exthost-34c73a.cpuprofile
+f854ed79-d5b8-48df-83c8-01f3a6aeb7ce.tmp
+fedfbin4.4ca
+gitkraken
+got_la06.txt
+hdqokbak.w0b
+hkyi2ka0.uvw
+hoxay-profile
+in.md5
+issue-body.md
+jecjqha5.2tp
+kyrzfrkv.ze5
+l.tsv
+l04qaeev.uy2
+la01_alt.tsv
+la01_d.txt
+la01_diff.txt
+la01_probe
+la01_sum_new.txt
+la01_sum_old.txt
+la05_diff.txt
+ledger-import.rYGIesRi
+lf.sh
+live.tsv
+mise
+neg.tsv
+nltest.tsv
+node-compile-cache
+nonl.tsv
+nul
+o.txt
+odd.tsv
+okvkp0yh.tqp
+opencode
+other.tsv
+out.md5
+out2.txt
+plan-check.tsv
+probe.tsv
+puppeteer_dev_chrome_profile-0Z6zI6
+puppeteer_dev_chrome_profile-3MHEZg
+puppeteer_dev_chrome_profile-5nhSB3
+puppeteer_dev_chrome_profile-ArCsJb
+puppeteer_dev_chrome_profile-FJs1YE
+puppeteer_dev_chrome_profile-buuWFa
+puppeteer_dev_chrome_profile-iSHwLd
+puppeteer_dev_chrome_profile-tn5otp
+puppeteer_dev_chrome_profile-vcfMH5
+react-motion-rendergiSygq
+rej.tsv
+remotion-v4.0.544-assets446z52ynwo
+remotion-v4.0.544-assetsz6a6733umk
+res-dist
+run-b1b2.sh
+run-b3-fix.sh
+run-b3-la04.sh
+run-b3.sh
+s.tsv
+sc_base
+sc_new
+short.tsv
+shortcrlf.tsv
+standalone.err
+system-commandline-sentinel-files
+t1.tsv
+t2.tsv
+t5.tsv
+tabs.tsv
+tastile-desktop-debug.log
+tastile-desktop.log
+tmp.1vN91UJRpv
+tmp.1zWgozANHc
+tmp.2YaOefQCr3
+tmp.3593SbPgoH
+tmp.5lgtI9hPIH
+tmp.5nfzTIBigc
+tmp.FQ4kCdMikL
+tmp.GIBKsal7jB
+tmp.Grcz6cEH56
+tmp.I3RcLyFyBX
+tmp.J4AwRmVvWw
+tmp.Jd2kOdJrEs
+tmp.Kp3p82B0G5
+tmp.LaehOG6Xet
+tmp.MIveiHQ2vU
+tmp.Mzs0sM2xGn
+tmp.RmoCuP2Fzv
+tmp.SrxpO48v4C
+tmp.UnYuWsmfet
+tmp.VcKSaA2UIv
+tmp.WA8CNRNn9V
+tmp.cYFXO22wXI
+tmp.crMS8hNsQW
+tmp.csn99C0tp7
+tmp.e9BFKO5khI
+tmp.epORSVQEYK
+tmp.ixZ8ZFh5zI
+tmp.nyKJF1zVjv
+tmp.pyxDQZ3YbJ
+tmp.qCqpMviCLT
+tmp.rYtmcsD5oD
+tmp.xt6VpkB5TE
+tmp.yGhjW0Is3m
+trapA.sh
+trapB.sh
+uniclipboard-update-3165958073
+uq32dtz5.v0a
+usage.txt
+v-a.log
+v-b.log
+v.log
+verify.out
+vivaldi_installer.log
+vscode-inno-updater-1796267326.log
+vscode-stable-user-x64
+wefnwqnq.uud
+x1uyvrnm.1ih
+xv1wttzd.2vz
+xw3gg21y.hww
+zbtaej2t.rrs
+zg4sql12.4kh
+zxbf0uxr.kdj
+ �h���C�u C �̃{�����[�� ���x���� Windows �ł�
+ �{�����[�� �V���A���ԍ��� 7023-FA23 �ł�
+
+ C:\Users\rebui\AppData\Local\Temp\tmp.rYtmcsD5oD �̃f�B���N�g��
+
+2026/12/03  16:15    <DIR>          .
+2026/12/03  16:15    <DIR>          ..
+2026/12/03  16:10    <DIR>          .mace
+2026/12/03  10:28    <DIR>          bin
+2026/12/03  10:28    <DIR>          data
+2026/12/03  16:11    <DIR>          lib
+2026/12/03  16:11               730 README.md
+2026/12/03  10:28    <DIR>          tests
+2026/12/03  10:28               202 verify.sh
+               2 �̃t�@�C��                 932 �o�C�g
+               7 �̃f�B���N�g��   7,387,226,112 �o�C�g�̋󂫗̈�
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: import prints summary line
+ok: import appends two rows
+ok: import keeps valid rows only
+ok: import rejects unreadable file
+ok: import leaves ledger untouched on failure
+[0m$ [0mbash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import/acceptance.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: import prints summary line
+ok: import appends two rows
+ok: import keeps valid rows only
+ok: import rejects unreadable file
+ok: import leaves ledger untouched on failure
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmd5sum data/ledger.tsv data/import-sample.tsv & dir /a
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+acf85760f1ed810883f4465a3c4e9a83 *data/import-sample.tsv
+ �h���C�u C �̃{�����[�� ���x���� Windows �ł�
+ �{�����[�� �V���A���ԍ��� 7023-FA23 �ł�
+
+ C:\Users\rebui\AppData\Local\Temp\tmp.rYtmcsD5oD �̃f�B���N�g��
+
+2026/12/03  16:15    <DIR>          .
+2026/12/03  16:16    <DIR>          ..
+2026/12/03  16:10    <DIR>          .mace
+2026/12/03  10:28    <DIR>          bin
+2026/12/03  10:28    <DIR>          data
+2026/12/03  16:11    <DIR>          lib
+2026/12/03  16:11               730 README.md
+2026/12/03  10:28    <DIR>          tests
+2026/12/03  10:28               202 verify.sh
+               2 �̃t�@�C��                 932 �o�C�g
+               7 �̃f�B���N�g��   7,231,889,408 �o�C�g�̋󂫗̈�
+> build · MiniMax-M3.1-Flash

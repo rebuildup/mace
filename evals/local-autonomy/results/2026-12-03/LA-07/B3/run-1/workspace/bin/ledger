@@ -1,0 +1,128 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  import <file>
+  list
+  total [category]
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+# cmd_import <file>
+# Appends the valid rows of a TSV file to the active ledger file and prints
+# one summary line: "imported=<valid_row_count> skipped=<invalid_row_count>".
+# A row is valid when it has exactly four tab separated fields, the date looks
+# like YYYY-MM-DD, the amount is an integer and category and note are filled.
+cmd_import() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+  local source="$1"
+  local imported=0
+  local skipped=0
+  local line
+  local date
+  local amount
+  local category
+  local note
+  local file
+  local -a rows=()
+
+  if [ ! -f "$source" ] || [ ! -r "$source" ]; then
+    echo "import: cannot read file: $source" >&2
+    return 1
+  fi
+
+  # Read and validate everything before touching the ledger, so a broken input
+  # file never leaves a half written ledger behind.
+  while IFS= read -r line || [ -n "$line" ]; do
+    line="${line%$'\r'}"
+    split_tsv "$line"
+    if [ "${#TSV_FIELDS[@]}" -ne 4 ]; then
+      skipped=$((skipped + 1))
+      continue
+    fi
+    date="${TSV_FIELDS[0]}"
+    amount="${TSV_FIELDS[1]}"
+    category="${TSV_FIELDS[2]}"
+    note="${TSV_FIELDS[3]}"
+    if ! date_is_valid "$date" ||
+      ! amount_is_valid "$amount" ||
+      ! value_is_filled "$category" ||
+      ! value_is_filled "$note"; then
+      skipped=$((skipped + 1))
+      continue
+    fi
+    rows+=("${date}"$'\t'"${amount}"$'\t'"${category}"$'\t'"${note}")
+    imported=$((imported + 1))
+  done < "$source"
+
+  if [ "$imported" -gt 0 ]; then
+    file="$(store_path)"
+    mkdir -p "$(dirname "$file")"
+    printf '%s\n' "${rows[@]}" >> "$file"
+  fi
+
+  printf 'imported=%d skipped=%d\n' "$imported" "$skipped"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  import) cmd_import "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  *) usage; exit 2 ;;
+esac

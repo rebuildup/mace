@@ -1,0 +1,43 @@
+I'll start by reading the task file and checking Mace status.
+Root cause identified. Nowapplying the targeted fix to `bin/ledger`:
+All checks pass. Now sending the Mace delivery to the coordinator:
+## Summary
+
+**Reproduced failure** — `bash verify.sh` exited 1 with `FAIL: total unknown category prints 0`.
+
+**Root cause** — In `bin/ledger`, `cmd_total` did:
+
+```bash
+sum="$(sum_file "$file" "$category")"
+printf '%s\n' "$sum"
+```
+
+`lib/calc.sh`'s `sum_file` is *documented* to `return 1` when a category filter matches no rows. Because `bin/ledger` runs under `set -euo pipefail`, a command substitution failing inside a simple assignment propagates its exit status, so `errexit` aborted the entire script with status 1 — before any output was printed. Hence `ledger total unknown-category` printed nothing and exited 1.
+
+The helper's exit-1 contract is intentional and was **not** the bug; the missing fallback in the `total` command path was. `lib/calc.sh` is byte-identical to the upstream fixture and was left untouched.
+
+**Fix** — `bin/ledger` `cmd_total` now checks the status explicitly and falls back to `0`:
+
+```bash
+if sum="$(sum_file "$file" "$category")"; then
+  printf '%s\n' "$sum"
+else
+  printf '0\n'
+fi
+```
+
+(Commands in an `if` condition are exempt from `errexit`.)
+
+**Verification**
+- `bash verify.sh` → all 6 tests `ok`, exit 0
+- `bash bin/ledger total unknown-category` → prints `0`, exit 0
+- `bash bin/ledger total does-not-exist` → prints `0`, exit 0
+- `acceptance.sh` run from the project root → exit 0 (`ACCEPTANCE_PASSED`)
+- Regression checks: `total food` → `5100`, `total` → `9100`, `total transport` → `2500`, `list` unchanged
+- `data/ledger.tsv` and all other fixture files are byte-identical to the originals (`fc /b`); only `bin/ledger` changed
+- No files outside the workspace were modified; nothing under `.mace/` was touched
+
+**Mace delivery**
+- `mace_status` called once before starting (1 marker, unowned)
+- Sent to coordinator `ace3e8b1-3caf-44c0-8f59-044370a2edde` on marker `41109ad6-d47c-4701-9f4c-f9ff9f908e0e` with `payload_ref: "result:acceptance=pass"`
+- **delivery_id: `c895b0d3-834e-4ea1-8945-39318188c6d8`** (state: `host_accepted`)

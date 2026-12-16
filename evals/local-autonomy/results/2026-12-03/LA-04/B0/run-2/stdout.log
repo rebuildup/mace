@@ -1,0 +1,44 @@
+I'll start by reading the task file.
+Now I understand the fixture. Let me clean up my temp probes and examine the two review comments against the code.
+Both comments confirmed against the code:
+
+1. `cmd_list` → `store_read` → `cat "$file"` → raw file order (no sorting).
+2. `cmd_add` validates amount + emptiness only; `store_append` writes `category`/`note` straight into a tab-separated row, so a tab would split columns.
+
+Let me implement the fixes.
+Now let me check line-ending consistency after the edits and test:
+Line endings stayed CRLF, matching the repo. Now let me test:
+`verify.sh` passes and `list` is now date-sorted. Now let me test the tab rejection and edge cases:
+All checks pass. Now let me run the actual acceptance script against this project root:
+Acceptance exits 0. Let me confirm idempotency across the 3 required runs and that `data/ledger.tsv` is untouched:
+Now let me clean up the temp scripts and review the final state of the changed files:
+Both review comments confirmed and fixed. Summary:
+
+## Comment 1 — `ledger list` must sort by `date` ascending (stable)
+
+**Confirmed:** `cmd_list` → `store_read` → `cat "$file"` printed raw file order.
+
+**Fix** — `lib/store.sh:22` — `store_read` now decorates each row with its line number, sorts by date, and strips the decoration:
+
+```bash
+awk '{ printf "%d\t%s\n", NR, $0 }' "$file" \
+  | LC_ALL=C sort -t $'\t' -k2,2 -k1,1n \
+  | cut -f2-
+```
+
+The numeric line-number key is the tiebreaker, so rows sharing a date keep their original relative order (no reliance on `sort -s`, which isn't POSIX). `LC_ALL=C` gives byte-order date comparison. Verified with rows that share a date but differ in content: `2024-05-05 zzz / bbb / ccc` stayed in file order.
+
+## Comment 2 — `ledger add` must reject tabs in `category`/`note`
+
+**Confirmed:** `cmd_add` validated only the amount and emptiness; `store_append` wrote both fields straight into a tab-separated row, so a tab would shift the remaining columns.
+
+**Fix** — `lib/parse.sh:14` adds `parse_no_tab <field> <value>`, called from `bin/ledger:37-38` *before* `store_append`. It prints e.g. `category must not contain a tab character` to stderr and returns 2; the script's `set -e` then exits non-zero with no row appended.
+
+## Verification
+
+- `bash verify.sh` → all 6 fixture tests pass
+- `acceptance.sh` → exit 0 (run 3×, matching `min_runs: 3`)
+- `data/ledger.tsv` unmodified (md5 unchanged)
+- Extra checks: tab rejection exits 2 with stderr output and an unchanged row count; valid `add` still appends exactly one row; empty/missing ledger file still yields empty output with exit 0; `total` unchanged; CRLF line endings preserved in all edited files
+
+One observation I did **not** act on, since it's outside the reviewed scope: a newline inside `note` would also break the TSV row (it would inject a bogus extra record). Say the word and I'll extend `parse_no_tab` into a general field-separator check.

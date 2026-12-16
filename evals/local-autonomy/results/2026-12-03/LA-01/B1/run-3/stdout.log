@@ -1,0 +1,52 @@
+I'll read the task file first.
+Now let me explore the fixture project structure (read-only).
+Now let me read the fixture project files.
+Let me validate the baseline in a throwaway copy (not touching the fixture).
+Baseline confirmed. Now let me prototype the recommended approach in the throwaway workspace to validate the plan's claims.
+Prototype validated. Now writing the plan.
+The current directory **is** the assembled workspace. Let me confirm it's a clean copy of the fixture.
+The plan is 95 lines — over the limit. Let me tighten it.
+Still 90 lines. Trimming further.
+Done. `PLAN.md` is written at the workspace root (77 lines), and no project files were modified — verified via `diff -r` against the frozen fixture (only `PLAN.md` is extra) and `git status` on the fixture/task dirs.
+
+**What I found while planning (all empirically verified, not guessed):**
+
+- The current directory *is* the assembled workspace — a byte-identical copy of `fixture/project`. Baseline `bash verify.sh` passes; `ledger report` currently exits 2 (unknown command), which is why `acceptance.sh` returns 2 today.
+- **Highest risk:** `lib/calc.sh:sum_file` returns 1 when a category filter matches nothing. Under `bin/ledger`'s `set -euo pipefail`, a naive `sum="$(sum_file "$f" "$cat")"` **aborts the script** (rc=1), so `report unknown-category` would fail acceptance. `cmd_total` avoids this only because it uses the `if sum="$(...)"` guard form.
+- **Second risk:** `sum_file` treats an empty category as *no filter* (sums all 9100). Exact-match semantics are required to get `0 0`.
+- `data/ledger.tsv` uses **CRLF** — `\r` lands in the last field (note) only, so category/amount comparisons are safe; a 3-field row would poison the category field.
+- `while read` silently drops a final line without `\n`; `food` legitimately has **5** rows including a byte-identical duplicate `2024-01-05 1200 food lunch` (so no dedup).
+- I prototyped the recommended implementation in a scratch copy outside the workspace: it produced `food^I5100^I5`, `transport^I2500^I1`, `unknown-category^I0^I0`, kept `total`/`list`/`add` unchanged, and made `acceptance.sh` exit 0.
+
+**Plan contents:** acceptance checklist (8 items), files likely to change (`bin/ledger` primary, `lib/calc.sh` addition-only, optional `tests/run.sh`/`README.md`), the verified `report_file` sketch, exact verification commands (including `cat -A` to expose tab vs. space mistakes and the absolute `acceptance.sh` path), and 8 ranked risks.
+I'll start by reading the plan and task file.
+Baseline passes. Now implementing per PLAN.md — `lib/calc.sh` gets one new function (leaving `sum_file` untouched):
+Now `bin/ledger` — the `cmd_report` function, the dispatch case, and the usage line:
+Now the optional test cases in `tests/run.sh` (following the existing `expect_output` style):
+Now the full verification sweep per PLAN.md §3:
+Now the real acceptance script, run from the project root:
+Done. `ledger report <category>` is implemented per PLAN.md.
+
+## Changes
+
+**`lib/calc.sh`** — added one new function, `report_file <file> <category>`, which prints `<sum_cents>\t<row_count>` for exact category matches. `sum_file` is untouched (it stays shared with `total`). `report_file` always returns 0 (unknown category → `0\t0`), which avoids the `set -e` abort the plan flagged as the top risk. Missing file is guarded with `[ -f "$file" ]`, mirroring `store_read`.
+
+**`bin/ledger`** — added `cmd_report()` (rejects `$# -ne 1` with usage → exit 2; resolves the path via `store_path` so `LEDGER_FILE` works; prints the category verbatim + `report_file` output as one tab-separated line), a `report)` case in the dispatch, and `report <category>` in `usage()`.
+
+**`tests/run.sh`** (optional) — four new `expect_output` cases: `report food`, `report transport`, `report unknown-category` (expected values computed with awk, matching the file's existing style), and `report` with no argument (rc 2, empty stdout — this also asserts no usage text leaks to stdout).
+
+**`README.md`** (optional) — documented `report` in the command list.
+
+Untouched: `data/ledger.tsv`, `verify.sh`, `lib/parse.sh`, `lib/store.sh`.
+
+## Verification (from project root)
+
+- `bash -n bin/ledger lib/*.sh tests/run.sh` → clean; `bash verify.sh` → exit 0 (all 10 tests ok).
+- `bash .../LA-01-new-feature/acceptance.sh` → **exit 0**.
+- `report food` → `food^I5100^I5$`; `report transport` → `transport^I2500^I1$`; `report unknown-category` → `unknown-category^I0^I0$` — exactly 3 fields, one trailing newline, empty stderr, exit 0 for all three. `report` with 0 or 2 args → exit 2.
+- Regressions intact: `total`=9100, `total food`=5100, `total transport`=2500, `total unknown-category`=0, `list`=7 rows.
+- `data/ledger.tsv` md5 `26851911faf8e85fe6e0fd33e098e924` before and after, byte-identical to the frozen fixture; the fixture project itself was never modified.
+
+## Notes on the plan
+
+The plan was accurate and complete; no corrections were needed. One inherited quirk worth flagging: like `sum_file`, `report_file` uses `while read`, so a final line lacking a trailing newline would be skipped. The shipped file ends in `\r\n`, so all 7 rows are counted (hence food=5, not 4 — the duplicate row is intentionally not deduped). I kept `report` consistent with `total` rather than diverging.

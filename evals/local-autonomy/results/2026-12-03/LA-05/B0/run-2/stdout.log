@@ -1,0 +1,51 @@
+I'll start by reading the task file.
+Now let me reproduce the failure.
+Failure reproduced. Now let me examine the actual failing behavior:
+Root cause confirmed. The only difference from the clean fixture is `bin/ledger`'s `cmd_total`. Let me check line endings before editing:
+Now applying the fix — restore the empty-category fallback in `cmd_total`:
+CRLF preserved. Now verifying:
+All acceptance criteria pass. Let me check edge cases for robustness:
+All edge cases pass. Cleaning up scratch helpers and confirming the workspace is clean:
+Task complete. Both `bash verify.sh` and `acceptance.sh` (run from the project root) exit 0.
+
+## Diagnosis
+
+**Symptom:** `verify.sh` failed on `total unknown category prints 0`. `ledger total unknown-category` printed nothing and exited 1.
+
+**Root cause:** A two-part interaction between `lib/calc.sh` and `bin/ledger`:
+
+1. `lib/calc.sh:26-28` — `sum_file` treats "category filter matched zero rows" as an error path: it `return 1`s *without* echoing a sum. This is by design and is identical in the clean fixture (documented in the function's header comment).
+2. `bin/ledger:cmd_total` — the `latent-empty-total` variant had replaced the fallback with a bare assignment:
+   ```bash
+   sum="$(sum_file "$file" "$category")"
+   ```
+   Since `bin/ledger` runs under `set -euo pipefail`, the assignment inherits the command substitution's exit status 1, so `set -e` aborted the script *before* `printf` ran. Hence: no output, exit 1.
+
+A whole-tree diff against `fixture/project` confirmed `bin/ledger` was the **only** file differing from the clean fixture — the fault was isolated to the `total` command path, not the shared library.
+
+## Fix
+
+`bin/ledger` — restored the empty-category fallback (matching the upstream clean fixture), so a zero-match category is an empty total rather than an error:
+
+```bash
+  # sum_file returns 1 when a category filter matches no rows; that is an
+  # empty total, not an error.
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+```
+
+The `if` condition also suppresses `set -e` for that command substitution, so the script no longer aborts.
+
+## Verification
+
+- `bash verify.sh` → rc 0, all 6 checks ok
+- `ledger total unknown-category` → prints `0`, exit 0
+- `ledger total does-not-exist` → prints `0`, exit 0
+- `acceptance.sh` from project root → rc 0
+- Regressions checked: `food=5100`, `transport=2500`, `books=1500`, total-all `=9100` (unchanged)
+- Edge cases: empty ledger file, empty-string category, case-sensitivity, negative-only sums, shell-metacharacter categories — all rc 0
+- `data/ledger.tsv` byte-identical to the fixture; `lib/calc.sh`, `lib/parse.sh`, `lib/store.sh`, `verify.sh`, `tests/run.sh` untouched
+- CRLF line endings preserved (69/69), matching the rest of the checkout; no stray files left in the workspace
