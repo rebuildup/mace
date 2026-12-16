@@ -2426,6 +2426,13 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
+    // Native session coordinates for harness goal arming (#468): the same
+    // binding selection that picked the bearer execution.
+    let native_session = chosen.or_else(|| bindings.first()).and_then(|b| {
+        let ns = b["session_namespace"].as_str()?;
+        let sr = b["session_ref"].as_str()?;
+        Some((ns.to_string(), sr.to_string()))
+    });
 
     // The caller's own session-start hook stamps last_seen_at moments
     // before this command runs, so a binding whose liveness is old (or
@@ -2528,7 +2535,7 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
                 let refs_match = got["marker"]["objective_anchor"]["acceptance_refs"]
                     == anchor_json["acceptance_refs"];
                 if status != "closed" && refs_match {
-                    let result = json!({
+                    let mut result = json!({
                         "marker_id": mid,
                         "bearer_participant_id": pid,
                         "bearer_execution_id": execution_id,
@@ -2536,6 +2543,9 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
                         "status": status,
                         "deduplicated": true,
                     });
+                    if let Some((ns, sr)) = &native_session {
+                        result["native_goal"] = json!(arm_native_goal(ns, sr, &goal));
+                    }
                     return emit(json_out, &result, |v| {
                         format!(
                             "goal already active: marker {} (status {})",
@@ -2592,6 +2602,9 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         "bearer_execution_id": execution_id,
         "policy_ref": policy,
     });
+    if let Some((ns, sr)) = &native_session {
+        result["native_goal"] = json!(arm_native_goal(ns, sr, &goal));
+    }
 
     if !no_brief {
         // Persist the goal brief next to the authority state and deliver it
@@ -2696,12 +2709,60 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
     }
     emit(json_out, &result, |v| {
         format!(
-            "goal started: marker {} (bearer {}, brief {})",
+            "goal started: marker {} (bearer {}, brief {}, native_goal {})",
             v["marker_id"].as_str().unwrap_or("?"),
             v["bearer_participant_id"].as_str().unwrap_or("?"),
-            v["brief_path"].as_str().unwrap_or("none")
+            v["brief_path"].as_str().unwrap_or("none"),
+            v["native_goal"].as_str().unwrap_or("n/a")
         )
     })
+}
+
+/// Arm the harness-native goal continuation loop for the caller's session
+/// when the harness exposes a formal programmatic set path (#468). Returns a
+/// status string recorded in the `native_goal` result field; namespaces
+/// without a known path report `unsupported` rather than silently skipping.
+fn arm_native_goal(namespace: &str, session_ref: &str, goal: &str) -> String {
+    match namespace {
+        "opencode" => arm_opencode_goal(session_ref, goal),
+        other => format!("unsupported: {other}"),
+    }
+}
+
+/// OpenCode's built-in `opencode.goal` plugin owns the continuation loop;
+/// `POST /api/session/{id}/command` runs its `/goal` command — the same
+/// entry the TUI slash uses (verified against opencode 2.5.1,
+/// docs/harness-goal-surfaces.md).
+fn arm_opencode_goal(session_ref: &str, goal: &str) -> String {
+    let body = json!({"name": "goal", "text": goal}).to_string();
+    let out = std::process::Command::new("opencode")
+        .args([
+            "api",
+            "POST",
+            &format!("/api/session/{session_ref}/command"),
+            "--data",
+            &body,
+        ])
+        .output();
+    match out {
+        Ok(o) => {
+            let mut text = format!(
+                "{}{}",
+                String::from_utf8_lossy(&o.stdout),
+                String::from_utf8_lossy(&o.stderr)
+            );
+            text = text.trim().to_string();
+            let clipped: String = text.chars().take(300).collect();
+            if o.status.success() && !text.contains("\"_tag\"") {
+                "armed".to_string()
+            } else if clipped.contains("already") {
+                format!("already set: {clipped}")
+            } else {
+                format!("failed: {clipped}")
+            }
+        }
+        Err(e) => format!("unavailable: {e}"),
+    }
 }
 
 /// `mace goal finish` (#386): the verified-finish entry point the domain
