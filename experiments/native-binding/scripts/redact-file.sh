@@ -19,8 +19,8 @@ for f in "$@"; do
   fi
   # Portable in-place edit: sed -i differs between GNU and BSD.
   if sed --version >/dev/null 2>&1; then
-    sed -i -E "s|${pattern}|[REDACTED]|g" "$f"
+    sed -i -E "s#${pattern}#[REDACTED]#g" "$f"
   else
-    sed -i '' -E "s|${pattern}|[REDACTED]|g" "$f"
+    sed -i '' -E "s#${pattern}#[REDACTED]#g" "$f"
   fi
 done
