@@ -113,9 +113,20 @@ pub fn serve(
     };
     // Publish to every canonical discovery location so clients resolving
     // any of them see this instance even when their cwd/env differs from
-    // the server's (#110/XH-13 stale endpoint copy recovery).
-    for target in endpoint_candidates(endpoint_path) {
-        write_endpoint_file(&target, &info)?;
+    // the server's (#110/XH-13 stale endpoint copy recovery). The primary
+    // endpoint is required; alternates are best-effort because a service
+    // manager may run us with an unwritable cwd (launchd cwd=/ on the
+    // read-only system volume).
+    for (i, target) in endpoint_candidates(endpoint_path).into_iter().enumerate() {
+        if let Err(e) = write_endpoint_file(&target, &info) {
+            if i == 0 {
+                return Err(e);
+            }
+            eprintln!(
+                "warning: cannot publish endpoint to {}: {e}",
+                target.display()
+            );
+        }
     }
 
     for stream in listener.incoming() {
