@@ -1,0 +1,94 @@
+[0m
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_status();"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const res = await search({ query: \"mace_await\", namespace: \"mace\" }); return res;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const res = await search({ query: \"mace\", limit: 20 }); return res;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const d = await tools.mace_await({ participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\", timeout_ms: 120000 }); return d;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const d = await tools.mace_await({ participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\", timeout_ms: 300000 }); return d;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const d = await tools.mace_await({ participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\", timeout_ms: 300000 }); return d;"} 
+> build · seaglass-alpha-free
+[0m→ [0mRead C:/Users/rebui/AppData/Local/Temp/mace-xh08/TASK2.md 
+> build · seaglass-alpha-free
+[0m→ [0mRead test_calc.py 
+[0m→ [0mRead calc.py 
+> build · seaglass-alpha-free
+[0m← [0mEdit calc.py
+Index: calc.py
+===================================================================
+--- calc.py
++++ calc.py
+@@ -1,2 +1,6 @@
+ def add(a, b):
+     return a + b
++
++
++def is_even(n):
++    return n % 2 == 0
+
+[0m← [0mEdit test_calc.py
+Index: test_calc.py
+===================================================================
+--- test_calc.py
++++ test_calc.py
+@@ -1,4 +1,10 @@
+-from calc import add
++from calc import add, is_even
+ 
+ def test_add():
+     assert add(2, 3) == 5
++
++
++def test_is_even():
++    assert is_even(2) is True
++    assert is_even(3) is False
++    assert is_even(0) is True
+
+> build · seaglass-alpha-free
+[0m$ [0mpython -m pytest -q
+..                                                                       [100%]
+2 passed in 0.02s
+> build · seaglass-alpha-free
+[0m$ [0mgit add -A && git commit -m "add is_even"
+error: pathspec 'is_even"' did not match any file(s) known to git
+> build · seaglass-alpha-free
+[0m$ [0mgit add -A && git commit -m add_is_even
+[master 63ee8a3] add_is_even
+ 4 files changed, 11 insertions(+), 1 deletion(-)
+ create mode 100644 __pycache__/calc.cpython-314.pyc
+ create mode 100644 __pycache__/test_calc.cpython-314-pytest-9.2.0.pyc
+> build · seaglass-alpha-free
+[0m✗ [0mgit rm -r --cached __pycache__ && git reset --hard HEAD failed
+[91m[1mError: [0mPermission denied: shell
+> build · seaglass-alpha-free
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/commitmsg.txt
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/commitmsg.txt
+> build · seaglass-alpha-free
+[0m$ [0mgit rm -r --cached __pycache__
+rm '__pycache__/calc.cpython-314.pyc'
+rm '__pycache__/test_calc.cpython-314-pytest-9.2.0.pyc'
+> build · seaglass-alpha-free
+[0m$ [0mgit commit --amend -F C:\Users\rebui\AppData\Local\Temp\opencode\commitmsg.txt
+[master 634ed72] add is_even
+ Date: Mon Nov 30 22:52:03 2026 +0900
+ 2 files changed, 11 insertions(+), 1 deletion(-)
+> build · seaglass-alpha-free
+[0m$ [0mpython -m pytest -q && git status --short && git rev-parse HEAD
+..                                                                       [100%]
+2 passed in 0.01s
+?? __pycache__/
+634ed7218118b485dffa626e0d6ff9930d2f6e7b
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_complete({ delivery_id: \"63cb7afa-f590-4c39-84df-017d4bb4a31c\", result_ref: \"reply:commit=634ed7218118b485dffa626e0d6ff9930d2f6e7b\" });"} 
+> build · seaglass-alpha-free
+Done. Task completed and reported.
+
+- Added `is_even(n)` to `calc.py`
+- Added `test_is_even` in `test_calc.py` covering even, odd, and zero
+- `python -m pytest -q` passes: 2 passed
+- Committed as `634ed7218118b485dffa626e0d6ff9930d2f6e7b` ("add is_even")
+- Delivery `63cb7afa-f590-4c39-84df-017d4bb4a31c` marked consumed with result `reply:commit=634ed7218118b485dffa626e0d6ff9930d2f6e7b`

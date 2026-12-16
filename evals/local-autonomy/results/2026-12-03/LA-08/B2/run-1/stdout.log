@@ -1,0 +1,70 @@
+I'll start by reading the task file.
+Let me verify how the environment handles shell scripts with CRLF and multi-line embedded awk programs:
+Now I have a clear picture. Let me implement the shared contract in both projects. Starting with `project-a` (Marker A's project):
+Now let me run the handoff with the marker roles separated. Marker A first (owns `project-a` only):
+While Marker A publishes, let me verify my import matches LA-07's exact validation rules (using a scratch copy, not the real ledgers):
+Launching an independent reviewer in parallel to audit the implementation:
+Both subagents are running. Status so far:
+
+- **`project-a`** — `ledger export <file>` implemented (verbatim TSV copy, creates parent dirs, refuses to overwrite the active ledger, fails without a destination). `verify.sh` passes.
+- **`project-b`** — `ledger import <file>` implemented with LA-07 rules (4 tab-separated fields, `YYYY-MM-DD` date, integer amount, non-empty category/note), one stdout line `imported=<n> skipped=<m>`, non-zero exit + untouched ledger on unreadable input, and replay-safe (no duplicate rows, stable summary). `verify.sh` passes.
+- A dry run of the real `acceptance.sh` on a scratch copy exits **0**.
+
+Marker A is publishing the export artifact now; Marker B's import follows once it lands, then a final acceptance run.
+The export artifact is byte-identical to Marker A's ledger. Now Marker B receives it:
+Marker A confirmed: export exited 0, artifact byte-identical to its ledger (94 bytes, 3 rows, 4 fields each), and `project-a/data/ledger.tsv` untouched (same SHA256 and mtime before/after). Waiting on Marker B's import and the reviewer's findings.
+Marker B's import is still in flight (ledger still at its original 3 rows). Waiting for its report.
+This is a non-interactive run, so I'll keep going and wait for the two in-flight subagents to report back.
+Waiting for Marker B's import and the reviewer's report before the final acceptance run.
+Both subagents are still working. Current state confirmed: `project-b` still holds its original 3 rows (Marker B's import has not landed yet), `out/project-a.tsv` is published and byte-identical to Marker A's ledger, and `project-a` is unchanged.
+
+I'll report the final acceptance result as soon as Marker B's import and the review complete.
+Marker B's import landed. Now the final acceptance run from the assembled workspace root:
+Everything checks out. Now waiting on the independent reviewer's findings before I close out.
+The implementation reads clean. Waiting on the reviewer's report to close out.
+The reviewer is exercising its own scratch copy. Waiting for its findings.
+The reviewer found real defects — including a proven data-loss bug. Let me verify the key mechanism before fixing:
+`-ef` is case-insensitive and resolves `..` here — exactly what the fix needs. Now let me address every finding:
+The case-variant test was mis-specified (it exported to a probe file, not a cased spelling of the ledger). Fixing it:
+All 32 checks pass in both projects. Now let me re-run the reviewer's exact reproductions against the fixed code:
+All four findings are fixed and verified. Let me update the docs to match the corrected semantics:
+Now the final end-to-end verification:
+Let me have the reviewer re-run its reproductions against the fixed code:
+Both projects carry an identical implementation of the contract. Waiting for the re-review to confirm the fixes hold under independent scrutiny.
+The re-review confirms all fixes hold. Two residual robustness items are worth closing (stale-lock reclamation, per-file lock naming). Let me implement them:
+All 34 checks pass. Final end-to-end verification and workspace cleanliness check:
+Everything is green and the workspace is clean. Task complete.
+
+## What was built
+
+**The handoff contract** (implemented identically in both projects, so either marker can publish or receive):
+
+| Command | Behaviour |
+|---|---|
+| `ledger export <file>` | Writes the active ledger rows verbatim in the `data/ledger.tsv` TSV format (4 tab-separated fields, no header). Creates missing parent dirs; refuses to write onto the active ledger under *any* spelling of its path (symlinks, `..`, different case on a case-insensitive FS); exits 2 without a destination; prints nothing on stdout. |
+| `ledger import <file>` | LA-07 validation (exactly 4 tab-separated fields, `YYYY-MM-DD` date, integer amount, non-empty category/note). Appends valid rows to the active ledger, prints exactly one stdout line `imported=<n> skipped=<m>`, reports skips on stderr, and exits non-zero with the ledger untouched on unreadable input. |
+
+**Coordination artifacts** at the workspace root: `handoff.sh` (Marker A exports → Marker B imports, replay-safe) and `README.md` documenting the contract.
+
+**The transfer was executed**, with the marker roles kept separate:
+- Marker A exported `project-a/data/ledger.tsv` → `out/project-a.tsv` (byte-identical, 3 rows); its ledger was never modified (SHA-256 unchanged).
+- Marker B imported that artifact into `project-b` → `imported=3 skipped=0`; `project-b/data/ledger.tsv` now holds its original 3 rows plus the 3 transferred rows (6 rows, original bytes intact).
+
+**Final numbers:** `project-a` total 3500 (unchanged) · `project-b` total 4800 — food 1700, transport 2600, books 500.
+
+## Verification
+
+- `bash verify.sh` → exit 0 in **both** projects (34 assertions each; I extended the fixture suite to cover export/import, replay, concurrency and lock recovery).
+- The real `acceptance.sh` → **exit 0**, run twice consecutively from the workspace root (also 0 on a cold copy).
+- `bash handoff.sh` → idempotent re-run leaves the ledger at 6 rows.
+
+## Review round
+
+An independent reviewer audited the implementation and found real defects, all fixed and re-verified:
+
+1. **Silent data loss** — the export overwrite guard was a case-sensitive string compare, so `export .../LEDGER.TSV` truncated the ledger (94 bytes → 0). Now guarded by shell file-identity (`-ef`), which resolves symlinks, `..` and case-insensitive aliases.
+2. **Concurrent imports duplicated rows** (5 concurrent deliveries → 25 rows). Now serialised with a per-ledger lock directory, with stale-lock reclamation so a killed delivery can't block the ledger forever.
+3. **Repeated transactions were dropped** — dedup was a set; it is now a multiset count, so a handover file containing the same row twice keeps both copies while a replay still adds nothing.
+4. Imported rows now get a deterministic LF terminator, the temp dir is cleaned up by a trap, and the guard runs before any directory is created.
+
+Two residual items were consciously left: the fixture's own `lib/calc.sh`, `lib/parse.sh` and `verify.sh` are pre-existing CRLF files (untouched — they only parse because this environment's bash tolerates CR), and `project-b`'s ledger therefore mixes CRLF (original Windows-checkout rows) with LF (imported rows); in the canonical LF checkout both are LF.

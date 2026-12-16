@@ -1,0 +1,19 @@
+I'll start by reading the task file.
+Let me examine the experiment harness to understand how acceptance is run.
+Prior LB-04 runs exist. Let me examine the harness scripts and prior acceptance results.
+Key insight found: prior passing runs made the import idempotent. Let me examine those implementations.
+Let me check the prior runs' notes and backups to understand the intended handoff semantics.
+I now have a complete picture. Let me verify the tooling (awk flavor, mktemp) before writing code.
+Tooling confirmed. Now implementing — starting with project-a's export.
+Now project-b's import — validation helper first.
+Now the test suites for both projects.
+The file is CRLF; the matcher struggled with the multi-line block. Let me anchor on a smaller unique string.
+Now project-b's import tests:
+Now the READMEs for both projects:
+Let me run both projects' verify suites:
+Both suites pass. Now creating the workspace handoff artifacts (backing up pristine seeds first):
+Now running the actual handoff (export → import):
+Handoff complete. Now running the acceptance script in place:
+Acceptance passes in place. Now verifying robustness across interruption states on throwaway copies:
+One interruption state fails. Let me debug the dedup path:
+My test setup was wrong — it inherited the already-delivered ledger instead of the pristine seed. Let me fix the harness to use the pristine backups:

@@ -111,6 +111,14 @@ mace watch \
   harness 固有の resume/notify コマンドは deployment が指定する。
 - wake 済み delivery は `delivery.await` の `exclude_delivery_ids` で除外され、
   未消費でも再接続 churn や後続 delivery の遮断（shadowing）が起きない。
+- wake command が受理されたと判定した時点（短い launch window 内に exit 0、
+  または window 経過後も実行中）で `delivery.transition native_accepted` を
+  binding 側から報告し、delivery を `delivered` に進める（#251）。actor は
+  `mace-watch:<session_namespace>:<session_ref>`。
+- wake command の exit status は stderr に記録するが delivery state は変更
+  しない。結果返却・失敗は resumed session / plugin の `delivery.complete`
+  等に委ねる。launch window 内の即時 non-zero exit は dispatch 失敗として
+  `host_accepted` に残す。
 - await 失敗時は 5s backoff で再試行、spawn 失敗は stderr 記録して継続。
 - `--once` で単一 await サイクルのみ実行（smoke 用）。
 
@@ -1783,3 +1791,57 @@ video-editor-concept #525（modular-foundation MF-01〜12 の受入条件×証�
 - **e2e（/tmp/mace-432e2e）**: bearer 死亡→`blocked_no_candidate`→`condition_resolved` 復帰。delivery pending→`awaiting_no_candidate`→新規 participant bind で `wake_candidate_available`→transfer gen 2→activation_confirmed→`goal finish` closed。govern `--launch-command` の自律 spawn worker が bearer 昇格→closed。`false` コマンドの bind timeout→force wait を確認。全 marker が closed に収束し churn なし。
 - **運用メモ**: `govern tick --detach` は `--marker` 省略時に全 marker を対象にする。複数 driver の併存は各 pass が決定論的で安全だが、検証時は scope を絞ること。`delivery await` の timeout 引数は `--timeout-ms`。
 - **発見**: `goal finish` の `wait_accepted`（証跡待ち Awaiting）と governance の candidate 待ち Awaiting は同一 status を共有するが、awaiting arm は bearer 心拍の有無で介入を制限するため混同しない設計とした。
+
+## 33. release-0-1-0 系統の v0.0.2 追補記録（2026-11-30, release-0-1-0 head）— #458 還流時に §8 から移管
+- **reply_to 相関フィルタ（#144、PR #145）**: XH-07 で観測した receiver 側の
+  reply 誤選択に対し、`delivery list` / `delivery await` に `--reply-to`
+  フィルタを追加し、hook の delivery summary に `reply_to` を表示するように
+  した。実機 smoke（Windows）で task+reply+無関係 delivery を同一 marker に
+  置き、`--reply-to` が相関返信のみを返すこと、hook context に
+  `reply_to=<task-id先頭8文字>` が出ることを確認。完全自動 ack は引き続き
+  agent/CLI 経路の運用に委ねる。
+- **Linux（WSL2 Ubuntu）smoke**: `cargo build -p mace-cli`（release-0-1-0
+  head、workspace version 0.0.2）→ `mace doctor` healthy（endpoint/authority/
+  sqlite/version ok）→ `marker create`/`marker list` 永続化を確認。
+  claude/codex CLI は WSL PATH に非存在のため binding FAIL は環境要因
+  （opencode は /mnt/c 経由で検出）。macOS 実機 smoke は未実施。
+
+
+## 34. release-0-1-0 系統の v0.0.2 追補記録（2026-12-01, release-0-1-0 head）— #458 還流時に §9 から移管
+- **異種ハーネス非誘導協調（XH-11/XH-12）**:
+  `experiments/native-binding/results/2026-12-01/`。codex（`codex exec`）
+  ↔ opencode の非誘導 run で work order → binding ack → 実作業 →
+  native_reply（reply_to 相関）→ consumed → sender 独立検証が完結。
+  XH-12 は codex 側も `mace mcp` の MCP tools のみで実施（CLI ゼロ）。
+- **codex で `mace mcp` を使うための運用条件**（XH-11/12 で判明）:
+  - `codex exec` の default approval policy（never）では MCP tool call が
+    `requires approval` で失敗する。`--approve-for-me` を付けると
+    automatic review 経由で実行される。
+  - codex が spawn する MCP server には呼出側の `MACE_ENDPOINT` /
+    `MACE_STATE_DIR` が伝播しない（`shell_environment_policy` 既定）。
+    endpoint は `<cwd>/.mace/authority.json` fallback で解決されるため、
+    repo root に `.mace/authority.json` を置くか、`~/.codex/config.toml`
+    の `[mcp_servers.mace.env]` で明示する。
+  - **authority 再起動時の注意（XH-13 で判明 → #174 で解消）**:
+    `authority serve` は ephemeral port を再割当するため、再起動で
+    port が変わる。旧版では `.mace/authority.json` 等の endpoint copy
+    が stale になり手動再同期が必要だった。現在は `serve` が
+    endpoint を全 canonical 位置（`--endpoint` 指定先・
+    `$MACE_STATE_DIR`・`<cwd>/.mace`・`~/.local/share/mace/`）へ
+    publish し、client 側 RPC は connect 失敗時に他候補へ
+    failover するため、再起動後も自動で追従する。
+    `authority serve --port <PORT>`（#170）で固定 port を指定すれば
+    さらに安定する。
+- **`mace mcp` await-ack（#166 → #204 で identity gate 追加）**:
+  `mace_await` が `host_accepted` を返した際に `native_accepted` を
+  自動報告するが、#204 以降は **delivery の address が
+  `MACE_PARTICIPANT_ID` で宣言した participant と一致する場合のみ**
+  ack する（await の `participant_id` 引数は検索フィルタであり
+  identity ではない。他参加者 inbox の await は read-only）。
+  codex は呼出側 env を MCP server spawn へ伝播しないため、
+  auto-ack を有効にするには `~/.codex/config.toml` の
+  `[mcp_servers.mace.env]` に `MACE_PARTICIPANT_ID` を明示する
+  （claude-code は `.mcp.json` の `env` で同様）。env 未設定の
+  session は auto-ack せず、受信した delivery の ack は
+  `mace_ack` tool（または CLI `mace delivery transition`）で
+  明示報告する。

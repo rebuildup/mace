@@ -1,0 +1,21 @@
+{
+  "probe_id": "A-03",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "委譲と結果の双方向交換",
+  "result": "unverified",
+  "observations": [
+    "codex app-server プロトコル（initialize/thread/start/turn/start・item/* 通知）に subagent/委譲 tool 呼出しの観測面がない",
+    "codex CLI には native の subagent/delegate 機能が確認できず、Mace 経由の委譲も本 probe 範囲外"
+  ],
+  "evidence_refs": [],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "成立条件: codex 側に正式な委譲拡張点（tool/MCP/plugin）が追加されるか、Mace Binding 経由の委譲を Stage-2 で実装して検証すること"
+  ]
+}

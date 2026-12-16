@@ -1,0 +1,15 @@
+[0m
+> build · seaglass-alpha-free
+I'll start by waiting for a delivery using `mace_await`.
+[0m⚙ [0mexecute {"code":"const result = await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 300000,\n});\nreturn result;"} 
+> build · seaglass-alpha-free
+The result didn't display. Let me capture and stringify it.
+[0m⚙ [0mexecute {"code":"const result = await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 300000,\n});\nreturn JSON.stringify(result);"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const result = await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 300000,\n});\nreturn { type: typeof result, isNull: result === null, value: result === null ? null : String(result) };"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const result = await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 300000,\n});\nif (result === null || result === undefined) {\n  return \"RESULT_NULL\";\n}\nreturn \"RESULT_STRING:\" + JSON.stringify(result);"} 
+> build · seaglass-alpha-free
+Interesting error. Let me inspect what `mace_await` actually returns step by step.
+[0m⚙ [0mexecute {"code":"const result = await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 300000,\n});\nconsole.log(\"RAW\", typeof result, JSON.stringify(result));\nreturn null;"} 
+> build · seaglass-alpha-free

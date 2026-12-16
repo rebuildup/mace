@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-06",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "外部入力でのセッション継続",
+  "result": "verified",
+  "observations": [
+    "thread/start で得た threadId を --thread-id で再利用し、別プロセスから同一 thread へ turn を投入可能",
+    "run-2（別 codexprobe プロセス）で codeword ZEBRA-42 を正確に想起（thread 履歴が CODEX_HOME 配下に永続化）"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-06/codex/run-1/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-06/codex/run-2/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": [
+    "resume は同一 CODEX_HOME・同一マシン上の thread store に依存。リモート thread の resume は未検証"
+  ]
+}

@@ -6,14 +6,14 @@
 - `coverage`: FR/NFR/INV/F/AC/A/EG→担当work unit/Issue→検証ID→status/evidence。
 - `NOT RUN` は未実施。PASSには対象SHA、実行環境・手順・期待/実測・証跡を要求する。
 - Planning modeでは欠損・未知ID・参照先欠落・循環・未割当を拒否する。Qualification modeは必須NOT RUN/FAIL/BLOCKED・根拠なしPASS・候補と異なるSHAを拒否する。
-- GitHubネイティブIssue依存metadata（blocked_by）は OPS-01 (#43) で `depends_on` に基づき登録・readback済み（ADR-0004）。`depends_on_work_units` のみの依存は本ファイルがSoT。
+- GitHubネイティブIssue依存metadata（blocked_by）は OPS-01 (#43) で `depends_on` に基づき登録・readback済み（ADR-0004）。`depends_on_work_units` のみの依存は本ファイルがSoT。`depends_on` は実装依存、`acceptance_depends_on` は受入・正式認定依存を表す（ADR-0011）。
 
 ## 機械検証（#44 / M0-02b）
 
 `src/bin/tracecheck.rs` が validator。`docs/delivery/traceability.yaml` を JSON として読み、次を検査する。
 
 - coverage の ID 集合が正本の全 ID（FR-01〜15, NFR-01〜08, INV-01〜15, F-01〜27, AC-01〜15, A-01〜14, EG-01〜09）と一致し、未知ID・欠落がない
-- work unit の Issue 番号の一意性・正の整数性、`depends_on`（Issue番号）と `depends_on_work_units`（work unit名）の参照解決、依存 DAG の非循環
+- work unit の Issue 番号の一意性・正の整数性、`depends_on` / `acceptance_depends_on`（Issue番号）と `depends_on_work_units`（work unit名）の参照解決、依存 DAG の非循環
 - coverage ↔ work unit の双方向整合（coverage.work_units が存在し design_ids に当該IDを含み、coverage.issues が work unit の Issue と一致）
 - `test_ids` が coverage キーを参照すること、`status` が `NOT RUN / PASS / FAIL / BLOCKED` のいずれか
 - PASS に `evidence_refs` または構造化 `evidence` があること（全 mode で根拠なし PASS を拒否）

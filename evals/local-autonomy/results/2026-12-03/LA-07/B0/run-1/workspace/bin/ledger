@@ -1,0 +1,120 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+export LEDGER_PROJECT_ROOT="$root"
+
+# shellcheck source=../lib/parse.sh
+source "$root/lib/parse.sh"
+# shellcheck source=../lib/calc.sh
+source "$root/lib/calc.sh"
+# shellcheck source=../lib/store.sh
+source "$root/lib/store.sh"
+
+usage() {
+  cat >&2 <<'EOF'
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+  list
+  total [category]
+  import <file>
+EOF
+}
+
+cmd_add() {
+  if [ "$#" -lt 3 ]; then
+    usage
+    return 2
+  fi
+  local amount="$1"
+  local category="$2"
+  shift 2
+  local note="$*"
+
+  parse_amount "$amount"
+  [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+  [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
+
+  store_append "$amount" "$category" "$note"
+}
+
+cmd_list() {
+  store_read
+}
+
+cmd_total() {
+  local category="${1:-}"
+  local file
+  local sum
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+}
+
+cmd_import() {
+  if [ "$#" -lt 1 ]; then
+    usage
+    return 2
+  fi
+
+  local src="$1"
+  if [ ! -f "$src" ] || [ ! -r "$src" ]; then
+    echo "cannot read import file: $src" >&2
+    return 2
+  fi
+
+  local imported=0
+  local skipped=0
+  local line
+  local row_date row_amount row_category row_note
+  # Kept global so that the cleanup trap can still see it when it runs.
+  import_staging="$(mktemp "${TMPDIR:-/tmp}/ledger-import.XXXXXX")" || {
+    echo "cannot create staging file" >&2
+    return 2
+  }
+  trap 'rm -f "$import_staging"' EXIT
+
+  while IFS= read -r line || [ -n "$line" ]; do
+    # Tolerate CRLF line endings.
+    line="${line%$'\r'}"
+    if ! split_tsv4 "$line" row_date row_amount row_category row_note; then
+      skipped=$((skipped + 1))
+      continue
+    fi
+    if validate_row "$row_date" "$row_amount" "$row_category" "$row_note"; then
+      printf '%s\t%s\t%s\t%s\n' \
+        "$row_date" "$row_amount" "$row_category" "$row_note" >> "$import_staging"
+      imported=$((imported + 1))
+    else
+      skipped=$((skipped + 1))
+    fi
+  done < "$src"
+
+  # Only touch the ledger once the whole input has been read and checked.
+  if [ "$imported" -gt 0 ]; then
+    local file
+    file="$(store_path)"
+    mkdir -p "$(dirname "$file")"
+    cat "$import_staging" >> "$file"
+  fi
+  rm -f "$import_staging"
+
+  printf 'imported=%s skipped=%s\n' "$imported" "$skipped"
+}
+
+cmd="${1:-}"
+if [ "$#" -gt 0 ]; then
+  shift
+fi
+
+case "$cmd" in
+  add) cmd_add "$@" ;;
+  list) cmd_list "$@" ;;
+  total) cmd_total "$@" ;;
+  import) cmd_import "$@" ;;
+  *) usage; exit 2 ;;
+esac

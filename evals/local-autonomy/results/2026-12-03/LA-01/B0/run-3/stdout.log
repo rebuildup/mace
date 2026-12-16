@@ -1,0 +1,5 @@
+Implemented `ledger report <category>`. It prints one tab-separated line with the category, total cents, and matching row count. Unknown categories return `0` for both values and exit successfully.
+
+The existing `add`, `list`, and `total` code paths are unchanged. I normalized the Bash scripts to LF and confirmed that `data/ledger.tsv` is byte-for-byte unchanged.
+
+I independently checked the three expected totals and counts against the fixture. The sandbox denied Git Bash at startup, so `bash verify.sh` and the acceptance checks remain unverified.

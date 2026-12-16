@@ -1,0 +1,35 @@
+I'll start by reading the task file and checking the Mace status.
+The workspace is an exact copy of the fixture. Now let me confirm the two review comments against the code by observing current behavior.
+Both comments confirmed:
+1. `list` prints in file order — `2024-01-03` appears last, out of order.
+2. `add` accepts tabs — rows are appended with 5 columns, corrupting the TSV.
+
+Now implementing the fixes:
+Both fixes work. Now adding regression tests to the repo's test suite:
+Workspace is clean and verification passes. Now sending the delivery to the trial coordinator:
+Task complete. Both review comments were confirmed against the code and fixed.
+
+## Verification of the review comments
+
+**Comment 1 — `ledger list` row order: CONFIRMED.** `store_read` in `lib/store.sh` was a plain `cat "$file"`, so `list` emitted file order (the fixture's `2024-01-03` row came last, after `2024-01-09`).
+
+**Comment 2 — tabs accepted by `ledger add`: CONFIRMED.** `cmd_add` validated only emptiness, so `add 100 $'bad\tcat' note` exited 0 and appended a 5-column row, corrupting the TSV.
+
+## Changes
+
+- `lib/parse.sh` — new `parse_field <name> <value>` helper: rejects a value containing a tab, prints the error to stderr, returns 2.
+- `bin/ledger` — `cmd_add` now calls `parse_field category` / `parse_field note` before `store_append`, so a tab aborts with a non-zero exit and no row written.
+- `lib/store.sh` — new `sort_rows_by_date`: prefixes each row with its original line number, sorts with `LC_ALL=C sort -t $'\t' -k2,2 -k1,1n` (date field primary, original line number as tie-break → stable, and portable since it avoids the non-POSIX `sort -s`), then strips the prefix. `store_read` uses it instead of `cat`. `total` is unaffected — `sum_file` reads the file directly and totals are order-independent.
+- `tests/run.sh` — added 4 regression tests: ascending date order, equal-date rows keeping original relative order, tab-in-category rejection, tab-in-note rejection, plus a check that a rejected add leaves the file byte-identical.
+
+## Verification
+
+- `bash verify.sh` → exit 0 (11/11 checks ok).
+- `acceptance.sh` run from the project root → exit 0, confirmed on 3 consecutive runs.
+- `data/ledger.tsv` is byte-identical to the fixture; `.mace/` untouched; temp scratch files removed.
+
+## Mace delivery
+
+Sent to participant `71b1be63-cb1d-4e39-be00-cb21362d5e89` with marker `3814e39e-1596-4e80-bea6-cdf0a37dd9e9`, payload_ref `result:acceptance=pass`.
+
+**delivery_id: `9f6f4656-ecbd-49da-8c56-68090c2993c4`** (state: `host_accepted`)

@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-13",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "セッション入力の排他",
+  "result": "verified",
+  "observations": [
+    "in-flight turn がある thread への thread/resume が JSON-RPC error code=-32600 'thread ... already has an active writer' で機械的に拒否される",
+    "入力排他がサーバー側で強制され、クライアント側の制御なしに成立"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-13/codex/run-3/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-13/codex/run-3/stderr.log"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture --thread-id <id> --prompt <p>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider), Infisical dev login"
+  ],
+  "limitations": [
+    "active writer ロックは thread/resume 段階で検査される。同一接続内での turn/start 直接競合は未検証"
+  ]
+}

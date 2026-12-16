@@ -1,0 +1,31 @@
+{
+  "probe_id": "A-02",
+  "harness": "claude-code",
+  "harness_version": "claude-agent-acp 0.113.0 on device-mac (remote), claude 2.1.330 installed",
+  "environment_ref": "experiments/native-binding/environments/claude-agent-acp-0.113.0-mac-ssh.json",
+  "capability": "通常のネイティブ操作から外部実行先へ接続（§5禁止例を除外）",
+  "result": "verified",
+  "observations": [
+    "Windows クライアントから Tailscale SSH で device-mac (macOS 27.2.0 arm64) へ接続し、リモートで claude-agent-acp 0.113.0 を stdio JSON-RPC (ACP) で駆動",
+    "ACP initialize で loadSession=true, sessionCapabilities(resume/list/fork等), steering 対応を確認",
+    "session/new (cwd=/Users/rebui) → session/prompt が完走し stopReason=end_turn、model=nvidia/nemotron-3-ultra-550b-a55b:free (OpenRouter) で応答。推論・credential は全てリモートホスト側",
+    "認証境界を実測: with-secrets 無しの直接起動では session/prompt が Authentication required (-32000)。device-mac の claude.ai subscription は billing 切れで `claude -p` も拒否。リモート Infisical (with-secrets) + ANTHROPIC_* env mapping で provider route 認証に切替えて解決",
+    "資格情報はリモートホストの Infisical からプロセススコープ注入され、SSH/クライアントへは送出されない"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-02/claude-code/run-4/transcript.txt",
+    "experiments/native-binding/results/2026-11-29/A-02/claude-code/run-4/command.txt"
+  ],
+  "reproduction": [
+    "device-mac: bun add -g @agentclientprotocol/claude-agent-acp",
+    "device-mac: /tmp/acp-remote.sh = with-secrets sh -c 'export ANTHROPIC_BASE_URL=https://openrouter.ai/api ANTHROPIC_AUTH_TOKEN=\"$OPENROUTER_API_KEY\" ANTHROPIC_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free ...; exec claude-agent-acp'",
+    "client: ssh -o BatchMode=yes device-mac /tmp/acp-remote.sh を子プロセスとして spawn し、stdio に ACP JSONL を送受信",
+    "initialize → session/new {cwd: リモート絶対パス} → session/prompt"
+  ],
+  "limitations": [
+    "輸送は SSH の stdio 中継。TLS/独自プロトコルなし（Tailscale WireGuard で保護）",
+    "claude.ai subscription OAuth がリモートで有効なら with-secrets 不要の可能性があるが、本検証時点では billing 切れのため provider route を使用",
+    "session/load による切断後再開は capability 確認のみで E2E 未実施",
+    "リモート cwd はリモートホスト上の絶対パスである必要がある"
+  ]
+}

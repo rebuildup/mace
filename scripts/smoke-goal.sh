@@ -75,7 +75,8 @@ jq -e '.binding_id | type == "string"' bind.json >/dev/null \
 step "goal start"
 GOAL_OUT="$(MACE_PARTICIPANT_ID="$PID" "$MACE" --json goal start \
   --goal "smoke goal: write .tmp/goal-proof.txt" \
-  --acceptance "file:.tmp/goal-proof.txt exists")" || fail "goal start"
+  --acceptance "file:.tmp/goal-proof.txt exists" \
+  --verification-policy "{\"max_consecutive_failures\":2,\"verifiers\":[{\"acceptance_ref\":\"file:.tmp/goal-proof.txt exists\",\"verifier_id\":\"smoke-verifier\"}]}")" || fail "goal start"
 echo "$GOAL_OUT" > goal.json
 MARKER="$(jq -r '.marker_id' goal.json)"
 [ -n "$MARKER" ] && [ "$MARKER" != "null" ] || fail "no marker_id in: $GOAL_OUT"

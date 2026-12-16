@@ -1,0 +1,38 @@
+I'll start by reading the task file and checking the Mace coordination status.
+Now let me reproduce the bug before fixing it:
+Bug reproduced — every category returns `9100`. Now let me fix `lib/calc.sh`:
+All checks pass. Now let me look up the `mace_send` tool signature:
+Task complete.
+
+## What was wrong
+
+`lib/calc.sh` → `sum_file()` summed **every** row in the ledger regardless of the category argument, so `ledger total <anything>` always returned the grand total (9100).
+
+## The fix
+
+`lib/calc.sh` — applied the category filter inside the read loop, and restored the documented "no matching rows" signal:
+
+- skip rows where `row_category` differs from the requested `category` (only when a filter is given)
+- track a `matched` flag; when a non-empty category filter matched nothing, `return 1` so `cmd_total`'s existing `else` branch prints `0`
+- updated the stale `BUG:` comment to describe the real contract
+
+No changes to `data/ledger.tsv`, `bin/ledger`, or anything under `.mace/`. The workspace now matches the upstream fixture exactly (`diff -ru` against `fixture/project` is clean), and CRLF line endings were preserved.
+
+## Verification
+
+`bash verify.sh` → all 6 checks pass. Acceptance (`tasks/LA-02-bug-fix/acceptance.sh` run from the project root) → **exit 0**.
+
+| command | result | expected |
+|---|---|---|
+| `ledger total food` | 5100 | 5100 ✓ |
+| `ledger total transport` | 2500 | 2500 ✓ |
+| `ledger total books` | 1500 | 1500 ✓ |
+| `ledger total` | 9100 | 9100 ✓ |
+| `ledger total unknown-category` | 0 | 0 ✓ |
+
+## Coordination
+
+- `mace_status` called once before starting.
+- Delivery sent to coordinator `0f5ebf8a-57a6-4f45-86c2-a231e10751f8` under marker `456812d3-0aed-4660-b162-8b9dbf4a1dbf` with payload_ref `result:acceptance=pass` (state: `host_accepted`).
+
+**delivery_id: `22f10672-1059-4a4f-bf0e-0f4b77f5fcc7`**

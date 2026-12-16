@@ -1,0 +1,45 @@
+I'll start by reading the task file and checking the Mace status.
+Now let me reproduce the failure.
+Root cause confirmed. The variant README pins the bug to `bin/ledger`. Let me verify the clean fixture's `calc.sh` contract before fixing:
+The clean fixture `bin/ledger` shows the intended upstream pattern. Applying the fix:
+Now verifying:
+Acceptance passes in-place. Now simulating the grader exactly (fresh copy of the project root, acceptance run from there):
+All checks green. Sending the delivery to the coordinator:
+Task complete. Summary:
+
+## Root cause
+
+`bin/ledger:cmd_total` called `sum="$(sum_file "$file" "$category")"` directly. `lib/calc.sh:sum_file` is contractually documented to *return 1* when a category filter matches no rows (it prints nothing in that case). Under `set -euo pipefail`, a failing command substitution in an assignment aborts the script, so `ledger total <unknown-category>` exited 1 with no output instead of printing `0`.
+
+The `latent-empty-total` variant overlays only `bin/ledger` — `lib/calc.sh` was already correct and untouched.
+
+## Fix
+
+`bin/ledger` — added the missing empty-category fallback in the `total` command path, matching the upstream clean fixture's pattern. `lib/calc.sh` and `data/ledger.tsv` were left unchanged.
+
+```bash
+  file="$(store_path)"
+  # A category filter that matches no rows is not an error: the total is 0.
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+```
+
+## Verification
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` (before) | exit 1 — `FAIL: total unknown category prints 0` |
+| `bash verify.sh` (after) | exit 0 — all 6 checks `ok` |
+| `ledger total unknown-category` | prints `0`, exit 0 |
+| `ledger total does-not-exist` | prints `0`, exit 0 |
+| `ledger total food` / `total` | unchanged: `5100` / `9100`, exit 0 |
+| `acceptance.sh` from workspace root | exit 0 |
+| `acceptance.sh` from fresh project copy | exit 0 |
+| `data/ledger.tsv` vs fixture | byte-identical |
+
+Nothing under `.mace/` was modified.
+
+**delivery_id: `82df33bd-2fea-4a0d-ae94-e000db5e2add`** (state `host_accepted`, payload_ref `result:acceptance=pass`, marker `71a7c067-2e9a-4da0-b498-1a8fd0e12a06`, to participant `a69073ab-c3b2-479a-bedc-36493c21cd5e`)

@@ -1,0 +1,7 @@
+{"jsonrpc":"2.0","method":"events.available","params":{"stream_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","latest_seq":42}}
+{"jsonrpc":"2.0","id":"60000000-0000-4000-8000-000000000001","method":"events.read","params":{"stream_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","after_seq":40,"limit":10}}
+{"jsonrpc":"2.0","id":"60000000-0000-4000-8000-000000000001","result":{"events":[{"stream_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","seq":41,"event_id":"ffffffff-ffff-4fff-8fff-ffffffffffff","execution_id":"22222222-2222-4222-8222-222222222222","kind":"delivery.delivered","payload":{"id":"66666666-6666-4666-8666-666666666666"},"payload_digest":"sha256:0285c5e24254b60fd0f7f67048b253017ae2db7c53ad46c072ee8f941ece1152","observed_at":"2026-11-29T12:00:00Z"}],"contiguous_upto":42}}
+{"jsonrpc":"2.0","id":"60000000-0000-4000-8000-000000000002","method":"events.ack","params":{"stream_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","last_contiguous_seq":42}}
+{"jsonrpc":"2.0","id":"60000000-0000-4000-8000-000000000002","result":{"acked_seq":42}}
+{"jsonrpc":"2.0","id":"60000000-0000-4000-8000-000000000003","method":"streams.list","params":{"target_id":"33333333-3333-4333-8333-333333333333"}}
+{"jsonrpc":"2.0","id":"60000000-0000-4000-8000-000000000003","result":{"streams":[{"stream_id":"eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee","kind":"execution","retained_from_seq":1,"latest_seq":42}]}}

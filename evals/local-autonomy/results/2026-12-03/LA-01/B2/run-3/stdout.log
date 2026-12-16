@@ -1,0 +1,33 @@
+I'll start by reading the task file.
+Baseline verified. Now let me implement the feature. First, `lib/calc.sh`:
+Now let me add tests to the project's test suite and update the README:
+Now let me verify the implementation thoroughly:
+All functional checks pass. The shellcheck failure is a CRLF artifact of the shipped fixture (all fixture files ship with CRLF). Let me confirm I introduced no *new* lint findings:
+No new lint findings vs. the pristine fixture, and CRLF endings were preserved. Now let me finalize: add an unmodified copy of `acceptance.sh` at the project root (so it can be run directly from there) and clean up my scratch files.
+Done. `ledger report <category>` is implemented in the workspace copy of the fixture project.
+
+## What changed
+
+**`lib/calc.sh`** — extracted the row-parsing loop into a shared `aggregate_file` helper that returns the total (`AGG_SUM`) and matching-row count (`AGG_COUNT`), then built both commands on it:
+- `sum_file` keeps its exact old contract (prints the sum; returns 1 when a category filter matches nothing) so `total` is unchanged.
+- `report_file` prints the single tab-separated line `<category>\t<total>\t<count>`.
+
+**`bin/ledger`** — added `cmd_report` (requires exactly one non-empty category argument, else usage + exit 2), wired `report` into the dispatch case, and listed it in `usage()`.
+
+**`tests/run.sh`** — added report cases: food, transport, unknown-category (`0`/`0`), and the no-argument error path.
+
+**`README.md`** — documented the new command.
+
+**`acceptance.sh`** — placed an unmodified byte-identical copy of the task's acceptance script at the project root so it can be run directly from there.
+
+## Verification
+
+- `bash verify.sh` → exit 0 (all pre-existing tests plus the new ones).
+- `bash acceptance.sh` from the copied project root → **exit 0**.
+- Exact output bytes confirmed via `od`: `food\t5100\t5`, `transport\t2500\t1`, `unknown-category\t0\t0`; exit 0 for known and unknown categories.
+- `add` / `list` / `total` outputs diffed byte-for-byte against the pristine fixture (identical), and `add` appends an identical row.
+- `data/ledger.tsv` unchanged (`cmp` clean).
+- `LEDGER_FILE` override honored; a missing ledger file yields `food\t0\t0` with exit 0.
+- Shellcheck on a CR-stripped copy of both pristine and modified trees reports identical findings — no new lint issues. (The raw CRLF `SC1017` noise is pre-existing: every shipped fixture file uses CRLF, and I preserved that convention on all edited files.)
+
+One judgment call worth flagging: `report` with a missing or empty category exits 2 with usage rather than printing a zero line. The spec only pins behavior for known/unknown categories; erroring on a malformed invocation matches how `add` already handles an empty category.

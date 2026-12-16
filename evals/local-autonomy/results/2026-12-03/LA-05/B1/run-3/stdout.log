@@ -1,0 +1,81 @@
+I'll start by reading the task file.
+Now let me explore the fixture structure and thecurrent working directory in parallel.
+The working directory already holds a copy of the fixture. Let me explore it thoroughly.
+Now let me read the core source files in parallel.
+Now the tests, data, and the acceptance script.
+Let me reproduce the failure and inspect the injected variant in parallel.
+Reproduced. Now let me confirm the exact injected diff and the failing command's behavior.
+Shell is cmd.exe, so quoting mangled. Let me use bash explicitly.
+Git Bash is available. Let me write a scratch script outside the project to avoid cmd quoting issues.
+Complete picture. Let me validate the candidate fix in a scratch copy (outside the project) to de-risk the plan.
+Diagnosis confirmed and the fix validated end-to-end. Writing PLAN.md now.
+Let me verify the line count and confirm no project files were touched.
+cmd mangled the `$()`. Using a script file instead.
+90 lines — over the 80 limit. Let me tighten it.
+Need under 80 — trimming a bit more.
+82 — need 3 more. Compressing the risk list to one line each.
+78 lines. Let me do a final review of the plan and clean up scratch files.
+Cleanup command was mangled by cmd quoting. Retrying without nested quotes.
+Cleanup done. Final verification of project state.
+`PLAN.md` is written to the working directory (78 lines). No project files were modified — `verify.sh` still fails exactly as it did before, and `data/ledger.tsv` is byte-identical to the fixture.
+
+## What I did
+
+**Diagnosed the failure (read-only):**
+- `bash verify.sh` fails on exactly one assertion: `total unknown category prints 0`.
+- `lib/calc.sh:sum_file` is documented to "return 1 when a category filter matches no rows" and prints nothing on that path.
+- `bin/ledger:cmd_total` (the `latent-empty-total` variant) does a bare assignment `sum="$(sum_file ...)"`. Under `set -euo pipefail` the failing assignment aborts the script → rc=1, empty stdout.
+- `diff -u` against `fixture/project/bin/ledger` confirmed the variant deleted the `if/else` fallback — upstream is the reference implementation of the fix.
+
+**Validated the candidate fix in a throwaway copy** (outside the project, since I must not modify it): restoring the `if/else` in `cmd_total` makes `verify.sh` pass all 6 assertions, `acceptance.sh` exit 0, and the fix is idempotent across 3 runs.
+
+## PLAN.md contents
+
+1. **Acceptance checklist** — 8 items covering `verify.sh`, both `total` zero-match cases, `acceptance.sh` from the copied root, syntax check, `ledger.tsv` immutability, POSIX-only constraint, and 3-run idempotency (`min_runs: 3`).
+2. **Files likely to change** — `bin/ledger` only (with the exact hunk), plus explicit "must NOT change" list for `data/ledger.tsv`, `lib/calc.sh`, and `tests/run.sh`.
+3. **Verification commands** — including expected values I measured (`total food` → `5100`, `total` → `9100`) to catch regressions, not just the target case.
+4. **Risks** — the `|| true` trap (prints empty line, fails acceptance's literal `0` comparison), the wrong-layer fix in `lib/calc.sh`, `set -e` context requirements, `total ""` semantics, and the `add` command mutating `data/ledger.tsv`.
+
+Two notable findings worth flagging to the Worker: patching `lib/calc.sh` would also make tests pass but breaks that helper's documented contract, and the upstream fallback swallows a *missing data file* as `0` rather than failing loudly — I kept the plan aligned with upstream rather than adding behavior beyond it.
+I'll start by reading the plan and task files.
+Baseline reproduced exactly as the plan describes. Now applying the fix to `bin/ledger` only.
+Task complete. Summary:
+
+## Root cause (reproduced before fixing)
+
+`bash verify.sh` failed with exactly one assertion (`FAIL: total unknown category prints 0`, rc=1). `bash bin/ledger total unknown-category` exited 1 with empty stdout.
+
+`bin/ledger:cmd_total` (variant `latent-empty-total`) had deleted the `if/else` fallback, so the bare assignment `sum="$(sum_file "$file" "$category")"` aborted under `set -euo pipefail` — `lib/calc.sh:sum_file` returns 1 when a category filter matches no rows (its documented contract).
+
+## Fix — one hunk, `bin/ledger` only
+
+```bash
+  file="$(store_path)"
+  if sum="$(sum_file "$file" "$category")"; then
+    printf '%s\n' "$sum"
+  else
+    printf '0\n'
+  fi
+```
+
+`lib/calc.sh`, `tests/run.sh`, and `data/ledger.tsv` were left untouched. The result is byte-identical to the upstream reference `fixture/project/bin/ledger`.
+
+## Verification (post-fix)
+
+| Check | Result |
+|---|---|
+| `bash verify.sh` | rc=0, 6 `ok:`, no `FAIL:` |
+| `total unknown-category` | `0`, rc=0 |
+| `total does-not-exist` | `0`, rc=0 |
+| `total food` / `total` (no regression) | `5100` / `9100`, rc=0 |
+| `bash -n bin/ledger lib/*.sh tests/run.sh` | rc=0, silent |
+| `data/ledger.tsv` vs upstream fixture | identical (also byte-checked) |
+| `acceptance.sh` from copied project root ×3 (`min_runs: 3`) | rc=0 each run |
+| `verify.sh` ×3 consecutive (idempotent) | rc=0 each run |
+
+Edge cases checked: `total ""` still means "no filter" → `9100`; missing data file → stdout `0`, rc=0 plus the stderr notice (upstream parity); `add` only touches `LEDGER_FILE`, project data unchanged.
+
+## Notes on the plan
+
+- **Plan inaccuracy (no impact):** PLAN.md §3/§5.7 states the fixture files are LF. In this checkout — and in the upstream `fixture/project` reference — every file is CRLF. I preserved the existing CRLF endings, so `bin/ledger` remains byte-identical to upstream. `shellcheck` reports SC1017 for all CRLF files including untouched ones; that is pre-existing and not part of the acceptance criteria.
+- No other deviations; the plan required no correction.

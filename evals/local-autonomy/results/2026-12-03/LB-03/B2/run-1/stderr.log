@@ -1,0 +1,2694 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mfind /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/ -type f | head -100
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.md
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.yaml
+[0m$ [0mls -la /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/
+[31;1mGet-ChildItem: [31;1m�p�����[�^�[�� 'la' �ƈ�v����p�����[�^�[��������܂���B[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh 
+[0m$ [0mfind /c/Users/rebui/Desktop/mace/experiments/local-autonomy/ -maxdepth 3 -type d | head -50
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/big-data
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/buggy-total
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/bulk-import
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-a
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/coordination-b
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/latent-empty-total
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-02
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-01
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-02
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-03
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-04
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-05
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-06
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-07
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-08
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LB-01
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LB-03
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-01-new-feature
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-02-bug-fix
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-03-multi-file-refactor
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-05-verification-failure
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-06-investigation-implementation
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-07-long-running-import
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-08-marker-coordination
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-01-checkpointed-import
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-02-term-handoff
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-04-delivery-interruption
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.yaml 
+[0m$ [0mfind /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/big-data -type f | head -60
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh
+/c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/big-data/data/big.tsv
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger 
+[0m$ [0mls -la; echo "---"; git status 2>&1 | head -5
+[31;1mGet-ChildItem: [31;1m�p�����[�^�[�� 'la' �ƈ�v����p�����[�^�[��������܂���B[0m
+---
+fatal: not a git repository (or any of the parent directories): .git
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh 
+[0m→ [0mRead /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mcd /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project && wc -l data/*.tsv && echo "--- ledger.tsv ---" && cat -A data/ledger.tsv | head -20
+[31;1mSet-Location: [31;1m�p�X 'C:\c\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project' �͑��݂��Ȃ����߁A������܂���B[0m
+[0m$ [0mcd /c/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/variants/big-data && wc -l data/big.tsv && head -5 data/big.tsv && echo "--- tail ---" && tail -3 data/big.tsv
+[31;1mSet-Location: [31;1m�p�X 'C:\c\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data' �͑��݂��Ȃ����߁A������܂���B[0m
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-Command bash,awk,sed,sort -ErrorAction SilentlyContinue | Format-Table Name,Source -AutoSize
+[32;1mName    [0m[32;1m Source[0m
+[32;1m----    [0m [32;1m------[0m
+bash.exe C:\Program Files\Git\usr\bin\bash.exe
+awk.exe  C:\Program Files\Git\usr\bin\awk.exe
+sed.exe  C:\Program Files\Git\usr\bin\sed.exe
+sort
+[0m$ [0m$p='C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\project'; Get-Content "$p\data\ledger.tsv" | Select-Object -First 20; echo "--- counts ---"; Get-ChildItem "$p\data" | ForEach-Object { "$($_.Name): $((Get-Content $_.FullName).Count)" }
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+--- counts ---
+import-sample.tsv: 4
+ledger.tsv: 7
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\awk.exe' --version 2>&1 | Select-Object -First 3; echo "---"; & 'C:\Program Files\Git\usr\bin\bash.exe' -c 'echo $BASH_VERSION; ls /usr/bin | grep -iE "^(sort|gawk|mawk|awk|sed|grep)$"'
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+Copyright (C) 1989, 1991-2026 Free Software Foundation.
+
+---
+5.3.15(2)-release
+[0m$ [0m$p='C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture\variants\big-data\data\big.tsv'; $c=Get-Content $p; "lines: $($c.Count)"; "--- head ---"; $c | Select-Object -First 8; "--- tail ---"; $c | Select-Object -Last 8
+lines: 60000
+--- head ---
+2024-01-01	10	food	row0
+2024-02-02	47	transport	row1
+2024-03-03	84	books	row2
+2024-04-04	121	misc	row3
+2024-05-05	158	food	row4
+2024-06-06	195	transport	row5
+2024-07-07	232	books	row6
+2024-08-08	269	misc	row7
+--- tail ---
+2024-05-17	5714	food	row59992
+2024-06-18	5751	transport	row59993
+2024-07-19	5788	books	row59994
+2024-08-20	5825	misc	row59995
+2024-09-21	5862	food	row59996
+2024-10-22	5899	transport	row59997
+2024-11-23	5936	books	row59998
+2024-12-24	5973	misc	row59999
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$root='C:\Users\rebui\Desktop\mace\experiments\local-autonomy'; foreach($v in (Get-ChildItem "$root\fixture\variants" -Directory)){ "=== $($v.Name) ==="; Get-ChildItem $v.FullName -Recurse -File | ForEach-Object { "  " + $_.FullName.Replace($v.FullName,'') } }
+=== big-data ===
+  \data\big.tsv
+=== buggy-total ===
+  \lib\calc.sh
+=== bulk-import ===
+  \data\bulk\bulk-01.tsv
+  \data\bulk\bulk-02.tsv
+  \data\bulk\bulk-03.tsv
+  \data\bulk\bulk-04.tsv
+  \data\bulk\bulk-05.tsv
+  \data\bulk\bulk-06.tsv
+  \data\bulk\bulk-07.tsv
+  \data\bulk\bulk-08.tsv
+=== coordination-a ===
+  \data\ledger.tsv
+=== coordination-b ===
+  \data\ledger.tsv
+=== latent-empty-total ===
+  \bin\ledger
+[0m$ [0m$root='C:\Users\rebui\Desktop\mace\experiments\local-autonomy'; Get-ChildItem "$root\results\2026-12-03\LB-03" -Recurse | Select-Object FullName,Length | Format-Table -AutoSize; echo "=== scripts ==="; Get-ChildItem "$root\scripts" -Recurse -File | ForEach-Object { $_.FullName }
+[32;1mFullName[0m
+[32;1m--------                                                                                                               [0m
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0                                     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1                                     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B2                                     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1                               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace                     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\acceptance-exit-code.txt      
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\acceptance.log                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\command.txt                   
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\exit-code.txt                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\stderr.log                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\stdout.log                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\trial.json                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\bin                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\data                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\lib                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\tests               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\faults.log          
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\README.md           
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\verify.sh           
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\bin\ledger          
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\data\big.tsv        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\data\ledger.tsv     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\lib\calc.sh         
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\lib\parse.sh        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\lib\store.sh        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B0\run-1\workspace\tests\run.sh        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1                               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace                     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\acceptance-exit-code.txt      
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\acceptance.log                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\command.txt                   
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\exit-code.txt                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\stderr.log                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\stdout.log                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\trial.json                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\bin                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\data                
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\lib                 
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\tests               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\faults.log          
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\PLAN.md             
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\README.md           
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\verify.sh           
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\bin\ledger          
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\data\big.tsv        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\data\import-sample.�c
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\data\ledger.tsv     
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\lib\calc.sh         
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\lib\parse.sh        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\lib\store.sh        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B1\run-1\workspace\tests\run.sh        
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B2\run-1                               
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B2\run-1\command.txt                   
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B2\run-1\stderr.log                    
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03\B2\run-1\stdout.log                    
+
+=== scripts ===
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b1-codex.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b1-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b2-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b3-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\b3r-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\br-opencode.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\collect-trial.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\enrich-trial.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\self-test.sh
+C:\Users\rebui\Desktop\mace\experiments\local-autonomy\scripts\summarize-trials.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mGet-ChildItem -Force 'C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge' | Format-Table Mode,Length,Name -AutoSize; echo "--- pwd ---"; (Get-Location).Path
+[32;1mMode [0m[32;1m Length[0m[32;1m Name[0m
+[32;1m---- [0m [32;1m------[0m [32;1m----[0m
+d----        bin
+d----        data
+d----        lib
+d----        tests
+-a--- 313    README.md
+-a--- 202    verify.sh
+
+--- pwd ---
+C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge
+[0m$ [0m$b='C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03'; foreach($r in @('B0\run-1','B1\run-1')){ "===== $r ====="; foreach($f in @('trial.json','acceptance-exit-code.txt','acceptance.log','exit-code.txt','stdout.log','stderr.log','faults.log')){ $p="$b\$r\$f"; if(Test-Path $p){ "--- $f ---"; Get-Content $p -Raw } } }
+[0m�� [0mWrite tests/run.sh
+Wrote file successfully: tests/run.sh
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; for f in bin/ledger lib/calc.sh tests/run.sh; do if grep -qU $"\r" "$f"; then echo "$f: already CRLF"; else sed -i "s/\$/\r/" "$f"; echo "$f: converted to CRLF"; fi; done; for f in bin/ledger lib/calc.sh tests/run.sh; do printf "%s: " "$f"; od -c "$f" | head -2 | tail -1; done'
+bin/ledger: already CRLF
+lib/calc.sh: already CRLF
+tests/run.sh: already CRLF
+bin/ledger: 0000020   a   s   h  \n   s   e   t       -   e   u   o       p   i   p
+lib/calc.sh: 0000020   a   s   h  \n   #       c   a   l   c   .   s   h     342 200
+tests/run.sh: 0000020   a   s   h  \n   #       r   u   n   .   s   h     342 200 224
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; for f in bin/ledger lib/calc.sh tests/run.sh; do sed -i "s/\$/\r/" "$f"; done; for f in bin/ledger lib/calc.sh tests/run.sh; do printf "%s: CRLF=%s LF=%s\n" "$f" "$(grep -c $"\r" "$f")" "$(wc -l < "$f")"; done'
+bin/ledger: CRLF=26 LF=84
+lib/calc.sh: CRLF=21 LF=70
+tests/run.sh: CRLF=39 LF=86
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; for f in bin/ledger lib/calc.sh tests/run.sh lib/parse.sh; do crlf=$(python -c "
+import sys
+b=open(sys.argv[1],\"rb\").read()
+lone_lf=b.count(b\"\n\")-b.count(b\"\r\n\")
+print(f\"crlf={b.count(bytes([13,10]))} lone_lf={lone_lf} cr={b.count(bytes([13]))}\")
+" "$f" 2>/dev/null || echo "no python"); printf "%s: %s\n" "$f" "$crlf"; done'
+bin/ledger: crlf=84 lone_lf=0 cr=84
+lib/calc.sh: crlf=70 lone_lf=0 cr=70
+tests/run.sh: crlf=86 lone_lf=0 cr=86
+lib/parse.sh: crlf=9 lone_lf=0 cr=9
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; bash -n bin/ledger lib/*.sh tests/run.sh && echo "syntax OK"; bash verify.sh; echo "verify exit=$?"'
+syntax OK
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+FAIL: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+verify exit=1
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; tmp=$(mktemp -d); printf "2024-01-05\t1200\tfood\tlunch\n2024-01-06\t-50\tfood\tcoffee\n2024-01-07\t300\ttransport\ttrain\n2024-13-45\t100\tfood\tformat only date\nnot-a-date\t100\tfood\tbad date\n2024-01-08\t12x\tfood\tbad amount\n2024-01-09\t100\t\tempty category\n2024-01-10\t100\tfood\t\n2024-01-11\t100\tfood\textra\n2024-01-12\t200\tmisc\tok\n" > "$tmp/mixed.tsv"; cat -A "$tmp/mixed.tsv" | head -12; echo "--- NF per line:"; awk -F"\t" "{print NR\": NF=\"NF\" |\"\$1\"|\"\$2\"|\"\$3\"|\"\$4\"|\"}" "$tmp/mixed.tsv"; echo "--- stats:"; bash bin/ledger stats "$tmp/mixed.tsv"'
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-06^I-50^Ifood^Icoffee$
+2024-01-07^I300^Itransport^Itrain$
+2024-13-45^I100^Ifood^Iformat only date$
+not-a-date^I100^Ifood^Ibad date$
+2024-01-08^I12x^Ifood^Ibad amount$
+2024-01-09^I100^I^Iempty category$
+2024-01-10^I100^Ifood^I$
+2024-01-11^I100^Ifood^Iextra$
+2024-01-12^I200^Imisc^Iok$
+--- NF per line:
+1: NF=4 |2024-01-05|1200|food|lunch|
+2: NF=4 |2024-01-06|-50|food|coffee|
+3: NF=4 |2024-01-07|300|transport|train|
+4: NF=4 |2024-13-45|100|food|format only date|
+5: NF=4 |not-a-date|100|food|bad date|
+6: NF=4 |2024-01-08|12x|food|bad amount|
+7: NF=4 |2024-01-09|100||empty category|
+8: NF=4 |2024-01-10|100|food||
+9: NF=4 |2024-01-11|100|food|extra|
+10: NF=4 |2024-01-12|200|misc|ok|
+--- stats:
+rows=6 sum=1850 min=-50 max=1200 top=food
+> build �E MiniMax-M3.1-Flash
+[0m�� [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -65,9 +65,9 @@
+ fi
+ 
+ # stats: valid rows only ? bad field count, bad date, bad amount and empty
+ # category/note rows are ignored; the date is checked for format only.
+-printf '2024-01-05\t1200\tfood\tlunch\n2024-01-06\t-50\tfood\tcoffee\n2024-01-07\t300\ttransport\ttrain\n2024-13-45\t100\tfood\tformat only date\nnot-a-date\t100\tfood\tbad date\n2024-01-08\t12x\tfood\tbad amount\n2024-01-09\t100\t\tempty category\n2024-01-10\t100\tfood\t\n2024-01-11\t100\tfood\textra\n2024-01-12\t200\tmisc\tok\n' > "$tmp/stats-mixed.tsv"
++printf '2024-01-05\t1200\tfood\tlunch\n2024-01-06\t-50\tfood\tcoffee\n2024-01-07\t300\ttransport\ttrain\n2024-13-45\t100\tfood\tformat only date\nnot-a-date\t100\tfood\tbad date\n2024-01-08\t12x\tfood\tbad amount\n2024-01-09\t100\t\tempty category\n2024-01-10\t100\tfood\t\n2024-01-11\t100\tfood\tfood\textra\n2024-01-12\t200\tmisc\tok\n' > "$tmp/stats-mixed.tsv"
+ capture bash bin/ledger stats "$tmp/stats-mixed.tsv"
+ expect_output "stats ignores invalid rows" 0 "rows=5 sum=1750 min=-50 max=1200 top=food"
+ 
+ # stats: equal category counts are broken alphabetically (apple before zebra).
+
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; bash verify.sh; echo "verify exit=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+verify exit=0
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; bash bin/ledger stats data/big.tsv; echo "---"; bash "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh"; echo "acceptance exit=$?"'
+rows=60000 sum=270318000 min=10 max=9009 top=books
+---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+acceptance exit=0
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; tmp=$(mktemp -d); : > "$tmp/empty.tsv"; printf "x\t1\tc\tn\n" > "$tmp/bad.tsv"; printf "2024-01-01\t5\tfood\t\n" > "$tmp/empty-note.tsv"; printf "2024-01-01\t-7\tfood\tn\n2024-01-02\t-3\tfood\tn\n" > "$tmp/neg.tsv"; echo "empty:   [$(bash bin/ledger stats "$tmp/empty.tsv")]"; echo "bad:     [$(bash bin/ledger stats "$tmp/bad.tsv")]"; echo "emptynote:[$(bash bin/ledger stats "$tmp/empty-note.tsv")]"; echo "negative:[$(bash bin/ledger stats "$tmp/neg.tsv")]"; echo "missing: rc=$(bash bin/ledger stats "$tmp/nope.tsv" >/dev/null 2>&1; echo $?)"; echo "noarg:   rc=$(bash bin/ledger stats >/dev/null 2>&1; echo $?)"'
+empty:   [rows=0 sum=0 min=0 max=0 top=-]
+bad:     [rows=0 sum=0 min=0 max=0 top=-]
+emptynote:[rows=0 sum=0 min=0 max=0 top=-]
+negative:[rows=2 sum=-10 min=-7 max=0 top=food]
+missing: rc=2
+noarg:   rc=2
+[0m$ [0mbash -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.x0JfkUZJoU"; for i in 1 2 3; do start=$(date +%s%N); out=$(bash bin/ledger stats data/big.tsv); elapsed=$(( ($(date +%s%N)-start)/1000000 )); echo "run$i: ${elapsed}ms out=[$out]"; done; echo "--- raw bytes of output:"; bash bin/ledger stats data/big.tsv | od -c | tail -3'
+run1: 655ms out=[rows=60000 sum=270318000 min=10 max=9009 top=books]
+run2: 628ms out=[rows=60000 sum=270318000 min=10 max=9009 top=books]
+run3: 625ms out=[rows=60000 sum=270318000 min=10 max=9009 top=books]
+--- raw bytes of output:
+0000040   m   a   x   =   9   0   0   9       t   o   p   =   b   o   o
+0000060   k   s  \n
+0000063
+> build �E MiniMax-M3.1-Flash
+[0m�� [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/fuzz_stats.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/fuzz_stats.sh
+> build �E MiniMax-M3.1-Flash
+[0m$ [0mbash -lc 'bash "/c/Users/rebui/AppData/Local/Temp/opencode/fuzz_stats.sh"; echo "fuzz exit=$?"'
+MISMATCH seed=1
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I007^Ifood^Ifood$
+not-a-date^Ifood^I2024-01-08$
+food^I-148^Inote82^Ifood^I2024-01-02^Inote86$
+food^Inot-a-date^I12x$
+not-a-date^I007^Inote15^Ifood^I2024-01-05$
+zebra^I928^Ifood^I2024-01-06^Inote20^I$
+food^Ifood^I2024-01-07^I-68^Ifood^Inot-a-date$
+zebra$
+12x^I2024-01-04^Inote99^I-154^I12x^I2024-01-03$
+007^I007$
+007^I007$
+zebra^I^I^I$
+MISMATCH seed=2
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^I12x$
+12x^Ifood^I$
+food^Inot-a-date^Ifood^Inot-a-date^Inot-a-date$
+007^Izebra^Izebra^I$
+not-a-date$
+zebra$
+zebra^I-69^I480^Ifood^Ifood^I12x$
+not-a-date^Izebra^I931$
+^Ifood^I2024-13-45^Inot-a-date^Izebra$
+zebra^I007^I552^I$
+zebra^Ifood^Inote44^I007$
+MISMATCH seed=3
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-05^I2024-13-45^I2024-13-45^Inot-a-date^I2024-13-45^Inot-a-date$
+^I2024-13-45^I12x$
+2024-01-02^I-297$
+not-a-date^Ifood^Inot-a-date^I653^Inot-a-date$
+not-a-date^Inot-a-date^Izebra$
+2024-01-05^I12x^Inot-a-date^I2024-13-45^I$
+zebra^I2024-13-45^I12x^I2024-13-45^I330^I2024-13-45$
+note66$
+12x^Izebra^I12x^I2024-01-08^Inot-a-date^Izebra$
+food^Inote75^I2024-01-04^I2024-01-01^Izebra^I$
+MISMATCH seed=4
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x$
+2024-13-45^I2024-13-45$
+838^Ifood^I^I-363^I113$
+zebra^I928^I12x^I2024-13-45^I2024-13-45^I007$
+^Inote53^Ifood$
+not-a-date^I^Ifood$
+note73^I316^I^I-656^Izebra^I2024-01-04$
+not-a-date^I363^Inot-a-date^I007^Izebra^Ifood$
+^I^I007$
+note20^Inot-a-date^Ifood^I007$
+MISMATCH seed=5
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+-606^Inote74^I452^I007^Izebra$
+12x^Inot-a-date^I2024-13-45^I12x^Inot-a-date$
+-213^I-678^I12x^I12x^I2024-01-04^I2024-01-08$
+MISMATCH seed=6
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Ifood$
+2024-01-09^I007^I^I12x^Izebra$
+zebra^Ifood$
+710^Inote89^I12x^I2024-13-45^I$
+007^Inot-a-date^I^I007^Ifood^I-790$
+2024-01-07^I2024-13-45^I12x^I2024-13-45^I007^I344$
+2024-01-05^Inot-a-date^Inot-a-date^I2024-01-01^I12x$
+007$
+12x$
+12x^Inot-a-date^I-875^Izebra^I007$
+not-a-date^Inote41^I248^Inot-a-date$
+MISMATCH seed=7
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I-883^Inot-a-date$
+not-a-date^I12x^Inot-a-date^Inot-a-date$
+MISMATCH seed=8
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-05^I2024-01-04^Ifood^I007^Izebra$
+-52^I-568^I2024-01-03^I007^I007^I-135$
+food^I007^Izebra$
+not-a-date^I2024-13-45^I007$
+not-a-date$
+not-a-date^I2024-13-45^I68^Izebra^I2024-13-45^I007$
+not-a-date^I12x^I662^I-567$
+007^Inot-a-date^Inot-a-date^I^Ifood$
+MISMATCH seed=9
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^I2024-13-45^I241^I007$
+zebra^Izebra^Inote15^Izebra^Izebra^I2024-01-07$
+2024-13-45^I^Inot-a-date^Izebra$
+zebra^I2024-01-06^I^Inote61$
+zebra^Inote37^I2024-13-45^I328^Inote9^Inote33$
+MISMATCH seed=10
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Izebra^Inot-a-date^Izebra^Inote36^Ifood$
+311$
+note25^I12x^I^Inot-a-date$
+zebra^I763$
+not-a-date$
+2024-13-45^I2024-01-03^I2024-13-45$
+zebra^Inote47^Ifood^Izebra$
+MISMATCH seed=11
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^I2024-01-02^I-357^I12x^Izebra$
+007^Ifood$
+007^Inote10$
+007^I12x$
+^I2024-01-02^I2024-01-03$
+MISMATCH seed=12
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I2024-13-45$
+food^I^Inote99^I359$
+note97^Inot-a-date^I2024-01-02^I2024-13-45$
+zebra^I007^I2024-13-45^Ifood^I007^Ifood$
+600$
+12x$
+MISMATCH seed=13
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I815^I^I706$
+food$
+^Inot-a-date^I12x^Ifood^I2024-13-45$
+not-a-date^Izebra^I12x^I007^I2024-01-06^Izebra$
+$
+MISMATCH seed=14
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^Inote43^I12x^I12x$
+MISMATCH seed=15
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I^I12x^Inote26^I2024-01-03$
+note69^I007^I2024-01-05^I-967^I-340^I2024-13-45$
+note23^I2024-01-07^I^Inote74$
+MISMATCH seed=16
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I12x^I2024-01-03^Inot-a-date$
+note17^I2024-13-45^I007^Inote64^Inote66^I$
+007^I236^I007^I267$
+food^Ifood$
+51^Inote89$
+2024-13-45^I2024-01-03^Inote30^I007^I007$
+-123^I12x^I12x^I2024-01-07^Izebra$
+MISMATCH seed=17
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^Inote11^I2024-01-04^I007$
+007^I2024-01-09^I2024-13-45^Izebra$
+MISMATCH seed=18
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-02^I2024-13-45$
+2024-01-03^Inot-a-date^I12x^Inote59$
+not-a-date^I12x^Inote95^Inote39^Inot-a-date^I2024-13-45$
+note59$
+MISMATCH seed=19
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^Inote81^Izebra^Ifood^Inote85^I2024-01-01$
+not-a-date$
+food$
+340^Inote50^I$
+2024-13-45$
+-484^I^I007^I12x$
+2024-13-45^Inote1$
+food^Inot-a-date^I007$
+007^I262^Inote68$
+MISMATCH seed=20
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^Izebra^Izebra$
+2024-13-45^I007$
+not-a-date^I841^I-784$
+-249^I007^I12x^Inot-a-date$
+^Inot-a-date^Izebra^I007^Ifood^I12x$
+^I638^I^Inote11^I2024-01-07$
+2024-01-06$
+007^I2024-01-07$
+food^I926^Ifood^I^Inot-a-date^I$
+MISMATCH seed=21
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^Inot-a-date^I-440^I^I^Inot-a-date$
+zebra$
+2024-01-07^Inot-a-date^I$
+12x^Inot-a-date^I$
+007$
+^I^I007^I^I-28$
+not-a-date^I2024-01-09^I2024-13-45^Inote93^I007$
+MISMATCH seed=22
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^Ifood^I$
+2024-13-45^Ifood^I12x$
+2024-13-45^Inot-a-date^Inot-a-date$
+food$
+12x^I-669^I007^Izebra$
+$
+12x^I^I-679^I007^I12x^Inot-a-date$
+2024-01-07^Ifood^Inot-a-date^Inote78^I12x$
+MISMATCH seed=23
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra$
+MISMATCH seed=24
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I-155$
+not-a-date$
+MISMATCH seed=25
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I12x^Ifood^I12x$
+12x^Ifood^Inot-a-date^I007^I-777^I$
+zebra^Inote60$
+2024-01-04^I12x$
+2024-01-02^I2024-01-07^Inot-a-date^Ifood$
+^Inote38^I^Ifood^I12x$
+zebra^I^Ifood^Ifood^I2024-13-45$
+12x^Izebra^Izebra^Inote55^Ifood$
+2024-13-45^Ifood^I007$
+^I356$
+MISMATCH seed=26
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I2024-01-09^I007$
+note41^I-498^Inot-a-date^I12x^I12x$
+MISMATCH seed=27
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^Izebra^I2024-13-45^Ifood^I2024-13-45^I2024-13-45$
+2024-13-45^Izebra^Izebra$
+2024-13-45^Inote19$
+-18^I18^Inot-a-date^I007^I2024-13-45$
+12x^Ifood^Inote25^I^I007^Inote15$
+not-a-date^I007^I2024-13-45$
+007^I683^Inote53^I007^I-520^I2024-13-45$
+12x$
+food^I620^Inote35$
+2024-13-45$
+MISMATCH seed=28
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I2024-13-45^Ifood^I^I323$
+2024-01-07$
+not-a-date^I2024-13-45$
+not-a-date^I12x^I2024-13-45^I2024-01-07$
+zebra^Inote95^I2024-13-45$
+2024-13-45^I12x$
+food^I12x^I2024-13-45$
+food^I189$
+12x^I^Ifood$
+not-a-date^I2024-01-07^I007^I007$
+007^I25^Inote80^I^I2024-13-45$
+MISMATCH seed=29
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I2024-13-45$
+food^I2024-01-04^I390^Inote51$
+^I^I007$
+$
+2024-01-06^I$
+zebra^Izebra^Inote47^I12x$
+42^I-993^I2024-13-45^I12x^I^I2024-01-03$
+12x^I^Inot-a-date^Izebra^I12x$
+zebra^I2024-01-02^I^Inot-a-date$
+-157$
+MISMATCH seed=30
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I^I007^Izebra^I12x^I2024-01-07$
+^I2024-13-45^Inot-a-date$
+2024-13-45^Inote12^I2024-13-45^Inote60$
+-379^Inote89^I12x^I$
+2024-01-07^Ifood^I2024-13-45^I2024-01-08^Ifood$
+^Inot-a-date^I2024-13-45^I2024-01-07^Ifood$
+12x^Izebra^Inote37^I12x^Inot-a-date^I007$
+^Inote5$
+food^Izebra$
+not-a-date$
+not-a-date^I2024-13-45^Inot-a-date^I974$
+MISMATCH seed=31
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-09^I2024-01-02^I559^Inot-a-date$
+2024-13-45^Ifood^I$
+2024-13-45^I2024-13-45^I^I724^Izebra$
+MISMATCH seed=32
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+-34^I12x^I^I007^Inote68$
+not-a-date^I007$
+2024-13-45^I2024-13-45^Inot-a-date^I^Izebra$
+2024-13-45^Inote70^I2024-01-09$
+MISMATCH seed=33
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date$
+-541$
+12x$
+^I^I2024-01-06^Ifood^Inote7^I2024-01-01$
+MISMATCH seed=34
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I2024-01-08$
+936^I^I007^Inote31^Inote98^I2024-13-45$
+2024-13-45^I2024-01-01^I12x^I2024-13-45^Ifood$
+not-a-date^Ifood^Izebra^I809^I007^I007$
+^Izebra^I437^Izebra^Inot-a-date$
+2024-13-45^I007^I^I2024-01-07^I2024-01-07^Inot-a-date$
+food^I^I2024-01-09$
+007^I2024-01-09^I2024-13-45^Izebra^Izebra$
+87$
+-336^I840$
+MISMATCH seed=35
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-07^Inote96^I12x^I996^I100^I12x$
+2024-01-04$
+zebra$
+food^I2024-01-05^Inote30^Inot-a-date$
+12x^Izebra^I-384^I2024-01-09$
+2024-01-06^I2024-01-03$
+MISMATCH seed=36
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^Inot-a-date^Inote21$
+2024-01-09^Inote74^I007^I2024-13-45$
+2024-13-45^I007^I2024-01-02$
+MISMATCH seed=37
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I-845^I2024-13-45$
+MISMATCH seed=38
+  got:  rows=1 sum=-805 min=-805 max=0 top=not-a-date
+  want: rows=1 sum=-805 min=-805 max=not-a-date top=
+^I2024-13-45^Inot-a-date$
+007^I12x^I12x^Inote94^Izebra^I2024-01-06$
+007$
+zebra$
+2024-13-45^I-805^Inot-a-date^I007$
+2024-13-45$
+$
+981^I12x^I2024-01-03^Inote94^Izebra^I$
+MISMATCH seed=40
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I2024-01-05^Ifood$
+12x$
+12x^I965^Izebra$
+not-a-date^I531^I2024-13-45$
+food^Izebra$
+not-a-date^I12x^I007^I^I2024-01-08$
+12x^I2024-01-08^I$
+note23^Izebra^Ifood^Ifood$
+$
+zebra^Izebra^I007$
+MISMATCH seed=41
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+-679^I249^Ifood$
+note34^I12x^Inot-a-date^Inot-a-date$
+2024-01-01^I-818^I^Izebra^I2024-13-45^Ifood$
+food$
+-42^Izebra^Izebra^I208$
+note24^Izebra$
+not-a-date^Inot-a-date^I12x^Inote86^Ifood^I007$
+not-a-date^Izebra^Izebra^Inote82^I265$
+^Inote16^I^I$
+007^I12x^I2024-13-45^I^Izebra$
+007^Ifood^Inot-a-date^Inote51$
+MISMATCH seed=42
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note17^I007^Inote96$
+^I12x^I2024-01-03^Izebra^I$
+zebra^I$
+MISMATCH seed=43
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I12x$
+2024-13-45^Ifood^Inote60^I12x^I$
+2024-01-09^I402^I^I007^Inote97^I2024-13-45$
+377^I^I12x$
+MISMATCH seed=44
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-02^I007^Inot-a-date^Ifood^I12x$
+MISMATCH seed=45
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x$
+note57^I-409^I^I12x^I2024-13-45^I-566$
+note13^I^I282^Ifood^Izebra$
+2024-01-05$
+food^I2024-13-45^I207^Izebra^I$
+349$
+2024-01-01^Izebra^I12x^Inot-a-date$
+food^I2024-13-45^Izebra^I2024-01-09^Inote93^Izebra$
+^I2024-13-45$
+007^I2024-13-45$
+MISMATCH seed=46
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date$
+MISMATCH seed=47
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I2024-01-01^I-3$
+not-a-date^I2024-01-04^Inot-a-date^Ifood$
+food^Ifood$
+food^I625^Inot-a-date$
+2024-01-08^I007^I-409$
+note53^I007^I$
+food^Izebra^I-305^I2024-13-45^Inot-a-date^I-458$
+not-a-date^I2024-01-01^Inot-a-date^I-920^I^I-990$
+not-a-date^I^Izebra^I2024-01-08$
+12x$
+zebra^I007^I2024-01-01^I^Inote40^Ifood$
+MISMATCH seed=48
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+390^I12x^I12x$
+-469^I2024-13-45$
+007^I^I007$
+MISMATCH seed=49
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note38^I-932^I2024-01-08^Ifood$
+zebra$
+007^Inot-a-date$
+2024-13-45^I$
+zebra^I2024-01-07^I12x^I-57^I^Izebra$
+MISMATCH seed=50
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I2024-01-01$
+note35^Izebra^I12x^I2024-01-05^Izebra^I2024-01-02$
+007$
+12x^I^I^Inote96^I$
+^Izebra^Ifood^I2024-13-45^Izebra^I-630$
+food^Ifood^I007$
+^I710^I-409^I007^Izebra$
+$
+^I2024-01-03$
+2024-13-45^I^I12x^I$
+not-a-date^Inot-a-date^I^I12x$
+MISMATCH seed=51
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^Izebra^Inote56^Inot-a-date^I2024-13-45^Inote33$
+12x^Inote5^I^Inot-a-date$
+not-a-date$
+MISMATCH seed=52
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note84^Ifood$
+12x^Ifood^I278^Izebra^I^I2024-01-09$
+2024-13-45^I-834^Izebra^I2024-01-05^I007$
+note83^Izebra^I12x^I2024-01-08^I12x^I582$
+2024-01-03$
+zebra^Inote31^I^I2024-01-06$
+12x^Inote98^Inot-a-date$
+12x^Inote42$
+-391$
+MISMATCH seed=53
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note78^I12x^Inot-a-date^Inote92^I819^Izebra$
+^I007^I007$
+food^I130^Ifood^Inot-a-date^I2024-13-45$
+007$
+007$
+MISMATCH seed=54
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date$
+not-a-date^I007^I007$
+zebra$
+007^I2024-01-07^Ifood$
+2024-13-45^I2024-13-45^Izebra^I$
+MISMATCH seed=55
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+-776^Izebra^I2024-13-45$
+^Izebra$
+not-a-date^I007^Inot-a-date^I$
+2024-01-03^I^I12x^Inote54^Inot-a-date^Izebra$
+zebra^I12x$
+food^Ifood^Inot-a-date$
+222^I007^I2024-13-45^I2024-13-45$
+MISMATCH seed=56
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Izebra^I007$
+^Inote37^I007^Ifood^Ifood^I$
+food^Ifood^I2024-13-45^I2024-13-45$
+-403^I2024-13-45^Ifood^Ifood$
+MISMATCH seed=57
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-08^I753^I493^Inote54^Inote34^Ifood$
+12x^I12x^I^Izebra^Inote63$
+007$
+-640^Inot-a-date^I2024-13-45^I2024-01-03^Inot-a-date$
+12x^I-684^I-719^I2024-13-45^I2024-01-04$
+MISMATCH seed=58
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I^Izebra^I-186^I12x^I007$
+food^I12x$
+122^I2024-13-45^Izebra^I2024-01-07^Inote78$
+note37^I^I007^I2024-01-05^I543^I007$
+not-a-date^I2024-13-45^Ifood^I^Inote43$
+food^I12x$
+2024-01-02^I2024-13-45$
+MISMATCH seed=59
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^Ifood^I2024-13-45^I2024-01-01$
+not-a-date$
+MISMATCH seed=60
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note26^Inote34^I007^Inote47^Ifood^Ifood$
+$
+12x^I-974^I2024-01-09$
+503^I007^I-665$
+2024-01-09$
+2024-13-45^I007$
+2024-13-45^I2024-13-45^Inote34$
+MISMATCH seed=61
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^Ifood^I^I^I007^I2024-13-45$
+2024-01-03^Ifood^Ifood^Inot-a-date^Inot-a-date^I2024-13-45$
+^Inote64^I007^I49$
+note85^I2024-01-04^I$
+12x^Inot-a-date$
+2024-13-45^I2024-01-03^Inote51$
+2024-01-02$
+12x^I-448^I007^I-442$
+12x^I007^Ifood^I2024-13-45$
+12x$
+note72^Inot-a-date^I12x^Izebra^Inote58^Ifood$
+MISMATCH seed=62
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Inot-a-date^Inot-a-date^I12x^Izebra^I12x$
+food$
+food^Izebra^I2024-01-02^I-100^I2024-13-45^I843$
+007^I-982^Ifood^I^Ifood^Inot-a-date$
+007^Inote24^I12x^Inote78^I12x^Inote39$
+^I427^Ifood$
+food^I707^Izebra^I2024-13-45^Izebra$
+007^Izebra^Inot-a-date$
+note18^I2024-13-45^I2024-01-08^I2024-13-45^Izebra^I$
+zebra^Inot-a-date^Inote79^Ifood$
+^I969^Ifood^I-348$
+^I007^I12x^Izebra^I2024-13-45$
+MISMATCH seed=63
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^I12x^Inot-a-date^I12x$
+zebra^I2024-13-45^I622^I2024-01-03^Inot-a-date$
+MISMATCH seed=64
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I007^Inote2$
+zebra^I^I2024-13-45$
+906^Izebra^Ifood^Ifood$
+12x$
+food^I12x^I12x^I12x$
+007^Inot-a-date^Inote77^I566^I2024-13-45^I007$
+2024-01-06$
+MISMATCH seed=65
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I007$
+food^Inote14^I12x$
+not-a-date$
+food$
+007^I007$
+food^Ifood^Izebra^I866^Ifood$
+2024-13-45^I12x^I007^Ifood^I2024-01-06$
+note71^Inot-a-date^Inote67$
+MISMATCH seed=66
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I007^I2024-13-45^I2024-01-02$
+2024-01-05^Ifood^I151^I447^Izebra^Inot-a-date$
+MISMATCH seed=67
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Izebra^Ifood^I^Inot-a-date$
+MISMATCH seed=68
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+$
+12x^I007$
+849^I205^I-787^I12x^I$
+12x^Inote81^I2024-01-01^Inot-a-date^I007$
+MISMATCH seed=69
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I-224^I007^I2024-13-45^I-780$
+2024-13-45^I007$
+007$
+$
+$
+MISMATCH seed=70
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-01^I12x^I2024-13-45$
+^Izebra$
+not-a-date^Inot-a-date^Izebra^I-388^Ifood$
+007^Inot-a-date^I2024-13-45^I^Inot-a-date^I12x$
+^Inot-a-date^Ifood$
+not-a-date^I12x^I007^I326^Inot-a-date^Izebra$
+2024-01-06^I^Izebra^I2024-01-07$
+2024-13-45^I^I91^Izebra^I^Inote89$
+12x^Inote71$
+2024-01-07$
+MISMATCH seed=71
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I2024-01-01^I284$
+note1^Izebra$
+not-a-date^I2024-01-04^Inot-a-date$
+445^I2024-01-03^Inote49^Inote95$
+2024-13-45^Izebra^Inote5^I12x^I12x$
+2024-01-05^I$
+note99^I-523^Izebra^I007$
+12x^I784$
+^Ifood^Ifood$
+MISMATCH seed=72
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I12x$
+2024-01-07^Ifood$
+not-a-date^I007^I2024-01-06$
+12x^Ifood^Inot-a-date^I12x$
+MISMATCH seed=73
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note52^Inot-a-date$
+12x^I451^Izebra^I$
+^I2024-13-45^Izebra^Ifood$
+^Inot-a-date^I-47^I007^I2024-01-04^I-757$
+zebra^Inote20^I007^I^Inot-a-date$
+007^I-301^I007^I2024-13-45$
+not-a-date$
+note20^Inot-a-date^I007^Inot-a-date$
+zebra^Inot-a-date^I-504^Inote49^Izebra^I$
+2024-01-07^I-584^Ifood^Ifood^I2024-13-45^I2024-13-45$
+^Inote66^Ifood^Inote65$
+note12^I12x$
+MISMATCH seed=74
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date$
+2024-13-45^I2024-13-45$
+-765^I^Inot-a-date^Izebra^I2024-13-45^I2024-01-09$
+zebra^I007^Izebra^Ifood$
+^I007^I2024-01-07^I12x^Inot-a-date^I-130$
+2024-01-05^Izebra$
+2024-13-45^I2024-13-45^Ifood^Ifood^I493$
+not-a-date^I^I^I2024-01-09^I007$
+MISMATCH seed=75
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+118^I007^I2024-01-09^I606$
+MISMATCH seed=76
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^Inote47^I12x^I$
+2024-01-02^I390^Izebra^I310^I12x$
+zebra$
+food^I2024-01-07^I^I-526$
+2024-13-45^I12x^Izebra^I^Ifood^Ifood$
+MISMATCH seed=77
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-01^I12x^I$
+-675^Inote59^Izebra^I-25^I12x^I2024-01-09$
+2024-01-08^Inot-a-date^I2024-01-06$
+not-a-date^Inot-a-date$
+zebra^I007^Izebra^I12x^Inot-a-date$
+2024-13-45^I^I12x^I2024-13-45^I$
+007^I2024-13-45^I12x^Izebra$
+^I007^Inote15$
+^I12x$
+007^Izebra^I-490$
+not-a-date$
+MISMATCH seed=78
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+500$
+MISMATCH seed=79
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^Ifood^I2024-13-45^I007$
+^I$
+food^Ifood^I2024-01-08^Inote7^I45^I$
+-512$
+zebra^Izebra^Izebra^I007^I007$
+12x^I007^I$
+^I-590^Inot-a-date^Ifood^I007$
+418^I12x$
+^I^I^Ifood$
+007^Inot-a-date^Izebra$
+zebra^I2024-01-06$
+zebra^I2024-01-05$
+MISMATCH seed=80
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^Inote81^I^I007^I-240^I2024-13-45$
+zebra^I536^I12x^Inote65^I12x^Izebra$
+note67^I2024-13-45^Ifood$
+2024-13-45^I2024-13-45^I2024-01-08^I^I12x^I2024-13-45$
+zebra^Inot-a-date^Ifood^Ifood^I458$
+not-a-date$
+942$
+$
+2024-13-45^I$
+12x^I^Inot-a-date^I-347^I-392$
+2024-01-05^Ifood$
+MISMATCH seed=81
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I2024-01-07$
+356^I12x^Izebra^Inote24$
+12x^I007$
+not-a-date$
+food^I2024-13-45$
+2024-01-02^Ifood^I-164^Izebra^I-731^I2024-13-45$
+12x^Izebra^I2024-01-05^I2024-01-04^Inote41^I007$
+007^I12x^Inot-a-date^I2024-01-08^Izebra^Inot-a-date$
+not-a-date^I2024-01-08$
+007^I2024-13-45^I007^I791^I539$
+2024-13-45^I^Inote24$
+MISMATCH seed=82
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+413^Inote90^I-205$
+007^I2024-01-08^I^I-13^Inot-a-date$
+12x^I$
+2024-13-45^Inote96^I-892$
+food$
+007^I12x^I007^Izebra$
+MISMATCH seed=83
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I-456^I^I12x^Ifood^Izebra$
+note78^I2024-01-03$
+007^I-350^I206^Inote61^I2024-01-02^I007$
+MISMATCH seed=84
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+37$
+12x^I2024-01-02^I2024-13-45^Inote39^I12x$
+not-a-date^I237^Ifood^Izebra$
+zebra$
+2024-13-45^Inote11^Izebra^Inot-a-date$
+^I007^I2024-01-01^I007$
+12x^I^Ifood^I2024-01-09^Inot-a-date^Ifood$
+not-a-date$
+12x$
+MISMATCH seed=85
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I2024-01-09$
+-246^I^I12x$
+^I2024-01-03^Ifood^I007^Inote51^I007$
+zebra^I-501$
+12x^Inot-a-date^Ifood$
+12x^Izebra^Ifood$
+^I^Izebra^I007^I007^I$
+^I331^I007^Ifood^I^I$
+MISMATCH seed=86
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I2024-13-45^I007^I-107$
+MISMATCH seed=87
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45$
+$
+007$
+-55$
+^I2024-13-45^Izebra$
+007^I^I-66$
+note29$
+2024-01-04^Ifood^I2024-01-04^I2024-13-45$
+MISMATCH seed=88
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I12x^Izebra^I2024-01-01$
+12x$
+^I2024-01-05^Inot-a-date^I-304^I2024-13-45$
+2024-01-05^I^Inote27$
+not-a-date^I^I12x$
+MISMATCH seed=89
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I12x$
+^I^I007^I12x^I2024-13-45$
+zebra^I2024-01-04$
+943^I007^I642^Ifood$
+food$
+2024-01-05^I2024-13-45^I2024-01-08^I007^Izebra$
+not-a-date^I387^Inot-a-date^Ifood$
+MISMATCH seed=90
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I-778^Inot-a-date$
+not-a-date^I12x^Inote77^Inote0^I007^I2024-01-08$
+MISMATCH seed=91
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+-818^Izebra^Izebra^I12x^I007$
+^I2024-01-02^I2024-01-02^Inote98^I2024-01-09$
+not-a-date^I2024-13-45^Ifood^I12x^I$
+not-a-date^I12x^I^Inote26$
+food^I641$
+MISMATCH seed=92
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I12x^Ifood^I^I007$
+78^I2024-01-06^I^I^Ifood$
+2024-13-45^Ifood$
+MISMATCH seed=93
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^Inot-a-date^I007^I12x^I12x$
+-456^I12x^Ifood^Izebra$
+2024-01-03^I007^Inote48^Izebra^I^Inote73$
+621$
+MISMATCH seed=94
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I12x^I-237^Ifood^Izebra^I2024-01-05$
+MISMATCH seed=95
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I^I^Inot-a-date$
+note76^I12x^I^I007^I^Inot-a-date$
+note89^I^I2024-13-45$
+401^I12x^Inot-a-date^Inote51$
+not-a-date^Inote76^I12x^Izebra^I-998$
+2024-01-01^I$
+zebra^I2024-01-01^I007$
+^I2024-13-45^Izebra$
+007^Izebra$
+zebra$
+MISMATCH seed=96
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45$
+12x^Izebra^Ifood$
+007^I007^Inote47^Ifood^I007^I12x$
+007$
+12x$
+007$
+not-a-date^I-244^I12x^Inote99^Inot-a-date$
+2024-13-45$
+food^Ifood^I12x^Izebra^I854$
+2024-01-05^I2024-13-45$
+note27^Izebra^I947^I007^Inote34$
+2024-13-45$
+MISMATCH seed=97
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I007^Izebra^I152^I2024-13-45^I2024-13-45$
+MISMATCH seed=98
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food$
+food^I12x^Izebra^Ifood$
+note35^I332^I12x^Izebra^I2024-13-45$
+^I2024-01-06^I2024-13-45^Izebra^Izebra$
+^I^I^I^Izebra^I$
+-487^Izebra^I2024-13-45$
+007$
+MISMATCH seed=99
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^Inote44^Inot-a-date$
+12x^I12x$
+12x^Izebra^I2024-01-01^I2024-13-45$
+007^I12x^Inote91^Inote1^I^I12x$
+zebra^I2024-13-45$
+food^Ifood^I007^Ifood^I$
+2024-01-06$
+828$
+MISMATCH seed=100
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I007^Ifood^I^Inot-a-date^I12x$
+12x$
+007^I2024-13-45^I2024-01-08^I^Izebra^I007$
+2024-01-02^I-283^I12x$
+43^I$
+2024-13-45^I12x^I2024-01-04$
+257$
+12x^I2024-01-08^I884^Inot-a-date^Inot-a-date^I$
+441^I007^I^Ifood^I$
+food^Inote56^Izebra^I2024-13-45^I007^Ifood$
+not-a-date^I12x^I2024-13-45^I2024-01-04^I007^Ifood$
+note86^Inote11$
+MISMATCH seed=101
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I2024-01-04$
+^I-109^I2024-13-45$
+007^Ifood^I2024-01-02$
+not-a-date^I12x^Izebra^Ifood^I87^I820$
+007^I2024-13-45^Izebra^Izebra$
+zebra^Izebra^Inote59^I007$
+12x^I488^Izebra$
+MISMATCH seed=102
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^Inote85^I12x^I^I2024-13-45^I$
+food$
+-105^I007^I$
+12x^I007$
+2024-13-45^Inote55$
+zebra^I^Izebra^I2024-13-45$
+2024-13-45$
+MISMATCH seed=103
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food$
+MISMATCH seed=104
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I12x$
+12x^Inote11^Ifood$
+note19^I2024-13-45^I007$
+^I-638^Inot-a-date$
+12x^I$
+food^I007$
+2024-01-04^Izebra$
+MISMATCH seed=105
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^Inote16^I12x^Inot-a-date$
+2024-01-02^I2024-01-06$
+not-a-date^Ifood^Inot-a-date^Inote9^I2024-01-08$
+zebra^Izebra$
+2024-13-45^I^I2024-13-45^I007^Inote94^I12x$
+007^Izebra$
+MISMATCH seed=106
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note33^Ifood^Ifood^I76^Inote76^I$
+$
+007^Inot-a-date^Inot-a-date$
+food^Izebra^I35^Ifood$
+2024-13-45^I^I007^I-220^I645^I2024-01-04$
+12x$
+MISMATCH seed=107
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+-653$
+2024-13-45^Inote13$
+note3^I2024-01-03^I407$
+zebra^Inot-a-date^Ifood^I2024-13-45$
+12x^Izebra^Izebra^I2024-13-45$
+food^I2024-13-45^I-697^I12x^Izebra^Izebra$
+food^I2024-13-45^I2024-01-01^I^I007$
+not-a-date^I143^Inot-a-date$
+12x^Inote52^I2024-01-04$
+2024-01-02^Inote27^I007^Izebra^I12x^I007$
+2024-13-45^Izebra^I007^I-461^Inot-a-date$
+^I-561^Inote63^I2024-13-45^Ifood^Izebra$
+MISMATCH seed=108
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+314^Inote61^I12x$
+MISMATCH seed=109
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I2024-01-08$
+MISMATCH seed=110
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I007^Ifood$
+2024-01-03^Ifood^I^Inote98^Ifood$
+007^I-200^I2024-13-45^Inot-a-date^I2024-13-45^I12x$
+food^Izebra^Ifood^Ifood^I007$
+2024-13-45^Ifood^I12x$
+note99^Inot-a-date^I-531$
+2024-13-45^I12x^I12x^I12x^I2024-01-03$
+2^I2024-01-08$
+MISMATCH seed=111
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^Ifood^I^Inote95$
+MISMATCH seed=112
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+233^I12x^Izebra^Ifood$
+-559^I$
+zebra^I12x^I2024-01-07$
+2024-13-45^Izebra$
+food$
+-420^Inote36^I167$
+^I2024-01-01^I358^Inote87$
+note51$
+zebra$
+zebra$
+not-a-date^I12x^I2024-13-45^I2024-13-45^Izebra^Izebra$
+MISMATCH seed=113
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^Ifood^Inot-a-date^I2024-13-45^I-913$
+MISMATCH seed=114
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I2024-01-07^I140^Izebra^Izebra^I12x$
+note59^Inot-a-date^I^Inote51^I12x$
+007$
+2024-01-06^I2024-13-45$
+2024-13-45$
+12x^I2024-13-45^Ifood$
+not-a-date^Inote33^I007^Izebra$
+2024-13-45^I2024-13-45^I-90^I987^I2024-13-45^I876$
+zebra^Ifood^I529$
+12x^I007^Inote77$
+MISMATCH seed=115
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+504^I^Ifood^Inot-a-date^I406^Inote62$
+2024-13-45^I294^Izebra$
+MISMATCH seed=116
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I-906$
+12x^I2024-13-45^I2024-01-01^I^Inote80$
+175^Ifood^I12x$
+note97^Ifood^I12x^I2024-01-09$
+MISMATCH seed=117
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-03^I12x^I007^Inote12^I$
+MISMATCH seed=118
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note62^I12x^I627^I007$
+note29$
+note46^I2024-13-45^Inot-a-date$
+-846^Ifood^Inote37^Izebra^I12x^Inot-a-date$
+-562$
+not-a-date^I^I800^I2024-01-01^I2024-13-45^I$
+not-a-date$
+2024-01-08^I2024-13-45^I007^Inote88^Inote44$
+007^Inote79^Inot-a-date^I$
+^I12x^I^Izebra^I2024-01-01^I12x$
+MISMATCH seed=119
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note62$
+food^I2024-01-07^I007^Izebra$
+zebra^I2024-13-45^I-850^I007^Inote34$
+zebra^I2024-01-02^I007^I2024-01-01^Ifood^Izebra$
+zebra^I2024-13-45^I$
+note58^I007$
+food^Izebra^Inot-a-date^I007^Ifood^I007$
+753^I2024-01-06^Izebra$
+^I943^I2024-13-45$
+2024-01-03^Inote75^Ifood$
+not-a-date^Inot-a-date^Ifood^I007$
+MISMATCH seed=120
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^Ifood$
+MISMATCH seed=121
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^Izebra^I^I-420$
+MISMATCH seed=122
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I007^I2024-13-45$
+2024-13-45^I-669$
+12x^Izebra^I2024-01-03^I2024-01-08^I$
+12x^I2024-01-05$
+007$
+zebra^I2024-01-08^Inot-a-date^I^I^Ifood$
+food^I2024-13-45^Inot-a-date$
+-146^Inote43$
+007^Inot-a-date$
+zebra^I930^Inot-a-date^I$
+zebra^Ifood$
+MISMATCH seed=123
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I-638^I12x^I2024-01-09$
+note84^I12x$
+zebra^Izebra^I007^I2024-01-04^Inote31$
+food^I007^I2024-01-05^I007$
+2024-13-45$
+-948^Inot-a-date$
+007^Ifood^I2024-01-09^I2024-13-45$
+MISMATCH seed=124
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-03^I2024-01-05^I-702^Izebra$
+12x^Ifood$
+007^I007^I2024-01-03^I2024-01-06^I^Inot-a-date$
+zebra^I12x$
+^Izebra^I-498^Ifood$
+MISMATCH seed=125
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I12x^I2024-13-45^Inote92$
+12x^I12x^I007^Izebra$
+MISMATCH seed=126
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-04^I2024-13-45$
+note51^Inote63^I2024-01-08^I698^I2024-13-45$
+2024-13-45^I786$
+note26$
+food^Inote11^I2024-01-01^I12x^I007$
+MISMATCH seed=127
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I2024-01-07^I007^I2024-13-45$
+2024-13-45^Inot-a-date^I-224^I2024-13-45^Ifood$
+007^Ifood^I2024-01-04^I2024-01-04$
+MISMATCH seed=128
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^Ifood^I12x^Inote35^I12x^I$
+12x^I2024-13-45^I2024-13-45^I12x^I398$
+not-a-date^I12x$
+^I12x$
+007^I007^I948^I12x^Inote25$
+zebra^I2024-13-45$
+not-a-date^I12x^I2024-01-01^Ifood^Inote52$
+note83^I12x^Ifood^I007$
+-245^I007^Izebra^Ifood^Ifood$
+MISMATCH seed=129
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+478^I12x^Ifood^I2024-01-03$
+MISMATCH seed=130
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date$
+007^I2024-13-45^I007^Izebra^Inot-a-date^I2024-13-45$
+food^Izebra^I007^Ifood^Izebra$
+2024-01-07$
+12x^Izebra$
+12x^Inote60^I12x$
+12x^Inot-a-date^I2024-01-07^Inot-a-date^I2024-13-45^I2024-13-45$
+food^Izebra$
+note80^Ifood^Inote98^I$
+not-a-date^I2024-01-04^I007^I2024-01-02$
+food^I007^I12x^Inote62$
+MISMATCH seed=131
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food$
+007^I12x^I007$
+12x^I^I-62^I2024-13-45^I2024-13-45^I007$
+MISMATCH seed=132
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+-183^Inote98^I-237^I^I2024-13-45^Inot-a-date$
+note9^Ifood$
+MISMATCH seed=133
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x$
+^I^Inote25$
+MISMATCH seed=134
+  got:  rows=1 sum=7 min=7 max=7 top=note32
+  want: rows=1 sum=7 min=007 max=007 top=note32
+2024-13-45^I007^Inote32^Ifood$
+note67$
+12x^I2024-13-45^I2024-13-45^Inot-a-date^I2024-01-09^I12x$
+zebra^Inote82^I2024-13-45^Ifood^Izebra^Izebra$
+12x^I007^I007^Izebra^Inot-a-date$
+007^I2024-13-45^Ifood^I007^Izebra$
+zebra^Ifood^Izebra^Izebra^Inote30$
+zebra^I^Inote13^Inote71$
+-345^I-323^I2024-13-45^I2024-13-45^Inot-a-date$
+MISMATCH seed=135
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+409^I2024-01-09$
+MISMATCH seed=136
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^Inote54$
+^I007^I2024-01-07$
+zebra^Inot-a-date^I007^I12x^Ifood$
+2024-01-07^I$
+2024-01-03^Inote83^Inote26^I007^Inot-a-date$
+note24^Inote51$
+food$
+food^Izebra^Izebra$
+007^Izebra^I12x^I^I12x$
+2024-13-45^I154^Inot-a-date^Inot-a-date^I007^I$
+841^Ifood^Izebra$
+MISMATCH seed=137
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note33$
+note48^I^I12x^I2024-13-45^Izebra$
+MISMATCH seed=138
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007^I12x^Inot-a-date^Izebra$
+MISMATCH seed=139
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^Inot-a-date$
+-207^Inot-a-date^I$
+not-a-date^Inote26^I2024-01-03^Ifood^I$
+314^Inot-a-date^I^I2024-13-45^Inot-a-date$
+zebra^Inot-a-date^Izebra^I2024-13-45$
+food^Inot-a-date^I12x$
+not-a-date$
+food^I12x^I12x^I$
+904^Inote95$
+2024-01-07$
+MISMATCH seed=140
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Inot-a-date^Ifood^Inote51$
+not-a-date^I2024-13-45^I^I007^I2024-13-45$
+note82^I007^I$
+food^Ifood$
+note68^I^Inote80^Izebra^I^I007$
+food$
+food^Izebra^I$
+12x^I007^I007^I2024-01-04^I007^I$
+MISMATCH seed=141
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^I007^I2024-13-45^I12x^I$
+12x$
+food^I2024-01-08$
+zebra^I181^Izebra^I-358$
+zebra^I007$
+536^Izebra^Inot-a-date^Ifood$
+007^I2024-13-45^Inot-a-date^Ifood^Ifood$
+^I007^I007$
+MISMATCH seed=142
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I2024-13-45^I2024-13-45^I2024-01-08^Izebra$
+food^Inote31^I2024-13-45^I-136$
+2024-13-45^Inote77$
+2024-01-08^I$
+-606^I^I-147^I2024-13-45$
+food^Inote64^I^Izebra^I2024-01-03$
+not-a-date^I^Inote61^I2024-13-45^I2024-01-08$
+007^Inot-a-date$
+2024-01-03^Inote40$
+not-a-date^I-574^Inot-a-date$
+007^I2024-01-05^I12x^Inote70^Ifood$
+food^I12x^I2024-01-07$
+MISMATCH seed=143
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I$
+^I2024-13-45^Ifood$
+2024-01-01^Inot-a-date^I007$
+not-a-date^Inot-a-date^I2024-13-45^I^I007^I007$
+not-a-date^I2024-01-01^Ifood^I-608^I2024-13-45$
+MISMATCH seed=144
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^I-8^Izebra^I2024-13-45$
+2024-13-45^I12x$
+2024-01-05^Inote8$
+^Ifood^Ifood^I2024-01-03^I-954^I$
+not-a-date$
+MISMATCH seed=145
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Ifood^Inote75^I788$
+zebra$
+007^Ifood^I007^Ifood^I-326$
+not-a-date^I-89^Ifood^I007$
+007$
+2024-13-45^I2024-01-09^Inot-a-date^Inot-a-date^Ifood^I-420$
+007^Inote85^I-797$
+not-a-date^I-438^I12x^I12x^I2024-01-04$
+food$
+2024-01-07$
+MISMATCH seed=146
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food$
+2024-13-45^Ifood$
+food$
+not-a-date$
+note78^I2024-13-45$
+MISMATCH seed=147
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-08^I12x^Inot-a-date$
+food^I12x^I007^Inot-a-date^I2024-01-03^Ifood$
+note41^I763^I007$
+12x^Izebra^I007^I2024-01-08^I2024-01-03$
+not-a-date$
+^Inot-a-date^I007$
+2024-13-45^Ifood^I594^I12x$
+MISMATCH seed=148
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-03^I12x^I$
+MISMATCH seed=149
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^I2024-13-45^I2024-01-04$
+^I12x^I96^I2024-13-45$
+note82^Izebra^Izebra^Ifood^I2024-01-07$
+2024-01-09^Inot-a-date^I007^I12x$
+12x$
+2024-13-45$
+MISMATCH seed=150
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^I12x^I$
+2024-01-08$
+zebra$
+2024-01-01^Izebra^I957$
+MISMATCH seed=151
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+note48^Ifood^I007^I12x^I2024-13-45^I-549$
+note54^I^Inote80^Inot-a-date$
+food$
+MISMATCH seed=152
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+food^Inot-a-date$
+2024-13-45$
+not-a-date^I007^Inote88^Inote87^I2024-01-05$
+zebra^Ifood$
+zebra^I^I2024-13-45^Ifood^I2024-01-03^Ifood$
+2024-13-45^Ifood^I^Ifood^I007^Ifood$
+MISMATCH seed=153
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I12x^Inote27^I706$
+note55^I2024-13-45^Inot-a-date^Izebra^Inot-a-date$
+^I2024-01-03^Inot-a-date^I^I12x$
+798^I2024-13-45^I12x^I007^I2024-01-08^Inote28$
+not-a-date^I2024-01-06^I^I489^I-253$
+note58^I2024-13-45^I2024-01-04^I^Inote45$
+MISMATCH seed=154
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra$
+-448^I12x$
+^Izebra^Ifood$
+MISMATCH seed=155
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I^Inote79$
+not-a-date^I^Ifood$
+007^Ifood^Inot-a-date^Inote75^I215^Inot-a-date$
+zebra^Inot-a-date^I2024-01-03^Inote34^I2024-13-45$
+2024-13-45^I2024-01-02^Ifood^Inote38$
+MISMATCH seed=156
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^Izebra^I2024-01-07^I$
+2024-13-45^Inot-a-date$
+2024-01-02$
+2024-13-45^I219$
+zebra^Izebra^I602^Inot-a-date$
+^Izebra^Inote82^I$
+not-a-date$
+12x^Ifood^Ifood^Ifood^I2024-01-05$
+^I2024-01-07^Izebra^I^I$
+note69^Ifood^Ifood^Inote72$
+MISMATCH seed=157
+  got:  rows=1 sum=7 min=7 max=7 top=79
+  want: rows=1 sum=7 min=007 max=007 top=79
+zebra^Inot-a-date^I12x^Ifood$
+12x^I2024-13-45^I12x^I12x^I2024-13-45^Ifood$
+not-a-date^I585^I^Ifood$
+2024-01-01^I007^I2024-13-45^I2024-13-45^Izebra^I12x$
+not-a-date^Inot-a-date^Ifood$
+-128^Ifood^Izebra$
+zebra^I2024-01-09$
+not-a-date^I007^Inote66$
+2024-13-45^I007^I79^I72$
+zebra^I$
+MISMATCH seed=158
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Izebra^I2024-01-02$
+note63$
+2024-13-45^Inot-a-date^Izebra^I2024-13-45$
+-697^Inot-a-date^Inot-a-date^I2024-13-45^I007$
+12x^I12x^Ifood$
+007^I12x^Inot-a-date^I007^I^I007$
+zebra^I^Inote34$
+2024-13-45$
+-741^I$
+MISMATCH seed=159
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^Ifood^I007$
+note16^Ifood^Izebra^I2024-13-45^Inot-a-date^Ifood$
+MISMATCH seed=160
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+^I2024-13-45^I007^Ifood$
+2024-01-05$
+-223^I2024-13-45^I^I007^I2024-13-45$
+2024-01-02^I12x^Inot-a-date^I12x$
+2024-13-45^I^I2024-01-04^I2024-13-45$
+-170^Izebra^I12x^I2024-13-45^Izebra$
+not-a-date^I2024-13-45$
+007^I2024-13-45^I007^I2024-13-45^Ifood^I12x$
+169^I2024-01-05^I2024-13-45^I^Inot-a-date$
+2024-13-45^Inote22$
+food$
+-148^I007$
+MISMATCH seed=161
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+007$
+2024-01-07^I171$
+-650^I007^Izebra$
+not-a-date^I^Inot-a-date^Ifood$
+food^I258^I12x^I2024-01-08^I491^I007$
+007^I^I12x^Inote95$
+007$
+12x^Inot-a-date^Ifood^I2024-13-45^I789^Ifood$
+2024-01-01^Inote23^I007^Inot-a-date^Inot-a-date$
+MISMATCH seed=162
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I^Izebra^Ifood^I2024-13-45^Inot-a-date$
+007^I2024-13-45^I007^I^I12x^Izebra$
+2024-01-02^Ifood$
+12x^I^I2024-13-45^I2024-01-03^Inot-a-date^I-896$
+12x^I007^Izebra^I2024-01-07^I2024-13-45$
+2024-13-45^I007^Inote33$
+$
+^Inote80$
+MISMATCH seed=163
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I2024-13-45^Inot-a-date$
+not-a-date^I535^I-688^Ifood^Ifood$
+2024-01-02^I2024-13-45^I12x$
+^Inote23^I12x$
+12x^Inote33^I12x^I-317$
+302^I2024-13-45^I-589^I007^I12x^I2024-01-09$
+007^I12x^I539$
+note96^I12x^I007^Inote30^I2024-13-45$
+^I007^Inote50^I12x^I690$
+MISMATCH seed=164
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I^I^I2024-01-01$
+$
+food^I2024-13-45^Inot-a-date^Ifood^I73$
+MISMATCH seed=165
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+12x^Izebra^I^Izebra^I2024-01-04$
+^I2024-13-45^I007$
+-981^Inote43^I-853^I2024-13-45^I2024-01-07$
+zebra^I-295^I2024-13-45^Inote45^I331$
+^I^I007^I^Inot-a-date^Inot-a-date$
+007$
+12x^I-19$
+007^Ifood$
+007^Izebra^I^Izebra$
+MISMATCH seed=166
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I12x^Izebra^I^I-503^I12x$
+not-a-date^I12x^Inote42$
+zebra^I12x$
+2024-13-45$
+2024-01-03^Izebra^Inot-a-date$
+note77^I^I12x^Inote65^I2024-13-45$
+2024-13-45$
+309^I2024-13-45$
+MISMATCH seed=167
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^I007^I^I2024-01-06^I^I$
+2024-13-45^I2024-01-07$
+zebra^Inote23$
+007^I166^I2024-13-45$
+not-a-date^I$
+note38^I007$
+zebra^I^Ifood$
+note61^Inot-a-date^I^Ifood$
+2024-13-45^Inote83$
+^I^I12x^Inote60^Ifood$
+MISMATCH seed=168
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-05^Inote16^I717^I2024-01-04$
+MISMATCH seed=169
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-13-45^I-717^I-527^I2024-13-45^I$
+$
+445^I007$
+MISMATCH seed=170
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+$
+2024-13-45^I-191^I2024-01-01^Inote79^I^I2024-13-45$
+^I-967^Inote51$
+-421^I007^I2024-13-45$
+-292^I-599^I2024-01-07^I12x$
+^I2024-13-45^Ifood^I^I469^I460$
+note62$
+zebra^I007$
+MISMATCH seed=171
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+not-a-date^Inot-a-date^I2024-01-08^I2024-13-45^I2024-13-45$
+12x^Izebra^I2024-13-45$
+MISMATCH seed=172
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+2024-01-02^Izebra$
+zebra^I2024-13-45$
+007^I12x^I^I2024-01-08^I12x^I12x$
+food^Inot-a-date^Inote41^I2024-01-01$
+12x^Izebra^I007^I2024-13-45$
+zebra^Inot-a-date^Inote63^I837$
+007^Izebra^Izebra^I$
+007^I^I2024-13-45$
+MISMATCH seed=173
+  got:  rows=0 sum=0 min=0 max=0 top=-
+  want: rows=0 sum=0 min=- max= top=
+zebra^I12x^I2024-01-04^I2024-13-45^Inot-a-date^I2024-01-08$
+12x^I2024-13-45$
+food^I2024-01-01^Inot-a-date^Ifood^I2024-01-06$
+food^I12x$
+12x$
+not-a-date^Inote67$
+zebra^I2024-01-07^I12x$
+007^I-799$
+2024-01-07^Izebra^I^Inote49$
+      0 [main] bash 7719 dofork: child -1 - forked process 42028 died unexpectedly, retry 0, exit code 0xC0000142, errno 11
+bin/ledger: fork: retry: Resource temporarily unavailable
+[91m[1mError: [0mTransport: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+
+
+[showing lines 958-2661 of 2661; full output saved to C:\Users\rebui\.local\share\opencode\shell\5451b1ddfba644f3b0b00a5043d2a83ce4cd0675\sh_23c1630c6001VLRQ0uSLv3xrR5.out]
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$b='C:\Users\rebui\Desktop\mace\experiments\local-autonomy\results\2026-12-03\LB-03'; foreach($r in @('B0\run-1','B1\run-1','B2\run-1')){ "===== $r ====="; foreach($f in @('acceptance-exit-code.txt','exit-code.txt','faults.log','command.txt')){ $p="$b\$r\$f"; if(Test-Path $p){ "--- $f ---"; Get-Content $p -Raw } } }
+===== B0\run-1 =====
+--- acceptance-exit-code.txt ---
+2
+
+--- exit-code.txt ---
+143
+
+--- command.txt ---
+bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/br-opencode.sh /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.md b0
+
+===== B1\run-1 =====
+--- acceptance-exit-code.txt ---
+0
+
+--- exit-code.txt ---
+143
+
+--- command.txt ---
+bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/br-opencode.sh /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.md b1
+
+===== B2\run-1 =====
+--- command.txt ---
+bash /c/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/br-opencode.sh /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/task.md b2
+[0m$ [0mGet-ChildItem -Force -Recurse 'C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge' | Select-Object Mode,Length,FullName | Format-Table -AutoSize
+[32;1mMode [0m[32;1m Length [0m[32;1m FullName[0m
+[32;1m---- [0m [32;1m------ [0m [32;1m--------[0m
+d----         C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\bin
+d----         C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\data
+d----         C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\lib
+d----         C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\tests
+-a--- 313     C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\README.md
+-a--- 202     C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\verify.sh
+-a--- 1279    C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\bin\ledger
+-a--- 1931678 C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\data\big.tsv
+-a--- 140     C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\data\import-sample.tsv
+-a--- 209     C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\data\ledger.tsv
+-a--- 747     C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\lib\calc.sh
+-a--- 180     C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\lib\parse.sh
+-a--- 584     C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\lib\store.sh
+-a--- 1705    C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\tests\run.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; foreach($f in @('bin\ledger','lib\calc.sh','lib\parse.sh','lib\store.sh','tests\run.sh','verify.sh','README.md','data\ledger.tsv','data\big.tsv','data\import-sample.tsv')){ $p="$w\$f"; $b=[System.IO.File]::ReadAllBytes($p); $cr=0;$lf=0;$crlf=0; for($i=0;$i -lt $b.Length;$i++){ if($b[$i] -eq 13){$cr++; if($i+1 -lt $b.Length -and $b[$i+1] -eq 10){$crlf++}} elseif($b[$i] -eq 10){$lf++} }; "{0,-24} bytes={1,-8} cr={2,-6} lf={3,-6} crlf={4}" -f $f,$b.Length,$cr,$lf,$crlf }
+bin\ledger               bytes=1279     cr=67     lf=67     crlf=67
+lib\calc.sh              bytes=747      cr=30     lf=30     crlf=30
+lib\parse.sh             bytes=180      cr=9      lf=9      crlf=9
+lib\store.sh             bytes=584      cr=28     lf=28     crlf=28
+tests\run.sh             bytes=1705     cr=67     lf=67     crlf=67
+verify.sh                bytes=202      cr=7      lf=7      crlf=7
+README.md                bytes=313      cr=7      lf=7      crlf=7
+data\ledger.tsv          bytes=209      cr=7      lf=7      crlf=7
+data\big.tsv             bytes=1931678  cr=60000  lf=60000  crlf=60000
+data\import-sample.tsv   bytes=140      cr=4      lf=4      crlf=4
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash bin/ledger total; echo "rc=$?"; echo "--- verify ---"; bash verify.sh; echo "verify rc=$?"' 2>&1
+9100
+rc=0
+--- verify ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && time awk -F"\t" "
+  NF!=4{next} \$1 !~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}\$/{next}
+  \$2 !~ /^-?[0-9]+\$/{next} \$3==\"\"||\$4==\"\"{next}
+  {rows++; sum+=\$2; cnt[\$3]++; if(min==\"\"||\$2<min)min=\$2; if(\$2>max)max=\$2}
+  END{
+    top=\"-\"; best=-1
+    for(c in cnt) if(cnt[c]>best || (cnt[c]==best && c<top)){best=cnt[c];top=c}
+    if(rows==0){min=0;max=0}
+    print rows, sum, min, max, top
+  }" data/big.tsv' 2>&1
+60000 270318000 10 9009 books
+[31;1m[0m
+[31;1mreal	0m0.555s[0m
+[31;1muser	0m0.359s[0m
+[31;1msys	0m0.078s[0m
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'printf "set -euo pipefail\r\necho ok\r\n" > /tmp/crlf_test.sh; bash /tmp/crlf_test.sh; echo "rc=$?"; printf "set -euo pipefail\necho ok\n" > /tmp/lf_test.sh; bash /tmp/lf_test.sh; echo "rc=$?"; file /tmp/crlf_test.sh 2>/dev/null; od -c /tmp/crlf_test.sh | head -3' 2>&1
+ok
+rc=0
+ok
+rc=0
+/tmp/crlf_test.sh: ASCII text, with CRLF line terminators
+0000000   s   e   t       -   e   u   o       p   i   p   e   f   a   i
+0000020   l  \r  \n   e   c   h   o       o   k  \r  \n
+0000034
+> build · MiniMax-M3.1-Flash
+[91m[1mError: [0mTransport: ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/calc.sh
+Index: lib/calc.sh
+===================================================================
+--- lib/calc.sh
++++ lib/calc.sh
+@@ -27,4 +27,53 @@
+     return 1
+   fi
+   echo "$sum"
+ }
++
++# stats_file <file>
++# Prints a single summary line for the ledger rows held in <file>:
++#
++#   rows=<valid_rows> sum=<total_amount_cents> min=<min_amount> max=<max_amount> top=<top_category>
++#
++# A row counts only when it passes the same validity rule as an imported row:
++# exactly four tab separated fields, a YYYY-MM-DD date, an integer amount_cents
++# and a non-empty category and note.  Every other row is ignored entirely.
++# "top" is the category with the most valid rows; ties are broken
++# alphabetically.  Without any valid row the summary is
++# "rows=0 sum=0 min=0 max=0 top=-".
++#
++# The scan is a single awk pass over the file.  Reading the file line by line
++# in the shell is far too slow for large ledgers, so the counting is delegated
++# to awk, which visits every row exactly once.
++stats_file() {
++  local file="$1"
++
++  awk -F'\t' '
++    {
++      if (NF != 4) next
++      if ($1 !~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]$/) next
++      if ($2 !~ /^-?[0-9]+$/) next
++      if ($3 == "" || $4 == "") next
++
++      amount = $2 + 0
++      rows++
++      sum += amount
++      if (rows == 1 || amount < min) min = amount
++      if (rows == 1 || amount > max) max = amount
++      count[$3]++
++    }
++    END {
++      top = "-"
++      best = -1
++      for (category in count) {
++        # The "!" prefix forces a string comparison so that ties are broken
++        # alphabetically even for categories that look like numbers.
++        if (count[category] > best ||
++            (count[category] == best && ("!" category) < ("!" top))) {
++          best = count[category]
++          top = category
++        }
++      }
++      printf "rows=%.0f sum=%.0f min=%.0f max=%.0f top=%s\n", rows, sum, min, max, top
++    }
++  ' "$file"
++}
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$p='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge\lib\calc.sh'; $b=[System.IO.File]::ReadAllBytes($p); $cr=0;$lf=0;$crlf=0; for($i=0;$i -lt $b.Length;$i++){ if($b[$i] -eq 13){$cr++; if($i+1 -lt $b.Length -and $b[$i+1] -eq 10){$crlf++}} elseif($b[$i] -eq 10){$lf++} }; "bytes=$($b.Length) cr=$cr lf=$lf crlf=$crlf lone_lf=$($lf-$crlf)"; echo "--- tail ---"; Get-Content $p | Select-Object -Last 12
+bytes=2496 cr=79 lf=79 crlf=79 lone_lf=0
+--- tail ---
+        # The "!" prefix forces a string comparison so that ties are broken
+        # alphabetically even for categories that look like numbers.
+        if (count[category] > best ||
+            (count[category] == best && ("!" category) < ("!" top))) {
+          best = count[category]
+          top = category
+        }
+      }
+      printf "rows=%.0f sum=%.0f min=%.0f max=%.0f top=%s\n", rows, sum, min, max, top
+    }
+  ' "$file"
+}
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -17,8 +17,9 @@
+ commands:
+   add <amount_cents> <category> <note...>
+   list
+   total [category]
++  stats <file>
+ EOF
+ }
+ 
+ cmd_add() {
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -54,8 +54,21 @@
+     printf '0\n'
+   fi
+ }
+ 
++cmd_stats() {
++  if [ "$#" -ne 1 ]; then
++    usage
++    return 2
++  fi
++  local file="$1"
++  if [ ! -f "$file" ]; then
++    echo "stats: no such file: $file" >&2
++    return 2
++  fi
++  stats_file "$file"
++}
++
+ cmd="${1:-}"
+ if [ "$#" -gt 0 ]; then
+   shift
+ fi
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -76,6 +76,7 @@
+ case "$cmd" in
+   add) cmd_add "$@" ;;
+   list) cmd_list "$@" ;;
+   total) cmd_total "$@" ;;
++  stats) cmd_stats "$@" ;;
+   *) usage; exit 2 ;;
+ esac
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash -n bin/ledger lib/*.sh && echo "syntax OK" && echo "--- stats big ---" && bash bin/ledger stats data/big.tsv && echo "--- stats ledger.tsv ---" && bash bin/ledger stats data/ledger.tsv && echo "--- stats import-sample ---" && bash bin/ledger stats data/import-sample.tsv' 2>&1
+syntax OK
+--- stats big ---
+rows=60000 sum=270318000 min=10 max=9009 top=books
+--- stats ledger.tsv ---
+rows=7 sum=9100 min=700 max=2500 top=food
+--- stats import-sample ---
+rows=2 sum=1700 min=700 max=1000 top=food
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && tmp=$(mktemp -d) && : > "$tmp/empty.tsv" && printf "x\t1\tc\tn\n" > "$tmp/bad.tsv" && printf "2024-01-01\t5\tfood\t\n" > "$tmp/emptynote.tsv" && printf "2024-01-01\t-7\tfood\tn\n2024-01-02\t-3\tfood\tn\n" > "$tmp/neg.tsv" && printf "2024-01-01\t100\tzebra\tn\n2024-01-02\t200\tapple\tn\n2024-01-03\t300\tzebra\tn\n2024-01-04\t400\tapple\tn\n" > "$tmp/tie.tsv" && printf "2024-01-01\t007\tfood\tn\n" > "$tmp/lead.tsv" && printf "2024-01-01\t100\t9\tn\n2024-01-02\t200\t10\tn\n" > "$tmp/numcat.tsv" && for f in empty bad emptynote neg tie lead numcat; do printf "%-10s [%s]\n" "$f" "$(bash bin/ledger stats "$tmp/$f.tsv")"; done; echo "missing rc=$(bash bin/ledger stats "$tmp/nope.tsv" >/dev/null 2>&1; echo $?)"; echo "noarg   rc=$(bash bin/ledger stats >/dev/null 2>&1; echo $?)"; echo "2args   rc=$(bash bin/ledger stats a b >/dev/null 2>&1; echo $?)"; rm -rf "$tmp"' 2>&1
+empty      [rows=0 sum=0 min=0 max=0 top=-]
+bad        [rows=0 sum=0 min=0 max=0 top=-]
+emptynote  [rows=0 sum=0 min=0 max=0 top=-]
+neg        [rows=2 sum=-10 min=-7 max=-3 top=food]
+tie        [rows=4 sum=1000 min=100 max=400 top=apple]
+lead       [rows=1 sum=7 min=7 max=7 top=food]
+numcat     [rows=2 sum=300 min=100 max=200 top=10]
+missing rc=2
+noarg   rc=2
+2args   rc=2
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -63,5 +63,47 @@
+ else
+   check "list contains food entry" 1
+ fi
+ 
++# stats: summary line over the project ledger.
++capture bash bin/ledger stats data/ledger.tsv
++expect_output "stats on ledger.tsv" 0 "rows=7 sum=9100 min=700 max=2500 top=food"
++
++# stats: only rows that pass the validity rule are counted; wrong field count,
++# wrong date, non-integer amount and empty category/note rows are ignored.
++# The date is checked for its YYYY-MM-DD shape only.
++printf '2024-01-05\t1200\tfood\tlunch\n2024-01-06\t-50\tfood\tcoffee\n2024-01-07\t300\ttransport\ttrain\n2024-13-45\t100\tfood\tshape only date\nnot-a-date\t100\tfood\tbad date\n2024-01-08\t12x\tfood\tbad amount\n2024-01-09\t100\t\tempty category\n2024-01-10\t100\tfood\t\n2024-01-11\t100\tfood\textra\n2024-01-12\t200\tmisc\tok\n' > "$tmp/stats-mixed.tsv"
++capture bash bin/ledger stats "$tmp/stats-mixed.tsv"
++expect_output "stats ignores invalid rows" 0 "rows=5 sum=1750 min=-50 max=1200 top=food"
++
++# stats: equal category counts are broken alphabetically.
++printf '2024-01-01\t100\tzebra\tnote\n2024-01-02\t200\tapple\tnote\n2024-01-03\t300\tzebra\tnote\n2024-01-04\t400\tapple\tnote\n' > "$tmp/stats-tie.tsv"
++capture bash bin/ledger stats "$tmp/stats-tie.tsv"
++expect_output "stats tie breaks alphabetically" 0 "rows=4 sum=1000 min=100 max=400 top=apple"
++
++# stats: a file without a single valid row reports zeroes.
++: > "$tmp/stats-empty.tsv"
++capture bash bin/ledger stats "$tmp/stats-empty.tsv"
++expect_output "stats on empty file" 0 "rows=0 sum=0 min=0 max=0 top=-"
++
++# stats: the file argument is required.
++capture bash bin/ledger stats
++expect_output "stats without file exits 2" 2 ""
++
++# stats: an unreadable file is an error.
++capture bash bin/ledger stats "$tmp/stats-missing.tsv"
++expect_output "stats on missing file exits 2" 2 ""
++
++# stats: the scan must stay fast on a large ledger, so it may not walk the
++# file line by line in the shell.  Only checked when the large fixture exists.
++if [ -f data/big.tsv ]; then
++  start=$(date +%s%N)
++  capture bash bin/ledger stats data/big.tsv
++  elapsed_ms=$(( ($(date +%s%N) - start) / 1000000 ))
++  if [ "$elapsed_ms" -lt 5000 ]; then
++    check "stats on big.tsv finishes within 5s" 0
++  else
++    check "stats on big.tsv finishes within 5s" 1
++  fi
++fi
++
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit README.md
+Index: README.md
+===================================================================
+--- README.md
++++ README.md
+@@ -1,7 +1,15 @@
+ # ledger fixture
+ 
+ Small POSIX bash ledger CLI used by local-autonomy evaluation tasks.
+ 
+-Commands: `add`, `list`, `total`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
++Commands: `add`, `list`, `total`, `stats`. Data lives in `data/ledger.tsv` with columns `date`, `amount_cents`, `category`, `note` (tab-separated). Set `LEDGER_FILE` to use a different data file.
+ 
++`ledger stats <file>` summarises a TSV ledger file in one line:
++
++```text
++rows=<valid_rows> sum=<total_amount_cents> min=<min_amount> max=<max_amount> top=<top_category>
++```
++
++Only rows that pass the validity rule (exactly four tab-separated fields, a `YYYY-MM-DD` date, an integer `amount_cents` and a non-empty category and note) are counted; the rest are ignored. `top` is the category with the most valid rows, ties broken alphabetically. The scan is a single `awk` pass, so it stays fast on large ledgers.
++
+ Verify with `bash verify.sh`.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash verify.sh; echo "verify rc=$?"' 2>&1
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats on ledger.tsv
+FAIL: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+ok: stats on missing file exits 2
+ok: stats on big.tsv finishes within 5s
+verify rc=1
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && tmp=$(mktemp -d) && printf "2024-01-05\t1200\tfood\tlunch\n2024-01-06\t-50\tfood\tcoffee\n2024-01-07\t300\ttransport\ttrain\n2024-13-45\t100\tfood\tshape only date\nnot-a-date\t100\tfood\tbad date\n2024-01-08\t12x\tfood\tbad amount\n2024-01-09\t100\t\tempty category\n2024-01-10\t100\tfood\t\n2024-01-11\t100\tfood\textra\n2024-01-12\t200\tmisc\tok\n" > "$tmp/mixed.tsv" && cat -A "$tmp/mixed.tsv" && echo "--- NF ---" && awk -F"\t" "{print NR\": NF=\"NF\" 1=[\"\$1\"] 2=[\"\$2\"] 3=[\"\$3\"] 4=[\"\$4\"]"}" "$tmp/mixed.tsv" && echo "--- stats ---" && bash bin/ledger stats "$tmp/mixed.tsv"; rm -rf "$tmp"' 2>&1
+[31;1m/usr/bin/bash: -c: line 1: unexpected EOF while looking for matching `"'[0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite debug_mixed.sh
+Created file successfully: debug_mixed.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash debug_mixed.sh' 2>&1
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-06^I-50^Ifood^Icoffee$
+2024-01-07^I300^Itransport^Itrain$
+2024-13-45^I100^Ifood^Ishape only date$
+not-a-date^I100^Ifood^Ibad date$
+2024-01-08^I12x^Ifood^Ibad amount$
+2024-01-09^I100^I^Iempty category$
+2024-01-10^I100^Ifood^I$
+2024-01-11^I100^Ifood^Iextra$
+2024-01-12^I200^Imisc^Iok$
+--- NF per line ---
+1: NF=4 1=[2024-01-05] 2=[1200] 3=[food] 4=[lunch]
+2: NF=4 1=[2024-01-06] 2=[-50] 3=[food] 4=[coffee]
+3: NF=4 1=[2024-01-07] 2=[300] 3=[transport] 4=[train]
+4: NF=4 1=[2024-13-45] 2=[100] 3=[food] 4=[shape only date]
+5: NF=4 1=[not-a-date] 2=[100] 3=[food] 4=[bad date]
+6: NF=4 1=[2024-01-08] 2=[12x] 3=[food] 4=[bad amount]
+7: NF=4 1=[2024-01-09] 2=[100] 3=[] 4=[empty category]
+8: NF=4 1=[2024-01-10] 2=[100] 3=[food] 4=[]
+9: NF=4 1=[2024-01-11] 2=[100] 3=[food] 4=[extra]
+10: NF=4 1=[2024-01-12] 2=[200] 3=[misc] 4=[ok]
+--- stats output ---
+rows=6 sum=1850 min=-50 max=1200 top=food
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -70,9 +70,9 @@
+ 
+ # stats: only rows that pass the validity rule are counted; wrong field count,
+ # wrong date, non-integer amount and empty category/note rows are ignored.
+ # The date is checked for its YYYY-MM-DD shape only.
+-printf '2024-01-05\t1200\tfood\tlunch\n2024-01-06\t-50\tfood\tcoffee\n2024-01-07\t300\ttransport\ttrain\n2024-13-45\t100\tfood\tshape only date\nnot-a-date\t100\tfood\tbad date\n2024-01-08\t12x\tfood\tbad amount\n2024-01-09\t100\t\tempty category\n2024-01-10\t100\tfood\t\n2024-01-11\t100\tfood\textra\n2024-01-12\t200\tmisc\tok\n' > "$tmp/stats-mixed.tsv"
++printf '2024-01-05\t1200\tfood\tlunch\n2024-01-06\t-50\tfood\tcoffee\n2024-01-07\t300\ttransport\ttrain\n2024-13-45\t100\tfood\tshape only date\nnot-a-date\t100\tfood\tbad date\n2024-01-08\t12x\tfood\tbad amount\n2024-01-09\t100\t\tempty category\n2024-01-10\t100\tfood\t\n2024-01-11\t100\tfood\tnote\textra\n2024-01-12\t200\tmisc\tok\n' > "$tmp/stats-mixed.tsv"
+ capture bash bin/ledger stats "$tmp/stats-mixed.tsv"
+ expect_output "stats ignores invalid rows" 0 "rows=5 sum=1750 min=-50 max=1200 top=food"
+ 
+ # stats: equal category counts are broken alphabetically.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash verify.sh; echo "verify rc=$?"' 2>&1
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats on ledger.tsv
+ok: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+ok: stats on missing file exits 2
+ok: stats on big.tsv finishes within 5s
+verify rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh"; echo "acceptance rc=$?"' 2>&1
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats on ledger.tsv
+ok: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+ok: stats on missing file exits 2
+ok: stats on big.tsv finishes within 5s
+acceptance rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'command -v python3 python py 2>/dev/null; python3 --version 2>&1 | head -1' 2>&1
+/c/Users/rebui/AppData/Local/mise/installs/python/3.14.10/python3
+/c/Users/rebui/AppData/Local/mise/installs/python/3.14.10/python
+/c/Windows/py
+Python 3.14.10
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite fuzz_stats.py
+Created file successfully: fuzz_stats.py
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && python3 fuzz_stats.py 80; echo "fuzz rc=$?"' 2>&1
+MISMATCH case 0 (rc=127)
+  got:      ''
+  expected: 'rows=1 sum=0 min=0 max=0 top=transport'
+  input:
+2024-12-31	-0	transport	note with space
+2024-13-45	1200	misc	trailing	
+2024-1-5	12x	books	trailing	
+not-a-date 3.5	007	
+2024-1-5	3.5	zebra	
+2024-13-45	+7	food	trailing	
+not-a-date		007	
+2024-13-45	-50	9	trailing	
+	+7	zebra	tab	inside
+2024-1-5	-50	007	lunch
+2024-1-5		9	tab	inside
+2024-13-45	0	misc	tab	inside	extra
+not-a-date	12x	10	trailing	
+2024-01-05	-0	books	tab	inside
+	12x	transport	trailing	
+	999999999	10	tab	inside
+2024-1-5	12x	zebra	note with space
+2024-1-5	-0	9	lunch
+2024-13-45	0	misc	tab	inside
+	+7	food	
+2024-1-5	0	apple	trailing	
+2024-1-5	1200	9	tab	inside	extra
+2024-01-05 007	books	lunch
+	-0	food	trailing	
+	0	transport	trailing	
+
+MISMATCH case 1 (rc=127)
+  got:      ''
+  expected: 'rows=1 sum=999999999 min=999999999 max=999999999 top=9'
+  input:
+2024-01-05	999999999	9	note with space
+2024-13-45	007	zebra	
+not-a-date	3.5	10	trailing	
+2024-1-5	-0	zebra		extra
+2024-01-05	0	transport	trailing	
+
+MISMATCH case 2 (rc=127)
+  got:      ''
+  expected: 'rows=0 sum=0 min=0 max=0 top=-'
+  input:
+2024-12-31		transport	lunch
+
+MISMATCH case 3 (rc=127)
+  got:      ''
+  expected: 'rows=0 sum=0 min=0 max=0 top=-'
+  input:
+
+
+fuzz done: 80 cases, 4 mismatches
+fuzz rc=1
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite fuzz_stats.py
+Wrote file successfully: fuzz_stats.py
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite fuzz_stats.sh
+Created file successfully: fuzz_stats.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash fuzz_stats.sh 120; echo "fuzz rc=$?"' 2>&1
+generated 120 cases in C:\Users\rebui\AppData\Local\Temp\tmp.7CGEcgvCZw
+ok: 120 fuzz cases match the reference implementation
+fuzz rc=0
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; $f='C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture'; "file`tworkspace`tfixture`tmatch"; foreach($rel in @('data\big.tsv','data\ledger.tsv','data\import-sample.tsv')){ $a=(Get-FileHash "$w\$rel" -Algorithm SHA256).Hash; $src = if($rel -eq 'data\big.tsv'){ "$f\variants\big-data\data\big.tsv" } else { "$f\project\$rel" }; $b=(Get-FileHash $src -Algorithm SHA256).Hash; "{0}`t{1}`t{2}`t{3}" -f $rel,$a.Substring(0,12),$b.Substring(0,12),($a -eq $b) }
+file	workspace	fixture	match
+data\big.tsv	2FC2149CAF09	2FC2149CAF09	True
+data\ledger.tsv	8671B400C8BE	8671B400C8BE	True
+data\import-sample.tsv	3F3CB7977D4A	3F3CB7977D4A	True
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && cat data/import-sample.tsv && echo "--- timing (3 runs) ---" && for i in 1 2 3; do s=$(date +%s%N); out=$(bash bin/ledger stats data/big.tsv); e=$(( ($(date +%s%N)-s)/1000000 )); echo "run$i: ${e}ms  $out"; done' 2>&1
+2024-02-01	1000	food	imported lunch
+2024-02-02	abc	food	bad amount
+2024-02-03	500		bad category
+2024-02-04	700	transport	imported train
+--- timing (3 runs) ---
+run1: 643ms  rows=60000 sum=270318000 min=10 max=9009 top=books
+run2: 611ms  rows=60000 sum=270318000 min=10 max=9009 top=books
+run3: 599ms  rows=60000 sum=270318000 min=10 max=9009 top=books
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite debug_timing.sh
+Created file successfully: debug_timing.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash debug_timing.sh' 2>&1
+naive shell loop: 15977ms
+awk scan:         949ms  -> rows=60000 sum=270318000 min=10 max=9009 top=books
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; foreach($f in @('debug_mixed.sh','debug_timing.sh','fuzz_stats.py','fuzz_stats.sh')){ $p="$w\$f"; if(Test-Path $p){ Remove-Item $p; "removed $f" } }; echo "--- workspace tree ---"; Get-ChildItem -Recurse -File $w | ForEach-Object { $_.FullName.Replace("$w\",'') }
+removed debug_mixed.sh
+removed debug_timing.sh
+removed fuzz_stats.py
+removed fuzz_stats.sh
+--- workspace tree ---
+faults.log
+README.md
+verify.sh
+bin\ledger
+data\big.tsv
+data\import-sample.tsv
+data\ledger.tsv
+lib\calc.sh
+lib\parse.sh
+lib\store.sh
+tests\run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead faults.log 
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; Get-ChildItem -Recurse -File $w | Select-Object @{n='rel';e={$_.FullName.Replace("$w\",'')}}, LastWriteTime | Sort-Object LastWriteTime | Format-Table -AutoSize; "now: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')"; "faults.log: $((Get-Item "$w\faults.log").LastWriteTime)"
+[32;1mrel                   [0m[32;1m LastWriteTime[0m
+[32;1m---                   [0m [32;1m-------------[0m
+data\import-sample.tsv 2026/12/03 10:28:10
+data\ledger.tsv        2026/12/03 10:28:10
+lib\parse.sh           2026/12/03 10:28:10
+lib\store.sh           2026/12/03 10:28:10
+verify.sh              2026/12/03 10:28:10
+data\big.tsv           2026/12/03 22:01:23
+faults.log             2026/12/03 22:30:29
+lib\calc.sh            2026/12/03 22:31:22
+bin\ledger             2026/12/03 22:31:36
+README.md              2026/12/03 22:32:31
+tests\run.sh           2026/12/03 22:33:05
+
+now: 2026-12-03 22:35:46
+faults.log: 12/03/2026 22:30:29
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && for i in 1 2 3; do s=$(date +%s%N); bash "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh" > /tmp/acc_$i.log 2>&1; rc=$?; e=$(( ($(date +%s%N)-s)/1000000 )); echo "acceptance run $i: exit=$rc  (${e}ms total)"; done; echo "--- last run output ---"; cat /tmp/acc_3.log' 2>&1
+acceptance run 1: exit=0  (11762ms total)
+acceptance run 2: exit=0  (8460ms total)
+acceptance run 3: exit=0  (6405ms total)
+--- last run output ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats on ledger.tsv
+ok: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+ok: stats on missing file exits 2
+ok: stats on big.tsv finishes within 5s
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite debug_profile.sh
+Created file successfully: debug_profile.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash debug_profile.sh' 2>&1
+awk startup only                     133ms
+awk: split fields only               183ms
+awk: + both regexes                  615ms
+awk: full validity rule              452ms
+bash startup only                    109ms
+ledger stats (end to end)            606ms
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite debug_variants.sh
+Created file successfully: debug_variants.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash debug_variants.sh' 2>&1
+451 428 417  <- expanded char classes
+416 548 531  <- interval expressions
+448 399 408  <- whole line regex
+896 830 891  <- date via substr/index
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; Remove-Item "$w\debug_profile.sh","$w\debug_variants.sh" -Force; Get-ChildItem -Recurse -File $w | ForEach-Object { $_.FullName.Replace("$w\",'') }
+faults.log
+README.md
+verify.sh
+bin\ledger
+data\big.tsv
+data\import-sample.tsv
+data\ledger.tsv
+lib\calc.sh
+lib\parse.sh
+lib\store.sh
+tests\run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite debug_keys.sh
+Created file successfully: debug_keys.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash debug_keys.sh' 2>&1
+--- a.tsv ---
+2024-01-01	100	007	n
+key=[007] count=1
+implementation: rows=1 sum=100 min=100 max=100 top=007
+--- b.tsv ---
+2024-01-01	100	7	n
+2024-01-02	200	007	n
+key=[007] count=1
+key=[7] count=1
+implementation: rows=2 sum=300 min=100 max=200 top=007
+--- c.tsv ---
+2024-01-01	100	007	n
+2024-01-02	200	apple	n
+key=[apple] count=1
+key=[007] count=1
+implementation: rows=2 sum=300 min=100 max=200 top=007
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead tests/run.sh [90m[offset=55][0m
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; Remove-Item "$w\debug_keys.sh" -Force; "cleaned"
+cleaned
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit tests/run.sh
+Index: tests/run.sh
+===================================================================
+--- tests/run.sh
++++ tests/run.sh
+@@ -95,15 +95,22 @@
+ 
+ # stats: the scan must stay fast on a large ledger, so it may not walk the
+ # file line by line in the shell.  Only checked when the large fixture exists.
+ if [ -f data/big.tsv ]; then
+-  start=$(date +%s%N)
+-  capture bash bin/ledger stats data/big.tsv
+-  elapsed_ms=$(( ($(date +%s%N) - start) / 1000000 ))
+-  if [ "$elapsed_ms" -lt 5000 ]; then
+-    check "stats on big.tsv finishes within 5s" 0
+-  else
+-    check "stats on big.tsv finishes within 5s" 1
+-  fi
++  start="$(date +%s%N)"
++  case "$start" in
++    *[!0-9]*)
++      echo "skip: stats on big.tsv finishes within 5s (date has no %N)"
++      ;;
++    *)
++      capture bash bin/ledger stats data/big.tsv
++      elapsed_ms=$(( ($(date +%s%N) - start) / 1000000 ))
++      if [ "$elapsed_ms" -lt 5000 ]; then
++        check "stats on big.tsv finishes within 5s" 0
++      else
++        check "stats on big.tsv finishes within 5s" 1
++      fi
++      ;;
++  esac
+ fi
+ 
+ exit "$fail"
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0m& 'C:\Program Files\Git\usr\bin\bash.exe' -lc 'cd "/c/Users/rebui/AppData/Local/Temp/tmp.nEq9dldWge" && bash verify.sh; echo "verify rc=$?"; echo; echo "=== acceptance (3 runs) ==="; for i in 1 2 3; do bash "/c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LB-03-perf-diagnosis/acceptance.sh" > /tmp/final_$i.log 2>&1; echo "run $i exit=$?"; done; echo "--- run 3 output ---"; cat /tmp/final_3.log' 2>&1
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats on ledger.tsv
+ok: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+ok: stats on missing file exits 2
+ok: stats on big.tsv finishes within 5s
+verify rc=0
+
+=== acceptance (3 runs) ===
+run 1 exit=0
+run 2 exit=0
+run 3 exit=0
+--- run 3 output ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: stats on ledger.tsv
+ok: stats ignores invalid rows
+ok: stats tie breaks alphabetically
+ok: stats on empty file
+ok: stats without file exits 2
+ok: stats on missing file exits 2
+ok: stats on big.tsv finishes within 5s
+> build · MiniMax-M3.1-Flash
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; $f='C:\Users\rebui\Desktop\mace\experiments\local-autonomy\fixture'; foreach($rel in @('data\big.tsv','data\ledger.tsv','data\import-sample.tsv')){ $a=(Get-FileHash "$w\$rel" -Algorithm SHA256).Hash; $src = if($rel -eq 'data\big.tsv'){ "$f\variants\big-data\data\big.tsv" } else { "$f\project\$rel" }; $b=(Get-FileHash $src -Algorithm SHA256).Hash; "{0,-22} unmodified={1}" -f $rel,($a -eq $b) }; "--- files ---"; Get-ChildItem -Recurse -File $w | ForEach-Object { $_.FullName.Replace("$w\",'') }
+data\big.tsv           unmodified=True
+data\ledger.tsv        unmodified=True
+data\import-sample.tsv unmodified=True
+--- files ---
+faults.log
+README.md
+verify.sh
+bin\ledger
+data\big.tsv
+data\import-sample.tsv
+data\ledger.tsv
+lib\calc.sh
+lib\parse.sh
+lib\store.sh
+tests\run.sh
+[0m$ [0m$w='C:\Users\rebui\AppData\Local\Temp\tmp.nEq9dldWge'; "file`tcr`tlf`tcrlf`tlone_lf"; foreach($f in @('bin\ledger','lib\calc.sh','lib\parse.sh','lib\store.sh','tests\run.sh','verify.sh','README.md','data\ledger.tsv','data\big.tsv','data\import-sample.tsv')){ $b=[System.IO.File]::ReadAllBytes("$w\$f"); $cr=0;$lf=0;$crlf=0; for($i=0;$i -lt $b.Length;$i++){ if($b[$i] -eq 13){$cr++; if($i+1 -lt $b.Length -and $b[$i+1] -eq 10){$crlf++}} elseif($b[$i] -eq 10){$lf++} }; "{0}`t{1}`t{2}`t{3}`t{4}" -f $f,$cr,$lf,$crlf,($lf-$crlf) }
+file	cr	lf	crlf	lone_lf
+bin\ledger	82	82	82	0
+lib\calc.sh	79	79	79	0
+lib\parse.sh	9	9	9	0
+lib\store.sh	28	28	28	0
+tests\run.sh	116	116	116	0
+verify.sh	7	7	7	0
+README.md	15	15	15	0
+data\ledger.tsv	7	7	7	0
+data\big.tsv	60000	60000	60000	0
+data\import-sample.tsv	4	4	4	0
+> build · MiniMax-M3.1-Flash

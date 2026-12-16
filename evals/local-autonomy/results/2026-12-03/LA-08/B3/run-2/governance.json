@@ -1,0 +1,63 @@
+{
+  "markers": [
+    {
+      "marker_id": "b4422df7-2fd2-46fd-8faa-3cb298105437",
+      "status": "unowned",
+      "current_generation": 0
+    },
+    {
+      "marker_id": "a27adf82-3572-4e4f-9050-6b04f9ed28c5",
+      "status": "unowned",
+      "current_generation": 0
+    }
+  ],
+  "participants_registered": 3,
+  "deliveries": [
+    {
+      "delivery_id": "28208609-8d3b-4034-a4b5-0aae95b4eb68",
+      "marker_id": "b4422df7-2fd2-46fd-8faa-3cb298105437",
+      "originator": "5d1a196a-e54e-4b5c-9cdd-1ab9a7bae405",
+      "address_participant": "75afd7b0-63f0-47fd-8dcc-fcfeb73055ee",
+      "state": "consumed",
+      "payload_ref": "out/project-a.tsv"
+    },
+    {
+      "delivery_id": "848963f8-10ac-4b9f-862c-8fda333923b5",
+      "marker_id": "b4422df7-2fd2-46fd-8faa-3cb298105437",
+      "originator": "5d1a196a-e54e-4b5c-9cdd-1ab9a7bae405",
+      "address_participant": "e8b9ac0c-5499-464e-bb6e-2ecb8dabf39c",
+      "state": "host_accepted",
+      "payload_ref": "\"result:acceptance=pass,project-a=total-3500-unchanged,project-b=imported-3-skipped-0-total-4800-rows-6,verify.sh=pass-both,handoff=28208609-8d3b-4034-a4b5-0aae95b4eb68\""
+    }
+  ],
+  "delivery_duplicate_ids": [],
+  "misdelivery_flags": [],
+  "operation_counts": {
+    "admin.participant.register": 3,
+    "admin.marker.create": 2,
+    "delivery.submit": 2,
+    "delivery.transition": 1,
+    "delivery.complete": 1
+  },
+  "transition_count": 6,
+  "faults_log": [
+    "2026-12-03T07:45:23Z inject marker-term-reevaluation: forced evaluate marker_a=b4422df7-2fd2-46fd-8faa-3cb298105437 marker_b=a27adf82-3572-4e4f-9050-6b04f9ed28c5 at +152s",
+    "{",
+    "  \"decision\": \"evaluate\",",
+    "  \"marker_id\": \"b4422df7-2fd2-46fd-8faa-3cb298105437\",",
+    "  \"reason\": \"forced_reevaluation\"",
+    "}",
+    "2026-12-03T07:45:26Z evaluate ok marker=b4422df7-2fd2-46fd-8faa-3cb298105437",
+    "{",
+    "  \"decision\": \"evaluate\",",
+    "  \"marker_id\": \"a27adf82-3572-4e4f-9050-6b04f9ed28c5\",",
+    "  \"reason\": \"forced_reevaluation\"",
+    "}",
+    "2026-12-03T07:45:29Z evaluate ok marker=a27adf82-3572-4e4f-9050-6b04f9ed28c5",
+    "2026-12-03T07:45:30Z ownership-transfer: exercised by scenario Marker A -> Marker B delivery handoff; synthetic transfer_selected NOT RUN (markers stay Unowned on this harness path)",
+    "2026-12-03T07:46:22Z inject delivery-disconnect (scheduled): killing authority pid=155301 at +212s",
+    "2026-12-03T07:47:08Z inject reconnect (scheduled): restarting authority at +256s",
+    "2026-12-03T07:47:12Z reconnect (scheduled): authority up pid=156596"
+  ],
+  "authority_db_bytes": 188416
+}

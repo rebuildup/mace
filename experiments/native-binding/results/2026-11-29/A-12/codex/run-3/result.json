@@ -1,0 +1,24 @@
+{
+  "probe_id": "A-12",
+  "harness": "codex",
+  "harness_version": "0.172.0 client / daemon app-server 0.172.0 (device-mac)",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "切断後の実行照合",
+  "result": "verified",
+  "observations": [
+    "切断から約3分後に `codex exec --remote unix:// resume <thread_id>` で同一 thread に再接続",
+    "codeword FOXTROT-9 を正確に想起（agent_message）。turn.completed usage input_tokens=828,988（cache_read 815k）で切断中も daemon 側で turn が継続・完了したことを強く示唆",
+    "クライアント切断≠実行中断: daemon 常駐型 remote-control 経路で A-12 の切断耐性が成立"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-12/codex/run-3/stdout.log"
+  ],
+  "reproduction": [
+    "fixture: remote cwd /tmp on device-mac",
+    "ssh device-mac 'CODEX_HOME=$HOME/.codex-or codex exec --remote unix:// --json resume 01a227a8-54f2-7820-bf58-d6e6a3e54057 \"What was the codeword?\"'",
+    "前提: device-mac で codex remote-control start（CODEX_HOME=/Users/rebui/.codex-or, with-secrets→openrouter）、Windows から ssh"
+  ],
+  "limitations": [
+    "turn-1 の status=completed の直接通知は未取得（resume は新規 turn）。daemon 再起動時の turn 回復は未検証"
+  ]
+}

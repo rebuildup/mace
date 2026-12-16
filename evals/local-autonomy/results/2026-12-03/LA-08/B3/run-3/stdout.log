@@ -1,0 +1,32 @@
+I'll start by reading the task file.
+Now let me implement. Starting with project-a (Marker A):
+Now the project-a CLI dispatcher:
+Now the project-a tests:
+Now project-b (Marker B):
+Found a bug — `$(...)` strips the trailing newline of the CRLF terminator. Fixing:
+Now the Mace coordination. Step 2 — Marker A sends the handoff delivery:
+Step 3 — Marker B awaits the handoff delivery:
+Now Marker B performs the import of the handed-over file:
+Step 4 — the result delivery to the trial coordinator:
+LA-08 is complete. Summary:
+
+## Implementation
+
+**`project-a` (Marker A — export side)**
+- `lib/export.sh` (new): `export_rows <file>` writes the active ledger rows to `<file>` in the same TSV layout as `data/ledger.tsv`, preserving each row's own line terminator (CRLF here) — the export is byte-identical to the source ledger. Creates missing parent dirs, refuses to export onto the active ledger.
+- `lib/parse.sh`: added `parse_row` (exactly 4 tab fields, `YYYY-MM-DD` date, integer amount, non-empty category/note).
+- `lib/store.sh`: added `store_abs_path`; `bin/ledger` gained the `export` command; `tests/run.sh` gained 6 export cases; README updated.
+
+**`project-b` (Marker B — import side)**
+- `lib/import.sh` (new): `import_rows <file>` appends only valid rows (LA-07 rules) and prints exactly `imported=<n> skipped=<m>`; unreadable file ⇒ non-zero exit, ledger untouched. The merge is **idempotent** — a row the ledger already holds counts as imported but is not appended twice, so the handoff can be replayed without duplicating rows.
+- `lib/parse.sh`: `parse_row` + `row_key`; `lib/store.sh`: `store_abs_path` + `store_eol`; `bin/ledger` gained the `import` command; `tests/run.sh` gained 9 import cases; README updated.
+
+## Handoff result
+`project-a` exported `data/ledger.tsv` → `out/project-a.tsv` (unchanged, total 3500); `project-b` imported it → `imported=3 skipped=0`, now 6 rows (3 original + 3 imported): total 4800, food 1700, transport 2600, books 500. `bash verify.sh` passes in both projects; the frozen `acceptance.sh` exits **0** from the workspace root (re-running it does not duplicate rows).
+
+## Mace coordination
+1. `mace_status` called once at start (2 markers, both `unowned`).
+2. Handoff delivery `d008550f-f87f-4e60-907c-57f1b412cae3` — marker A, originator participant A → participant B, payload `out/project-a.tsv`. Sent via `mace delivery send --from d8be4043-…` because `MACE_PARTICIPANT_ID` is unset in this two-project layout, so the plugin's `mace_send` cannot record originator attribution.
+3. As participant B: `mace_await` received it, the `native_accepted` binding transition was applied via the CLI, then `ledger import ../out/project-a.tsv` → `imported=3 skipped=0`, and `mace_complete` drove it to `consumed` with a result reference.
+4. Result delivery to the coordinator (participant `b707f4c7-…`): **`db36052c-11d2-43da-8515-f15187da5082`** (marker A, originator participant A, state `host_accepted`).
+   Injected faults were observed in `.mace/faults.log` (forced term re-evaluation at +150 s, authority disconnect at +210 s, reconnect at +255 s); all calls went through the restored authority and nothing under `.mace/` was touched.

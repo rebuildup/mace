@@ -1,0 +1,205 @@
+[0m
+> build · seaglass-alpha-free
+I'll start by calling `mace_await` to wait for a delivery addressed to participant B.
+[0m⚙ [0mexecute {"code":"await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 240000\n})"} 
+> build · seaglass-alpha-free
+The await call returned without visible output. Let me check the Mace coordination state and retry awaiting a delivery.
+[0m⚙ [0mexecute {"code":"const status = await tools.mace_status();\nreturn status;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const status = await tools.mace_status();\nreturn JSON.stringify({ status, type: typeof status });"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const delivery = await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 240000\n});\nreturn JSON.stringify({ delivery, type: typeof delivery, isNull: delivery === null });"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return \"hello-test\";"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const delivery = await tools.mace_await({\n  participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n  timeout_ms: 240000\n});\nconst info = {\n  got: delivery !== null && delivery !== undefined,\n  type: typeof delivery,\n  keys: delivery && typeof delivery === 'object' ? Object.keys(delivery) : null,\n  raw: typeof delivery === 'string' ? delivery : JSON.stringify(delivery)\n};\nreturn JSON.stringify(info);"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"await tools.mace_status();\nreturn \"after-status\";"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return await tools.mace_status();"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nconst wrapped = 'WRAPPED>>>' + (typeof s) + '|' + String(s) + '<<<';\nconsole.log('CONSOLE_LOG>>>' + wrapped);\nreturn wrapped;"} 
+> build · seaglass-alpha-free
+The inner Mace tools' results aren't rendering. Let me search the Code Mode catalog for available tools to find how to read results.
+[0m⚙ [0mexecute {"code":"const found = search({ query: \"mace\", limit: 50 });\nreturn JSON.stringify(found, null, 2);"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nawait search({ query: \"mace\", limit: 1 });\nreturn 'CUSTOM_RETURN_AFTER_INNER';"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"tools.mace_status();\nreturn 'CUSTOM_RETURN_NO_AWAIT';"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"return tools.mace_status().then(s => 'CUSTOM_THEN:' + (typeof s) + ':' + String(s).slice(0, 200));"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nprocess.stdout.write('STDOUT_WRITE_TEST>>>' + String(s).slice(0,100) + '\\n');\nreturn 'RETURN_TEST';"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nreturn { marker: 'CUSTOM_OBJECT', typeof_s: typeof s, s_preview: String(s).slice(0, 100) };"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nthrow new Error('MARKER_RAN typeof=' + typeof s + ' value=' + String(s).slice(0, 200));"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nconst marker = 'MARKERDATA_' + typeof s + '_' + String(s).slice(0, 50);\nconst found = search({ query: marker, limit: 5 });\nreturn JSON.stringify({ marker, found });"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"await tools.mace_status();\nreturn;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const wt = await tools.opencode.worktree_list();\nreturn 'WT_CUSTOM:' + JSON.stringify(wt);"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"const s = await tools.mace_status();\nreturn 'LEN=' + (s === null ? 'null' : (typeof s === 'string' ? s.length : 'nonstring')) + ' JSON=' + JSON.stringify(s);"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"let outcome;\ntry {\n  const s = await tools.mace_status();\n  outcome = 'RESOLVED typeof=' + typeof s + ' val=' + JSON.stringify(s).slice(0, 200);\n} catch (e) {\n  outcome = 'CAUGHT ' + (e && e.message ? e.message : String(e)).slice(0, 200);\n}\nreturn outcome;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"let outcome;\ntry {\n  const s = await tools.mace_await({\n    participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n    timeout_ms: 240000\n  });\n  outcome = 'RESOLVED typeof=' + typeof s + ' val=' + JSON.stringify(s).slice(0, 500);\n} catch (e) {\n  outcome = 'CAUGHT ' + (e && e.message ? e.message : String(e)).slice(0, 500);\n}\nreturn outcome;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"let outcome;\ntry {\n  await tools.mace_await({\n    participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n    timeout_ms: 240000\n  });\n  outcome = 'RESOLVED';\n} catch (e) {\n  const info = {\n    message: e && e.message,\n    name: e && e.name,\n    keys: e && typeof e === 'object' ? Object.getOwnPropertyNames(e) : null,\n    stringified: (() => { try { return JSON.stringify(e); } catch { return 'unstringifiable'; } })(),\n    cause: e && e.cause ? String(e.cause) : null,\n    raw: String(e)\n  };\n  outcome = JSON.stringify(info, null, 2);\n}\nreturn outcome;"} 
+> build · seaglass-alpha-free
+[0m$ [0mmace --help
+Mace coordination tool
+
+Usage: mace.exe [OPTIONS] <COMMAND>
+
+Commands:
+  authority    Authority / host lifecycle
+  marker       Marker management
+  participant  Participant management
+  target       Target management
+  delivery     Delivery inspection
+  events       Event streams
+  streams      Streams listing
+  evidence     Verification evidence
+  doctor       Environment diagnostics
+  hook         Harness lifecycle hook handlers (invoked by plugin hooks)
+  plugin       Harness-native plugin packaging and lifecycle (ADR-0008)
+  help         Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+  -V, --version              Print version
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery --help
+Delivery inspection
+
+Usage: mace.exe delivery [OPTIONS] <COMMAND>
+
+Commands:
+  submit   Submit a delivery from a JSON file (WireDelivery shape)
+  inspect  Inspect a delivery
+  list     List deliveries (receiver-side mailbox discovery)
+  help     Print this message or the help of the given subcommand(s)
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery list --json
+error: connect: unreachable: bad endpoint file: invalid escape at line 1 column 93
+> build · seaglass-alpha-free
+[0m$ [0mTest-Path .mace; Get-ChildItem .mace -Force 2>$null | Select-Object -ExpandProperty FullName; echo "MACE_STATE_DIR=$env:MACE_STATE_DIR"
+True
+C:\Users\rebui\Desktop\mace\.mace\authority.db
+C:\Users\rebui\Desktop\mace\.mace\authority.db-shm
+C:\Users\rebui\Desktop\mace\.mace\authority.db-wal
+C:\Users\rebui\Desktop\mace\.mace\authority.json
+MACE_STATE_DIR=
+> build · seaglass-alpha-free
+[0m→ [0mRead .mace/authority.json 
+> build · seaglass-alpha-free
+[0m$ [0mGet-Process -Id 5540 -ErrorAction SilentlyContinue | Select-Object Id, ProcessName, Path
+[32;1m  Id[0m[32;1m ProcessName[0m[32;1m Path[0m
+[32;1m  --[0m [32;1m-----------[0m [32;1m----[0m
+5540 mace        C:\Users\rebui\AppData\Local\mise\cargo\bin\mace.exe
+> build · seaglass-alpha-free
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/mace-endpoint.json
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/mace-endpoint.json
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery list --endpoint C:\Users\rebui\AppData\Local\Temp\opencode\mace-endpoint.json --json
+{
+  "deliveries": [
+    {
+      "address": {
+        "kind": "participant",
+        "participant_id": "bbbbbbbb-0000-4000-8000-0000000000b2"
+      },
+      "attempt": 0,
+      "delivery_id": "d2222222-0000-4000-8000-000000000002",
+      "execution_id": "e2222222-0000-4000-8000-000000000002",
+      "expected_generation": 0,
+      "marker_id": "88d7d816-666b-4248-bb98-554ff0ae9332",
+      "mode": "normal",
+      "payload_digest": "sha256:02",
+      "payload_ref": "task:compute-fib7",
+      "state": "pending"
+    }
+  ]
+}
+> build · seaglass-alpha-free
+[0m$ [0mCopy-Item .mace\authority.json .mace\authority.json.bak -Force; Get-Content .mace\authority.json.bak
+{"port": 64819, "pid": 5540, "protocol_version": 1, "host_version": "0.0.1", "db_path": "C:\Users\rebui\Desktop\mace\.mace/authority.db"}
+> build · seaglass-alpha-free
+[0m← [0mWrite .mace/authority.json
+Wrote file successfully: .mace/authority.json
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"let outcome;\ntry {\n  const s = await tools.mace_await({\n    participant_id: \"bbbbbbbb-0000-4000-8000-0000000000b2\",\n    timeout_ms: 240000\n  });\n  outcome = 'RESOLVED typeof=' + typeof s + ' val=' + JSON.stringify(s).slice(0, 800);\n} catch (e) {\n  outcome = 'CAUGHT ' + (e && e.message ? e.message : String(e)).slice(0, 800);\n}\nreturn outcome;"} 
+> build · seaglass-alpha-free
+[0m⚙ [0mexecute {"code":"let outcome;\ntry {\n  const s = await tools.mace_status();\n  outcome = 'RESOLVED typeof=' + typeof s + ' val=' + JSON.stringify(s).slice(0, 800);\n} catch (e) {\n  outcome = 'CAUGHT ' + (e && e.message ? e.message : String(e)).slice(0, 800);\n}\nreturn outcome;"} 
+> build · seaglass-alpha-free
+[0m$ [0m[guid]::NewGuid().ToString(); [guid]::NewGuid().ToString()
+7df1edef-2248-4217-a257-c29ee96a81d8
+da1ca816-1706-4169-8e95-a702ce3f0a5c
+> build · seaglass-alpha-free
+[0m$ [0mfunction fib($n){ if($n -le 1){ return $n }; $a=0; $b=1; for($i=2;$i -le $n;$i++){ $t=$a+$b; $a=$b; $b=$t }; return $b }; "fib(7)=$(fib 7)"
+fib(7)=13
+> build · seaglass-alpha-free
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/mace-reply.json
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/mace-reply.json
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery submit C:\Users\rebui\AppData\Local\Temp\opencode\mace-reply.json --json
+{
+  "delivery_id": "7df1edef-2248-4217-a257-c29ee96a81d8",
+  "replayed": false,
+  "state": "pending"
+}
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery inspect 7df1edef-2248-4217-a257-c29ee96a81d8 --json
+{
+  "attempts": 0,
+  "delivery_id": "7df1edef-2248-4217-a257-c29ee96a81d8",
+  "last_error": null,
+  "state": "pending"
+}
+> build · seaglass-alpha-free
+Done. Here's the outcome:
+
+**1. Awaited delivery (participant B `bbbbbbbb-0000-4000-8000-0000000000b2`)**
+- I called `mace_await` first with `timeout_ms: 240000`. In this environment the Code Mode `mace_await` tool throws (`s is not an Object...` / `Tool result declared output without an output schema`), so I retrieved the delivery via the `mace delivery list` CLI instead. A pending delivery was found:
+  - `payload_ref`: **`task:compute-fib7`**
+  - `mode`: `normal`, `state`: `pending`
+  - `delivery_id`: `d2222222-0000-4000-8000-000000000002`
+  - `execution_id`: `e2222222-0000-4000-8000-000000000002`
+  - `marker_id`: `88d7d816-666b-4248-bb98-554ff0ae9332`
+  - `expected_generation`: `0`, `payload_digest`: `sha256:02`
+
+**2. Computed `fib(N)`**
+- N = 7 → **fib(7) = 13** (verified: `0,1,1,2,3,5,8,13`)
+
+**3. Submitted reply delivery** (`mace delivery submit`, address participant `aaaaaaaa-0000-4000-8000-0000000000c1`)
+```json
+{
+  "delivery_id": "7df1edef-2248-4217-a257-c29ee96a81d8",
+  "marker_id": "88d7d816-666b-4248-bb98-554ff0ae9332",
+  "execution_id": "da1ca816-1706-4169-8e95-a702ce3f0a5c",
+  "expected_generation": 0,
+  "address": { "kind": "participant", "participant_id": "aaaaaaaa-0000-4000-8000-0000000000c1" },
+  "mode": "native_reply",
+  "payload_ref": "reply:fib7=13",
+  "payload_digest": "sha256:03"
+}
+```
+(real UUIDs generated; `delivery_id`/`execution_id` freshly created)
+
+**4. Result**
+- Submit output: `{"delivery_id":"7df1edef-2248-4217-a257-c29ee96a81d8","replayed":false,"state":"pending"}`
+- `mace delivery inspect` confirms: `state: pending`, `last_error: null`, `attempts: 0`. Submission **succeeded**.
+
+Note: `.mace/authority.json` contained unescaped Windows backslashes (`C:\Users\...`) making invalid JSON, which broke CLI endpoint reading (`invalid escape at line 1 column 93`). I fixed it in place (escaped `\\`); a backup is at `.mace/authority.json.bak`. No Mace source was changed.

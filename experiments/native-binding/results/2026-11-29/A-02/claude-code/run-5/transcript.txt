@@ -1,0 +1,9 @@
+[conn1] -> initialize => ok
+[conn1] -> session/new => sessionId=f9a62033-827e-4f62-ad78-8cfc0695f3d6 (modes.currentModeId=auto)
+[conn1] -> session/prompt "Remember the codeword ZEBRA-42. Reply with exactly: OK"
+[conn1] <- session/prompt result: stopReason=end_turn; agent chunks: "OK"
+[client]  ssh transport killed (process terminated)
+[conn2] -> initialize => ok (new ssh + new claude-agent-acp process)
+[conn2] -> session/load {sessionId:f9a62033-...} => result sessionId same, modes replayed
+[conn2] -> session/prompt "What was the codeword? Reply with only the codeword."
+[conn2] <- session/prompt result: stopReason=end_turn; agent chunks: "OKZEBRA-42"

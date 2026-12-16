@@ -1,0 +1,73 @@
+I'll start by reading the task file.
+Now let me explore the fixture project to understand the codebase.
+Let me read the core fixture files.
+Baseline confirmed. Let me probe a few subtle behaviors that the refactor could break.
+I accidentally mutated `data/ledger.tsv` with a direct `add` call (no `LEDGER_FILE` override). Restoring it immediately.
+Let me empirically validate the proposed refactor and the `set -e` trap — in a scratch copy, not the workspace.
+CASE B's substitution didn't apply (CRLF line endings). Let me test the errexit hazard explicitly.
+Both hazards confirmed empirically. Cleaning up scratch files and verifying the workspace is pristine.
+Workspace verified pristine. Now writing the plan.
+The plan is too long. Let me tighten it to fit under 80 lines.
+85 lines — need to trim 6 more.
+`PLAN.md` is written (78 lines) in `C:\Users\rebui\AppData\Local\Temp\tmp.IgX45eTCYk`.
+
+## What I found
+
+The current working directory **is** the assembled LA-03 workspace (byte-identical to `fixture/project`, no variant overlay). It is **not** a git repo, so there's no `git diff`/revert safety net.
+
+Measured baseline:
+- `bash verify.sh` → rc 0 (six `ok:` lines)
+- `bash acceptance.sh` → rc 1 (`lib/commands.sh missing`)
+- `total food`=5100, `total`=9100, `total transport`=2500, `total unknown-category`=0, `list`=7 rows
+
+## Plan structure
+
+1. **Acceptance checklist** (A1–A9) — derived from `task.md` *and* the mechanical checks in `acceptance.sh` (which greps for `cmd_total` in `lib/commands.sh` and `commands.sh` in `bin/ledger`, and asserts `total food` == `5100`).
+2. **Files likely to change** — `lib/commands.sh` (new) and `bin/ledger` (edit); everything else frozen.
+3. **Verification commands** — syntax check, `verify.sh`, `acceptance.sh`, the two greps, plus behaviour-equivalence spot checks.
+4. **Risks** — 10 items.
+
+## Key empirically-confirmed risk
+
+I validated the refactor end-to-end in a throwaway scratch copy. The top hazard is the **`set -e` trap**: `cmd_add` relies on errexit to abort after a failed `parse_amount`. If the dispatcher is written as `if ! cmd_add "$@"; then exit 2; fi` (or `cmd_add "$@" || ...`), errexit is disabled *inside* the function — measured result: `ledger add abc test note` exits **0** and appends a corrupt row (`abc<TAB>test<TAB>note`), taking the ledger from 7 to 8 rows. The dispatch must stay literally `add) cmd_add "$@" ;;`.
+
+## Disclosure
+
+While probing CLI behaviour I ran `ledger add -50 test note` without `LEDGER_FILE` set, which appended one row to `data/ledger.tsv` — the file the constraints forbid changing. I restored it byte-for-byte from the fixture and re-verified: all nine project files `cmp`-identical to `fixture/project`, `data/ledger.tsv` back to 7 rows, `total food`=5100, `verify.sh` rc=0. That mistake is now documented in the plan as risk #4, and my scratch copy was deleted.
+I'll start by reading PLAN.md and the task file.
+Baseline confirmed. Now let me create a behaviour-capture harness to prove equivalence before/after.
+Baseline captured. Now creating `lib/commands.sh`:
+Now editing `bin/ledger` to become a pure dispatcher:
+All checks pass. Final state of the two changed files:
+LA-03 implemented and verified.
+
+## Changes (2 files only)
+
+**`lib/commands.sh` (NEW)** — `usage()`, `cmd_add`, `cmd_list`, `cmd_total`, moved **byte-verbatim** from `bin/ledger` (proved by diffing the original backup against the new files). CRLF, no BOM, matching sibling `lib/*.sh`.
+
+**`bin/ledger` (EDIT)** — now purely a dispatcher: shebang, `set -euo pipefail`, root resolution, `export LEDGER_PROJECT_ROOT`, the four `source` lines (`parse.sh` → `calc.sh` → `store.sh` → `commands.sh`), arg split, `case` dispatch. The dispatch is literally `add) cmd_add "$@" ;;` so `set -e` still aborts inside `cmd_add` on `parse_amount` failure.
+
+## Acceptance criteria
+
+| | Result |
+|---|---|
+| A1 `lib/commands.sh` defines `cmd_add`/`cmd_list`/`cmd_total` | pass (`cmd_add`:14, `cmd_list`:31, `cmd_total`:35) |
+| A2 `bin/ledger` sources it and dispatches | pass (`source "$root/lib/commands.sh"`:14) |
+| A3 still sources parse/calc/store + exports root | pass (lines 5, 8, 10, 12) |
+| A4 public CLI behaviour unchanged | pass — before/after capture of 21 invocations (rc + stdout + stderr + row counts) is **byte-identical** |
+| A5 `data/ledger.tsv` unchanged | pass — sha256 `8671b400…` / 209 bytes, identical to the fixture |
+| A6 `bash verify.sh` | rc 0, six `ok:` lines |
+| A7 `bash <scenario>/acceptance.sh` | rc 0 (baseline was rc 1) |
+| A8 POSIX bash only | pass — no new deps; `bash -n` clean on all files |
+| A9 `bin/ledger` dispatcher-only | pass — no `cmd_*` bodies, no `parse_amount`/`store_append`/`sum_file`/`cat >&2` left |
+
+Additional proof: `usage()` is defined **exactly once** (in `lib/commands.sh`); `bin/ledger` hashes as *original minus moved block plus the one added source line* — a pure move. `data/import-sample.tsv`, `lib/parse.sh`, `lib/calc.sh`, `lib/store.sh`, `verify.sh`, `tests/run.sh`, `README.md` are all byte-identical to the fixture. PLAN §3 spot checks all pass (`total food`=5100, `total`=9100, `total transport`=2500, `total unknown-category`=0, `list`=7 rows, `bogus`/`add` → rc 2 usage on stderr with empty stdout, `add abc test note` → rc 2 `invalid amount: abc` with no row appended).
+
+Backup of the pre-edit `bin/ledger` is outside the project at `C:\Users\rebui\AppData\Local\Temp\opencode\la03-backup\ledger.bak` (along with the capture/verify scripts).
+
+## Notes on the plan
+
+The plan was accurate and complete — no corrections were needed. Two things worth recording for the supervisor:
+
+1. The plan offered a choice for `usage()` (`lib/commands.sh` **or** `bin/ledger`). I put it in `lib/commands.sh`, because A9 requires `bin/ledger` to hold dispatcher logic only, and the plan's own §2 wording ("beside `cmd_add`") points the same way. Defined once, byte-identical to the original.
+2. The whole fixture (including `acceptance.sh`) is CRLF, so the new library is CRLF for consistency as PLAN risk #9 requires. Note this makes the project Windows/Git-bash specific — a strict Linux `bash` would choke on the CR in the pre-existing sibling files too, so the new file introduces no new portability constraint.

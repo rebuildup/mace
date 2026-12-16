@@ -1,0 +1,16 @@
+# A-02 claude-code: SSH-over-ACP remote execution spike (Issue #94)
+# Client: Windows 11, mace worktree, python3 subprocess driver
+# Remote: device-mac (macOS 27.2.0 arm64) via Tailscale SSH
+#
+# Remote launcher /tmp/acp-remote.sh on device-mac:
+#   exec /Users/rebui/.dotfiles/script/with-secrets sh -c \
+#     "export ANTHROPIC_BASE_URL=https://openrouter.ai/api \
+#      ANTHROPIC_AUTH_TOKEN=\"$OPENROUTER_API_KEY\" \
+#      ANTHROPIC_MODEL=nvidia/nemotron-3-ultra-550b-a55b:free \
+#      ANTHROPIC_SMALL_FAST_MODEL=... ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU}_MODEL=...; \
+#      exec /Users/rebui/.bun/bin/claude-agent-acp"
+#
+# Client command equivalent:
+#   ssh -o BatchMode=yes device-mac /tmp/acp-remote.sh
+#   then ACP JSONL over the SSH channel's stdio:
+#     -> initialize / session/new {cwd:/Users/rebui} / session/prompt

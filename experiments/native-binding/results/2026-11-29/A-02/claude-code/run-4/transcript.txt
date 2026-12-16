@@ -1,0 +1,21 @@
+[client] -> initialize {protocolVersion:1, clientCapabilities:{fs:false,terminal:false}}
+[agent]  <- initialize result: protocolVersion=1, agentInfo=@agentclientprotocol/claude-agent-acp 0.113.0,
+          loadSession=true, sessionCapabilities={additionalDirectories,close,delete,fork,list,options,resume,status,systemPrompt,title},
+          authMethods=[], _meta.steering.supported=true
+[agent]  <- NOTIF auth/status_update: state=authenticated (Claude subscription / OAuth token label — informational only)
+[client] -> session/new {cwd:"/Users/rebui", mcpServers:[]}
+[agent]  <- session/new result: sessionId=6e4d7607-b1c7-4c26-833d-32a82a22721e,
+          modes.currentModeId=auto (default/acceptEdits/plan/auto available)
+[client] -> session/prompt {sessionId:6e4d7607-..., prompt:[{type:text,text:"Reply with exactly: OK"}]}
+[agent]  <- session/prompt result: stopReason=end_turn,
+          usage={inputTokens:15028, outputTokens:36, totalTokens:15064},
+          _meta.quota.model_usage[0].model=nvidia/nemotron-3-ultra-550b-a55b:free
+
+# Negative control (same SSH transport, WITHOUT with-secrets env injection):
+[client] -> initialize / session/new / session/prompt
+[agent]  <- session/prompt error: {code:-32000, message:"Authentication required"}
+# Root cause confirmed separately: remote `claude -p` reports
+#   "Claude Code can't use your Claude subscription ... payment is past due"
+# => subscription OAuth on device-mac is expired (billing); provider-route
+#    credential injection via remote Infisical (with-secrets) is the working path.
+#    Credentials never leave the remote host.

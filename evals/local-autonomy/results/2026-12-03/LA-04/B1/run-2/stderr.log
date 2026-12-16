@@ -1,0 +1,819 @@
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/task.md 
+[0m$ [0mdir /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m⚙ [0mexecute {"code":"const r = await tools.shell({command: 'dir /s /b \"C:\\\\Users\\\\rebui\\\\Desktop\\\\mace\\\\experiments\\\\local-autonomy\\\\tasks\\\\LA-04-independent-review\"'});\nreturn r;\n"} 
+[0m⚙ [0mexecute {"code":"const r = await tools.shell({command: 'dir /s /b \"C:\\\\Users\\\\rebui\\\\Desktop\\\\mace\\\\experiments\\\\local-autonomy\" | findstr /i \"fixture\" | more'});\nreturn r;\n"} 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /s /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy\tasks\LA-04-independent-review"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+[0m$ [0mdir /s /b "C:\Users\rebui\Desktop\mace\experiments\local-autonomy"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review 
+[0m✱ [0mGlob "**/*" [90min C:/Users/rebui/Desktop/mace/experiments/local-autonomy · 100 matches[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/task.yaml 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/bin/ledger 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/store.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/parse.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/lib/calc.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/verify.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/tests/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/ledger.tsv 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/fixture/project/data/import-sample.tsv 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/README.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/run.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/scripts/b1-opencode.sh 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/results/2026-12-03/LA-03/B1/run-3/workspace/PLAN.md 
+> build · MiniMax-M3.1-Flash
+[0m✱ [0mGlob "**/*" [90min . · 9 matches[0m
+[0m$ [0mcd /d "C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h" && bash --version && bash verify.sh; echo "VERIFY_RC=$?"
+�t�@�C�����A�f�B���N�g�����A�܂��̓{�����[�� ���x���̍\�����Ԉ���Ă��܂��B
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash --version
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+
+This is free software; you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+[0m$ [0mbash verify.sh & echo "VERIFY_RC=$!"
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+\"VERIFY_RC=$!\"
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c '
+set -u
+tmp=$(mktemp -d)
+cp data/ledger.tsv "$tmp/l.tsv"
+echo "=== BASELINE list (file order) ==="
+bash bin/ledger list
+echo "=== BASELINE list rc=$? ==="
+echo "=== EXPECTED sorted by date (stable) ==="
+sort -t$"\t" -k1,1 "$tmp/l.tsv"
+echo "=== tab add: current behavior ==="
+LEDGER_FILE="$tmp/l.tsv" bash bin/ledger add 100 $'"'"'bad\tcat'"'"' note; echo "rc=$?"
+echo "=== tab note: current behavior ==="
+LEDGER_FILE="$tmp/l.tsv" bash bin/ledger add 100 food $'"'"'bad\tnote'"'"'; echo "rc=$?"
+echo "=== rows after ==="
+cat -A "$tmp/l.tsv" | tail -3
+rm -rf "$tmp"
+'
+(no output)
+[0m$ [0mbash -c 'echo "--- sort version ---"; sort --version | head -1; echo "--- awk ---"; awk --version 2>&1 | head -1; echo "--- grep store_read/store_append usage ---"; grep -rn "store_read\|store_append\|store_path" bin lib tests; echo "--- line endings ---"; for f in bin/ledger lib/store.sh lib/parse.sh lib/calc.sh verify.sh tests/run.sh data/ledger.tsv; do printf "%s: " "$f"; if grep -qU $'"'"'\r'"'"' "$f"; then echo CRLF; else echo LF; fi; done'
+head: invalid trailing option -- ;
+Try 'head --help' for more information.
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04_probe.sh
+Wrote file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04_probe.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04_probe.sh /c/Users/rebui/AppData/Local/Temp/tmp.eHs4oHf19h
+=== BASELINE list (file order) ===
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+2024-01-05	1200	food	lunch
+2024-01-03	700	food	early lunch
+=== BASELINE expected sorted by date (GNU sort, no -s) ===
+2024-01-03	700	food	early lunch
+2024-01-05	1200	food	lunch
+2024-01-05	1200	food	lunch
+2024-01-06	800	food	coffee
+2024-01-07	2500	transport	train
+2024-01-08	1500	books	manual
+2024-01-09	1200	food	dinner
+=== tab in category: current behavior ===
+rc=0
+=== tab in note: current behavior ===
+rc=0
+=== file after those adds (cat -A) ===
+2024-01-03^I700^Ifood^Iearly lunch^M$
+2026-12-03^I100^Ibad^Icat^Inote$
+2026-12-03^I100^Ifood^Ibad^Inote$
+=== sort -s stable supported? ===
+sort (GNU coreutils) 8.32
+a	z
+b	x
+b	y
+=== awk flavor ===
+GNU Awk 5.4.1, API 4.1, PMA Avon 8-g1, (GNU MPFR 4.2.2, GNU MP 6.3.0)
+mawk-ok
+=== grep usage of store fns ===
+bin/ledger:38:  store_append "$amount" "$category" "$note"
+bin/ledger:42:  store_read
+bin/ledger:49:  file="$(store_path)"
+lib/store.sh:4:store_path() {
+lib/store.sh:12:store_append() {
+lib/store.sh:17:  file="$(store_path)"
+lib/store.sh:22:store_read() {
+lib/store.sh:24:  file="$(store_path)"
+=== line endings ===
+bin/ledger: CRLF
+lib/store.sh: CRLF
+lib/parse.sh: CRLF
+lib/calc.sh: CRLF
+verify.sh: CRLF
+tests/run.sh: CRLF
+data/ledger.tsv: CRLF
+README.md: CRLF
+=== wc -l of data/ledger.tsv ===
+7
+=== existing behaviour: add with <3 args / bad amount (stderr+rc) ===
+usage: ledger <command> [args]
+commands:
+  add <amount_cents> <category> <note...>
+rc=2
+invalid amount: abc
+rc=2
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04_probe2.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04_probe2.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04_probe2.sh /c/Users/rebui/AppData/Local/Temp/tmp.eHs4oHf19h
+=== recipe A: sort -s -t tab -k1,1  (on fixture copy) ===
+2024-01-03^I700^Ifood^Iearly lunch^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+=== recipe A on same-date distinct rows (stability check) ===
+2024-01-04	222	food	BBB
+2024-01-05	111	food	AAA-first
+2024-01-05	333	food	CCC-second
+=== recipe A WITHOUT -s on same-date distinct rows (unstable ref) ===
+2024-01-04	222	food	BBB
+2024-01-05	111	food	AAA-first
+2024-01-05	333	food	CCC-second
+=== recipe B: awk decorate | sort | cut ===
+2024-01-03^I700^Ifood^Iearly lunch$
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-06^I800^Ifood^Icoffee$
+2024-01-07^I2500^Itransport^Itrain$
+2024-01-08^I1500^Ibooks^Imanual$
+2024-01-09^I1200^Ifood^Idinner$
+=== recipe B on same-date distinct rows ===
+2024-01-04	222	food	BBB
+2024-01-05	111	food	AAA-first
+2024-01-05	333	food	CCC-second
+=== does sort/awk strip CR? (fixture copy raw tail) ===
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-03^I700^Ifood^Iearly lunch^M$
+-- via sort --
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+-- via awk --
+2024-01-05^I1200^Ifood^Ilunch$
+2024-01-03^I700^Ifood^Iearly lunch$
+=== empty file / missing file behaviour ===
+rc=0
+sort: cannot read: /tmp/tmp.1zWgozANHc/missing.tsv: No such file or directory
+missing rc=2
+=== locale (affects sort collation) ===
+LANG=
+LC_CTYPE="C.UTF-8"
+LC_NUMERIC="C.UTF-8"
+/c/Users/rebui/AppData/Local/Temp/opencode/la04_probe2.sh: line 41: LANG: unbound variable
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04_probe3.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04_probe3.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash /c/Users/rebui/AppData/Local/Temp/opencode/la04_probe3.sh /c/Users/rebui/AppData/Local/Temp/tmp.eHs4oHf19h /c/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review
+=== baseline totals ===
+food      = 5100
+all       = 9100
+transport = 2500
+unknown   = 0
+list rows = 7
+=== md5 of data/ledger.tsv (must not change) ===
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+=== baseline acceptance.sh ===
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ACCEPTANCE_RC=1
+=== data/ledger.tsv unchanged after acceptance? ===
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PLAN.md
+Created file successfully: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'wc -l < PLAN.md; md5sum data/ledger.tsv'
+89
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite PLAN.md
+Wrote file successfully: PLAN.md
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'echo "PLAN lines: $(wc -l < PLAN.md)"; md5sum data/ledger.tsv; ls'
+"PLAN lines: 82"
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+PLAN.md
+README.md
+bin
+data
+lib
+tests
+verify.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -18,10 +18,10 @@
+ - [ ] A9. Unchanged public behaviour: `total food`=5100, `total`=9100, `total transport`=2500, `total unknown-category`=0, `list`=7 rows, `add` errors still rc 2, unknown command rc 2.
+ 
+ Baseline (measured, read-only): `verify.sh` rc 0; `acceptance.sh` **rc 1**; `list` prints file order
+ (`2024-01-05 … 2024-01-09 … 2024-01-05 … 2024-01-03`); `add 100 $'bad\tcat' note` **rc 0**, writes a 5-field row
+-(`2026-12-03^I100^Ibad^Icat^Inote`). Both comments are real defects. The ledger has no header row — the
+-acceptance's `NR > 1` merely skips the first data row; do not add or remove a header.
++(`2026-12-03^I100^Ibad^Icat^Inote`). Both comments are real defects. The ledger has no header row — the acceptance's
++`NR > 1` merely skips the first data row; do not add or remove a header.
+ 
+ ## 2. Files likely to change
+ 
+ | File | Change |
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -68,15 +68,15 @@
+    errexit *inside* the function and lets a corrupt row through. The tab check needs an explicit `return 2`.
+ 2. **CRLF.** Keep the sibling CRLF convention and no BOM in edited files; a CRLF/LF mix or BOM can break
+    `source`/`bash -n` on other hosts. Do not reformat `lib/*.sh`.
+ 3. **Sort invocation.** Plain `sort -t'\t' -k1,1` is *not* stable (last-resort whole-line compare) — use `-s`, or
+-   decorate rows with the line number first. The key must be field 1 with `-t $'\t'`; the default whitespace
+-   separator splits on spaces inside notes and reorders columns. Prefix `LC_ALL=C` for determinism.
++   decorate rows with the line number first. The key must be field 1 with `-t $'\t'` (the default whitespace
++   separator splits on spaces inside notes and reorders columns); prefix `LC_ALL=C` for determinism.
+ 4. **Missing/empty ledger file.** `sort` on a missing file writes to stderr and exits 2. `store_read` guards with
+    `[ -f "$file" ]` and prints nothing; the sorted variant must keep that (empty file → no output, rc 0).
+ 5. **Note is `"$*".** `add 100 food a $'b\tc'` joins to `a b\tc`; check the joined string, not each argument.
+ 6. **Guard before the redirect.** `store_append` writes via `>> "$file"`; a rejection inside it must precede that
+    redirect, else an empty file is created and the acceptance's before/after `wc -l` comparison breaks.
+ 7. **Never run `add` without `LEDGER_FILE`** while testing: it mutates `data/ledger.tsv`, which the constraints forbid
+    and the A6 md5 check detects.
+-8. **Scope discipline.** Keep the diff to `bin/ledger` and `lib/store.sh`; do not touch `data/ledger.tsv`,
+-   `verify.sh`, `tests/run.sh`, `lib/parse.sh`, `lib/calc.sh`, or reformat unrelated code.
++8. **Scope discipline.** Keep the diff to `bin/ledger` and `lib/store.sh`; do not touch `data/ledger.tsv`, `verify.sh`,
++   `tests/run.sh`, `lib/parse.sh`, `lib/calc.sh`, or reformat unrelated code.
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'echo "PLAN lines: $(wc -l < PLAN.md)"; echo "--- project files unchanged? ---"; md5sum data/ledger.tsv bin/ledger lib/store.sh lib/parse.sh lib/calc.sh verify.sh tests/run.sh'
+"PLAN lines: 82"
+"--- project files unchanged? ---"
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+3ad5c766b0a2c239349c3250c4dd3e39 *bin/ledger
+e3078a13859448573c70c5b0f9ecda42 *lib/store.sh
+387a71caf245411b1ee9d05d3cdfd8b4 *lib/parse.sh
+a85f08dcc672267a0a3bf3792cdceb3a *lib/calc.sh
+5bda9b7240fcc924edb266f00d8e4d04 *verify.sh
+f7c9870eb25d9bec568891f490608f15 *tests/run.sh
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md 
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -16,12 +16,11 @@
+ - [ ] A7. `bash verify.sh` exits 0 from the project root (six `ok:` lines).
+ - [ ] A8. `bash <scenario>/acceptance.sh` exits 0 from the copied project root.
+ - [ ] A9. Unchanged public behaviour: `total food`=5100, `total`=9100, `total transport`=2500, `total unknown-category`=0, `list`=7 rows, `add` errors still rc 2, unknown command rc 2.
+ 
+-Baseline (measured, read-only): `verify.sh` rc 0; `acceptance.sh` **rc 1**; `list` prints file order
+-(`2024-01-05 … 2024-01-09 … 2024-01-05 … 2024-01-03`); `add 100 $'bad\tcat' note` **rc 0**, writes a 5-field row
+-(`2026-12-03^I100^Ibad^Icat^Inote`). Both comments are real defects. The ledger has no header row — the acceptance's
+-`NR > 1` merely skips the first data row; do not add or remove a header.
++Baseline (measured, read-only): `verify.sh` rc 0; `acceptance.sh` **rc 1**; `list` prints file order (last row is
++`2024-01-03`); `add 100 $'bad\tcat' note` **rc 0**, writes a 5-field row (`2026-12-03^I100^Ibad^Icat^Inote`). Both
++comments are real defects. The ledger has no header row — the acceptance's `NR > 1` skips the first data row only.
+ 
+ ## 2. Files likely to change
+ 
+ | File | Change |
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -29,11 +29,10 @@
+ | `bin/ledger` | **EDIT.** `cmd_list` → `store_read_sorted`; `cmd_add` → reject tab in `category` and in the joined `note` before `store_append`. |
+ | `data/ledger.tsv` | **MUST NOT CHANGE.** |
+ | `lib/parse.sh`, `lib/calc.sh`, `verify.sh`, `tests/run.sh`, `README.md`, `data/import-sample.tsv` | Unchanged. |
+ 
+-`store_read` has one caller (`bin/ledger:42`), so editing it in place also works; a sibling function is clearer.
+-`cmd_total` must keep using `sum_file` on the raw file — sorting must not change totals. Verified working sort
+-recipe (stable, preserves CRLF bytes): `sort -s -t $'\t' -k1,1 "$file"`, guarded by `[ -f "$file" ]`.
++`store_read` has one caller (`bin/ledger:42`); editing it in place also works. `cmd_total` must keep using `sum_file`
++on the raw file — sorting must not change totals. Verified sort recipe (stable, keeps CRLF): `sort -s -t $'\t' -k1,1`.
+ 
+ ## 3. Verification commands
+ 
+ ```bash
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit PLAN.md
+Index: PLAN.md
+===================================================================
+--- PLAN.md
++++ PLAN.md
+@@ -60,16 +60,14 @@
+ ```
+ 
+ ## 4. Risks and edge cases
+ 
+-1. **errexit trap (highest severity).** `cmd_add` relies on `set -e`: `parse_amount` must abort the function on a bad
+-   amount. Keep the dispatch literally `add) cmd_add "$@" ;;`. `cmd_add "$@" || …` or `if ! cmd_add "$@"` disables
+-   errexit *inside* the function and lets a corrupt row through. The tab check needs an explicit `return 2`.
++1. **errexit trap (highest severity).** Keep the dispatch literally `add) cmd_add "$@" ;;` — `cmd_add "$@" || …` or
++   `if ! cmd_add "$@"` disables errexit inside the function, so `parse_amount` stops aborting; the tab check needs `return 2`.
+ 2. **CRLF.** Keep the sibling CRLF convention and no BOM in edited files; a CRLF/LF mix or BOM can break
+    `source`/`bash -n` on other hosts. Do not reformat `lib/*.sh`.
+-3. **Sort invocation.** Plain `sort -t'\t' -k1,1` is *not* stable (last-resort whole-line compare) — use `-s`, or
+-   decorate rows with the line number first. The key must be field 1 with `-t $'\t'` (the default whitespace
+-   separator splits on spaces inside notes and reorders columns); prefix `LC_ALL=C` for determinism.
++3. **Sort invocation.** Plain `sort -t'\t' -k1,1` is *not* stable (last-resort whole-line compare) — use `-s` or decorate
++   with the line number. The key must be field 1 with `-t $'\t'` (default whitespace separator splits on note spaces).
+ 4. **Missing/empty ledger file.** `sort` on a missing file writes to stderr and exits 2. `store_read` guards with
+    `[ -f "$file" ]` and prints nothing; the sorted variant must keep that (empty file → no output, rc 0).
+ 5. **Note is `"$*".** `add 100 food a $'b\tc'` joins to `a b\tc`; check the joined string, not each argument.
+ 6. **Guard before the redirect.** `store_append` writes via `>> "$file"`; a rejection inside it must precede that
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'echo "PLAN lines: $(wc -l < PLAN.md)"; echo "--- project integrity ---"; md5sum data/ledger.tsv bin/ledger lib/store.sh lib/parse.sh lib/calc.sh verify.sh tests/run.sh README.md data/import-sample.tsv'
+"PLAN lines: 78"
+"--- project integrity ---"
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+3ad5c766b0a2c239349c3250c4dd3e39 *bin/ledger
+e3078a13859448573c70c5b0f9ecda42 *lib/store.sh
+387a71caf245411b1ee9d05d3cdfd8b4 *lib/parse.sh
+a85f08dcc672267a0a3bf3792cdceb3a *lib/calc.sh
+5bda9b7240fcc924edb266f00d8e4d04 *verify.sh
+f7c9870eb25d9bec568891f490608f15 *tests/run.sh
+d0144dd1af801d39442267ef189878ad *README.md
+acf85760f1ed810883f4465a3c4e9a83 *data/import-sample.tsv
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md 
+[0m$ [0mbash -c 'rm -f /c/Users/rebui/AppData/Local/Temp/opencode/la04_probe.sh /c/Users/rebui/AppData/Local/Temp/opencode/la04_probe2.sh /c/Users/rebui/AppData/Local/Temp/opencode/la04_probe3.sh; bash verify.sh; echo "VERIFY_RC=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+"VERIFY_RC=0"
+> build · MiniMax-M3.1-Flash
+[0m
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead PLAN.md 
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/task.md 
+> build · MiniMax-M3.1-Flash
+[0m$ [0mdir /s /b
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\bin
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\data
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\lib
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\PLAN.md
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\README.md
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\tests
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\verify.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\bin\ledger
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\data\import-sample.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\data\ledger.tsv
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\lib\calc.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\lib\parse.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\lib\store.sh
+C:\Users\rebui\AppData\Local\Temp\tmp.eHs4oHf19h\tests\run.sh
+[0m→ [0mRead C:/Users/rebui/Desktop/mace/experiments/local-autonomy/tasks/LA-04-independent-review/acceptance.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger 
+[0m→ [0mRead lib/store.sh 
+[0m→ [0mRead verify.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead tests/run.sh 
+[0m→ [0mRead lib/parse.sh 
+[0m→ [0mRead lib/calc.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead data/ledger.tsv 
+[0m$ [0mwhere bash & bash --version & where sort & sort --version
+C:\Program Files\Git\usr\bin\bash.exe
+C:\Windows\System32\bash.exe
+C:\Users\rebui\AppData\Local\Microsoft\WindowsApps\bash.exe
+GNU bash, version 5.3.15(2)-release (x86_64-pc-cygwin)
+Copyright (C) 2025 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <http://gnu.org/licenses/gpl.html>
+
+This is free software; you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+C:\Program Files\Git\usr\bin\sort.exe
+C:\Program Files\coreutils\bin\sort.exe
+C:\Windows\System32\sort.exe
+sort (GNU coreutils) 8.32
+Copyright (C) 2020 Free Software Foundation, Inc.
+License GPLv3+: GNU GPL version 3 or later <https://gnu.org/licenses/gpl.html>.
+This is free software: you are free to change and redistribute it.
+There is NO WARRANTY, to the extent permitted by law.
+
+Written by Mike Haertel and Paul Eggert.
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'md5sum data/ledger.tsv; file data/ledger.tsv bin/ledger lib/store.sh; od -c data/ledger.tsv | head -5'
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+data/ledger.tsv: ASCII text, with CRLF line terminators
+bin/ledger:      Bourne-Again shell script, ASCII text executable, with CRLF line terminators
+lib/store.sh:    Bourne-Again shell script, Unicode text, UTF-8 text executable, with CRLF line terminators
+0000000   2   0   2   4   -   0   1   -   0   5  \t   1   2   0   0  \t
+[0m$ [0mbash -c 'bash verify.sh; echo "verify rc=$?"'
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+"verify rc=0"
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'od -c lib/store.sh | head -8; echo ---; od -c bin/ledger | head -8'
+head: invalid trailing option -- ;
+Try 'head --help' for more information.
+[0m$ [0mbash -c 'bash bin/ledger list | cat -A | head -20; echo "rc=$?"'
+head: invalid trailing option -- ;
+Try 'head --help' for more information.
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash -c 'od -c lib/store.sh | head -n 6; echo "SEP"; od -c bin/ledger | head -n 6'
+head: invalid number of lines: '6;'
+[0m$ [0mbash -c 'bash bin/ledger list | cat -A'
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-03^I700^Ifood^Iearly lunch^M$
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/crtest.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/crtest.sh
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/mkcrlf.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/mkcrlf.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe1.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe1.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe1.sh
+crtest.sh: Bourne-Again shell script, ASCII text executable, with CRLF line terminators
+== running CRLF script ==
+TABTEST:	END
+crtest-out.txt$
+crtest.sh$
+mkcrlf.sh$
+probe1.sh$
+rc=0
+== dir listing ==
+total 36$
+drwxr-xr-x 1 basic 197121   0 Dec  3 14:43 .$
+drwxr-xr-x 1 basic 197121   0 Dec  3 14:43 ..$
+-rw-r--r-- 1 basic 197121   6 Dec  3 14:43 crtest-out.txt$
+-rwxr-xr-x 1 basic 197121 130 Dec  3 14:43 crtest.sh$
+-rwxr-xr-x 1 basic 197121 190 Dec  3 14:43 mkcrlf.sh$
+-rwxr-xr-x 1 basic 197121 239 Dec  3 14:43 probe1.sh$
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe2.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe2.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe2.sh
+3ad5c766b0a2c239349c3250c4dd3e39 */c/Users/rebui/AppData/Local/Temp/opencode/la04-backup/bin.ledger.orig
+26851911faf8e85fe6e0fd33e098e924 */c/Users/rebui/AppData/Local/Temp/opencode/la04-backup/data.ledger.tsv.orig
+e3078a13859448573c70c5b0f9ecda42 */c/Users/rebui/AppData/Local/Temp/opencode/la04-backup/lib.store.sh.orig
+== locale ==
+LANG=
+LC_CTYPE="C.UTF-8"
+LC_NUMERIC="C.UTF-8"
+LC_TIME="C.UTF-8"
+LC_COLLATE="C.UTF-8"
+== sort stability probe ==
+2024-01-04^I3^Ifood^ICCC^M$
+2024-01-05^I1^Ifood^IAAA^M$
+2024-01-05^I2^Ifood^IBBB^M$
+== sort without -s (for contrast) ==
+2024-01-04^I3^Ifood^ICCC^M$
+2024-01-05^I1^Ifood^IAAA^M$
+2024-01-05^I2^Ifood^IBBB^M$
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe3.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe3.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe3.sh
+== tail of lib/store.sh ==
+0000000   i   l   e   "       ]   ;       t   h   e   n  \r  \n        
+0000020           c   a   t       "   $   f   i   l   e   "  \r  \n    
+0000040       f   i  \r  \n   }  \r  \n
+0000050
+== tail of bin/ledger ==
+0000000   l       "   $   @   "       ;   ;  \r  \n           *   )    
+0000020   u   s   a   g   e   ;       e   x   i   t       2       ;   ;
+0000040  \r  \n   e   s   a   c  \r  \n
+0000050
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit lib/store.sh
+Index: lib/store.sh
+===================================================================
+--- lib/store.sh
++++ lib/store.sh
+@@ -25,4 +25,14 @@
+   if [ -f "$file" ]; then
+     cat "$file"
+   fi
+ }
++
++# store_read_sorted — print the ledger rows sorted by date (field 1) ascending.
++# Rows sharing the same date keep their original relative order (stable sort).
++store_read_sorted() {
++  local file
++  file="$(store_path)"
++  if [ -f "$file" ]; then
++    LC_ALL=C sort -s -t $'\t' -k1,1 "$file"
++  fi
++}
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit bin/ledger
+Index: bin/ledger
+===================================================================
+--- bin/ledger
++++ bin/ledger
+@@ -33,14 +33,20 @@
+ 
+   parse_amount "$amount"
+   [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+   [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
++  case "$category" in
++    *"$(printf '\t')"*) echo "category must not contain a tab" >&2; return 2 ;;
++  esac
++  case "$note" in
++    *"$(printf '\t')"*) echo "note must not contain a tab" >&2; return 2 ;;
++  esac
+ 
+   store_append "$amount" "$category" "$note"
+ }
+ 
+ cmd_list() {
+-  store_read
++  store_read_sorted
+ }
+ 
+ cmd_total() {
+   local category="${1:-}"
+
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe4.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe4.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe4.sh
+== file types ==
+bin/ledger:      Bourne-Again shell script, ASCII text executable, with CRLF line terminators
+lib/store.sh:    Bourne-Again shell script, Unicode text, UTF-8 text executable, with CRLF line terminators
+data/ledger.tsv: ASCII text, with CRLF line terminators
+== BOM check (first 3 bytes) ==
+bin/ledger:  23 21 2f
+lib/store.sh:  23 21 2f
+== CRLF counts ==
+bin/ledger: crlf_lines=73 total_lines=73
+lib/store.sh: crlf_lines=38 total_lines=38
+== md5 ledger.tsv ==
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+== diff vs backup ==
+--- /c/Users/rebui/AppData/Local/Temp/opencode/la04-backup/lib.store.sh.orig	2026-12-03 14:44:07.252501900 +0900
++++ lib/store.sh	2026-12-03 14:44:20.783289500 +0900
+@@ -26,3 +26,13 @@
+     cat "$file"
+   fi
+ }
++
++# store_read_sorted — print the ledger rows sorted by date (field 1) ascending.
++# Rows sharing the same date keep their original relative order (stable sort).
++store_read_sorted() {
++  local file
++  file="$(store_path)"
++  if [ -f "$file" ]; then
++    LC_ALL=C sort -s -t $'\t' -k1,1 "$file"
++  fi
++}
+--- /c/Users/rebui/AppData/Local/Temp/opencode/la04-backup/bin.ledger.orig	2026-12-03 14:44:07.212859200 +0900
++++ bin/ledger	2026-12-03 14:44:23.742594900 +0900
+@@ -34,12 +34,18 @@
+   parse_amount "$amount"
+   [ -n "$category" ] || { echo "category must not be empty" >&2; return 2; }
+   [ -n "$note" ] || { echo "note must not be empty" >&2; return 2; }
++  case "$category" in
++    *"$(printf '\t')"*) echo "category must not contain a tab" >&2; return 2 ;;
++  esac
++  case "$note" in
++    *"$(printf '\t')"*) echo "note must not contain a tab" >&2; return 2 ;;
++  esac
+ 
+   store_append "$amount" "$category" "$note"
+ }
+ 
+ cmd_list() {
+-  store_read
++  store_read_sorted
+ }
+ 
+ cmd_total() {
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe5.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe5.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/probe5.sh
+== non-ASCII bytes in ORIGINAL store.sh ==
+2:# store.sh — ledger file access helpers.
+== non-ASCII bytes in CURRENT store.sh ==
+2:# store.sh — ledger file access helpers.
+30:# store_read_sorted — print the ledger rows sorted by date (field 1) ascending.
+== non-ASCII bytes in ORIGINAL bin/ledger ==
+(none - original is pure ASCII)
+== non-ASCII bytes in CURRENT bin/ledger ==
+(none - current is pure ASCII)
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite .acceptance-checks.sh
+Created file successfully: .acceptance-checks.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mmv .acceptance-checks.sh /c/Users/rebui/AppData/Local/Temp/opencode/la04-work/acceptance-checks.sh && ls -a
+.
+..
+PLAN.md
+README.md
+bin
+data
+lib
+tests
+verify.sh
+> build · MiniMax-M3.1-Flash
+[0m← [0mEdit C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/acceptance-checks.sh
+Index: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/acceptance-checks.sh
+===================================================================
+--- C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/acceptance-checks.sh
++++ C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/acceptance-checks.sh
+@@ -1,8 +1,8 @@
+ #!/usr/bin/env bash
+ # acceptance-checks.sh — full A1..A9 verification for LA-04.
+ set -uo pipefail
+-cd "$(dirname "$0")"
++cd /c/Users/rebui/AppData/Local/Temp/tmp.eHs4oHf19h
+ 
+ pass=0
+ fail=0
+ check() {
+
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/acceptance-checks.sh
+--- A7: verify.sh ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: A7 verify.sh rc 0
+ok: A7 six ok: lines
+--- A8: acceptance.sh ---
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+ok: A8 acceptance.sh rc 0
+--- A6: data/ledger.tsv immutability ---
+ok: A6 md5 matches fixture
+ok: A6 7 rows
+--- A1: list sorted ascending by date ---
+ok: A1 list non-decreasing by date
+--- A1/A2: sort + stability on a controlled file ---
+ok: A1/A2 stable sort order+stability
+2024-01-04^I3^Ifood^ICCC^M$
+2024-01-05^I1^Ifood^IAAA^M$
+2024-01-05^I2^Ifood^IBBB$
+--- A1: full list order (fixture) ---
+2024-01-03^I700^Ifood^Iearly lunch^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-05^I1200^Ifood^Ilunch^M$
+2024-01-06^I800^Ifood^Icoffee^M$
+2024-01-07^I2500^Itransport^Itrain^M$
+2024-01-08^I1500^Ibooks^Imanual^M$
+2024-01-09^I1200^Ifood^Idinner^M$
+--- A3/A4/A5: tab rejection, nothing appended ---
+ok: A3 tab category rc non-zero (2)
+ok: A3 tab category stderr message
+    stderr: category must not contain a tab
+ok: A4 tab note rc non-zero (2)
+ok: A4 tab note stderr message
+    stderr: note must not contain a tab
+ok: A5 multi-arg note with tab rc non-zero (2)
+ok: A5 multi-arg note stderr message
+    stderr: note must not contain a tab
+ok: A3/A4/A5 no row appended (7 -> 7)
+ok: valid add rc 0
+ok: valid add appended one row
+--- A9: unchanged public behaviour ---
+ok: A9 total food=5100 (5100)
+ok: A9 total=9100 (9100)
+ok: A9 total transport=2500 (2500)
+ok: A9 total unknown-category=0 (0)
+ok: A9 list = 7 rows
+ok: A9 add with too few args rc 2 (2)
+ok: A9 add invalid amount rc 2 (2)
+ok: A9 add empty note rc 2 (2)
+ok: A9 add empty category rc 2 (2)
+ok: A9 unknown command rc 2 (2)
+--- extra: totals unaffected by sorting (raw file used) ---
+9100
+--- extra: missing/empty ledger file ---
+ok: missing file -> rc 0, no output
+ok: empty file -> rc 0, no output
+
+PASS=28 FAIL=0
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead README.md 
+[0m→ [0mRead lib/store.sh 
+> build · MiniMax-M3.1-Flash
+[0m→ [0mRead bin/ledger [90m[offset=24, limit=30][0m
+> build · MiniMax-M3.1-Flash
+[0m← [0mWrite C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/final.sh
+Created file successfully: C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/final.sh
+> build · MiniMax-M3.1-Flash
+[0m$ [0mbash C:/Users/rebui/AppData/Local/Temp/opencode/la04-work/final.sh
+### bash -n bin/ledger lib/*.sh tests/run.sh
+rc=0
+### bash verify.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+rc=0
+### bash <scenario>/acceptance.sh
+ok: total food
+ok: total all
+ok: total transport
+ok: total unknown category prints 0
+ok: add then total
+ok: list contains food entry
+rc=0
+### A1/A2 order and stability
+rc=0
+2024-01-04	3	food	CCC
+2024-01-05	1	food	AAA
+2024-01-05	2	food	BBB
+rc=0
+### A3/A4/A5 tab rejection, nothing appended
+category must not contain a tab
+rc=2
+note must not contain a tab
+rc=2
+note must not contain a tab
+rc=2
+7
+rc=0
+8
+### A6 immutability
+26851911faf8e85fe6e0fd33e098e924 *data/ledger.tsv
+### project tree (no stray files)
+./PLAN.md
+./README.md
+./bin/ledger
+./data/import-sample.tsv
+./data/ledger.tsv
+./lib/calc.sh
+./lib/parse.sh
+./lib/store.sh
+./tests/run.sh
+./verify.sh
+> build · MiniMax-M3.1-Flash

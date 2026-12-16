@@ -20,6 +20,7 @@ mod govern;
 mod governance;
 mod hook;
 mod launch;
+mod mcp;
 mod plugin;
 mod service;
 mod transfer;
@@ -80,6 +81,11 @@ enum Command {
         #[command(subcommand)]
         cmd: EvidenceCmd,
     },
+    /// Execution state inspection (Unknown means unverified, never guessed).
+    Execution {
+        #[command(subcommand)]
+        cmd: ExecutionCmd,
+    },
     /// Native session bindings (resume linkage).
     Session {
         #[command(subcommand)]
@@ -97,6 +103,9 @@ enum Command {
         #[command(subcommand)]
         cmd: plugin::PluginCmd,
     },
+    /// MCP stdio server exposing Mace coordination tools to MCP-capable
+    /// harnesses (claude-code `.mcp.json`, codex MCP config) (#158).
+    Mcp,
     /// Binding-side watcher: long-poll deliveries per participant→session
     /// binding and dispatch a wake command on arrival (#216).
     Watch {
@@ -262,6 +271,9 @@ enum GoalCmd {
         /// Explicit objective anchor JSON (overrides the derived anchor).
         #[arg(long)]
         anchor: Option<String>,
+        /// Verification policy JSON ({max_consecutive_failures, verifiers:[{acceptance_ref, verifier_id, artifact_ref?, commit_oid?}]}).
+        #[arg(long)]
+        verification_policy: Option<String>,
         /// Skip the initial goal-brief delivery to the bearer.
         #[arg(long)]
         no_brief: bool,
@@ -306,6 +318,25 @@ enum AuthorityCmd {
         /// Endpoint file path.
         #[arg(long)]
         endpoint: Option<PathBuf>,
+        /// Fixed loopback port (default: ephemeral). Pinning a port keeps
+        /// endpoint copies valid across authority restarts (#170).
+        #[arg(long)]
+        port: Option<u16>,
+        /// Advisory runner kind for `admin.marker.advise` (M1-10):
+        /// `claude-code` or `opencode`; absent means deterministic fallback only.
+        #[arg(long)]
+        advisory_runner: Option<String>,
+        /// Program for the advisory runner (default: `claude`; pass
+        /// `--advisory-program opencode` with `--advisory-runner opencode`).
+        #[arg(long, default_value = "claude")]
+        advisory_program: String,
+        /// Extra leading args for the advisory program (e.g. a credential
+        /// wrapper route), placed before the binding-owned run flags.
+        #[arg(long = "advisory-arg")]
+        advisory_args: Vec<String>,
+        /// Working directory for advisory sessions (default: current dir).
+        #[arg(long)]
+        advisory_cwd: Option<PathBuf>,
     },
     /// Report authority endpoint status (running pid/port or stopped reason).
     Status,
@@ -335,6 +366,9 @@ enum MarkerCmd {
         /// Objective anchor JSON ({source_kind, source_ref, revision, content_digest, acceptance_refs}).
         #[arg(long)]
         anchor: Option<String>,
+        /// Verification policy JSON ({max_consecutive_failures, verifiers:[{acceptance_ref, verifier_id, artifact_ref?, commit_oid?}]}).
+        #[arg(long)]
+        verification_policy: Option<String>,
     },
     /// Inspect a marker.
     Inspect { marker_id: String },
@@ -366,6 +400,27 @@ enum MarkerCmd {
         /// New bearer execution UUID.
         #[arg(long)]
         bearer: String,
+    },
+    /// Run the deterministic mandatory-policy evaluation (read-only;
+    /// reports the decision and reason, e.g. Blocked cause).
+    Evaluate {
+        marker_id: String,
+        /// Assert an external reevaluation trigger the store cannot see.
+        #[arg(long)]
+        forced: bool,
+    },
+    /// Run one advisory cycle (TD 10). Without --apply this is read-only
+    /// and reports the proposal or deterministic fallback.
+    Advise {
+        marker_id: String,
+        /// Advisory trigger: consecutive_term_cap|
+        /// consecutive_verification_failures|trusted_notification|
+        /// finish_request|undecidable (default: undecidable).
+        #[arg(long, default_value = "undecidable")]
+        trigger: String,
+        /// Commit the outcome's marker event through the CAS-guarded path.
+        #[arg(long)]
+        apply: bool,
     },
 }
 
@@ -547,6 +602,15 @@ enum EvidenceCmd {
 }
 
 #[derive(Subcommand)]
+enum ExecutionCmd {
+    /// Inspect execution state; `unknown` means unverified, never guessed.
+    Inspect {
+        /// Execution UUID.
+        execution_id: String,
+    },
+}
+
+#[derive(Subcommand)]
 enum SessionCmd {
     /// Reserve a native session binding for an execution (resume linkage).
     Bind {
@@ -659,6 +723,13 @@ fn touch_liveness(ep: &Path, method: &str, params: &Value) {
 
 pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitCode> {
     let req = JsonRpcRequest::new(method, params.clone());
+    // TD 12.3: state-changing methods are journaled by operation_id; mint
+    // one per invocation so transport retries replay instead of duplicating.
+    let req = if mace_runtime::authority::requires_operation_id(method) {
+        req.with_operation(mace_core::ids::OperationId::new())
+    } else {
+        req
+    };
     // Long-poll methods need a client read timeout beyond the server wait.
     let read_timeout = if method == methods::method::DELIVERY_AWAIT {
         let wait_ms = params
@@ -670,7 +741,7 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
     } else {
         std::time::Duration::from_secs(30)
     };
-    match net::rpc_timeout(ep, &req, read_timeout) {
+    match net::rpc_failover(ep, &req, read_timeout) {
         Ok(v) => {
             touch_liveness(ep, method, &params);
             Ok(v)
@@ -679,7 +750,7 @@ pub(crate) fn rpc(ep: &Path, method: &str, params: Value) -> Result<Value, ExitC
             // Authority not running: try one on-demand spawn, then retry.
             if matches!(&e, net::RpcError::Connect(_)) && !daemon::autostart_disabled() {
                 let _ = daemon::ensure(ep, daemon::READY_TIMEOUT);
-                if let Ok(v) = net::rpc_timeout(ep, &req, read_timeout) {
+                if let Ok(v) = net::rpc_failover(ep, &req, read_timeout) {
                     touch_liveness(ep, method, &params);
                     return Ok(v);
                 }
@@ -1537,6 +1608,30 @@ fn main() -> ExitCode {
                 Err(c) => c,
             }
         }
+        Command::Execution { cmd } => match cmd {
+            ExecutionCmd::Inspect { execution_id } => {
+                let id: ExecutionId = match execution_id.parse() {
+                    Ok(id) => id,
+                    Err(e) => {
+                        eprintln!("error: invalid execution UUID: {e}");
+                        return ExitCode::from(2);
+                    }
+                };
+                match rpc(
+                    &ep,
+                    methods::method::EXECUTION_INSPECT,
+                    json!({"execution_id": id}),
+                ) {
+                    Ok(r) => emit(json_out, &r, |v| {
+                        format!(
+                            "execution {} state={} connectivity={}",
+                            v["execution_id"], v["state"], v["connectivity"]
+                        )
+                    }),
+                    Err(c) => c,
+                }
+            }
+        },
         Command::Session { cmd } => match cmd {
             SessionCmd::Bind {
                 namespace,
@@ -1726,6 +1821,7 @@ fn main() -> ExitCode {
             }
         },
         Command::Plugin { cmd } => plugin::run(cmd, json_out),
+        Command::Mcp => mcp::serve(),
         Command::Watch {
             binds,
             auto_binds,
@@ -1788,7 +1884,15 @@ fn main() -> ExitCode {
 
 fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
     match cmd {
-        AuthorityCmd::Serve { db, endpoint } => {
+        AuthorityCmd::Serve {
+            db,
+            endpoint,
+            port,
+            advisory_runner,
+            advisory_program,
+            advisory_args,
+            advisory_cwd,
+        } => {
             let db_path = if db.is_absolute() {
                 db.clone()
             } else {
@@ -1800,7 +1904,38 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
                     return ExitCode::FAILURE;
                 }
             }
-            let host = match mace_runtime::host::Host::open(&db_path) {
+            let advisory_runner = match advisory_runner.as_deref() {
+                None => None,
+                Some("claude-code") => {
+                    let mut config = mace_bindings::claude_code::ClaudeCodeConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(
+                        Arc::new(mace_bindings::claude_code::ClaudeCodeAdvisoryRunner::new(
+                            config,
+                        ))
+                            as Arc<dyn mace_runtime::advisory::AdvisoryRunner>,
+                    )
+                }
+                Some("opencode") => {
+                    let mut config = mace_bindings::OpenCodeAdvisoryConfig::new(
+                        advisory_program,
+                        advisory_cwd.unwrap_or_else(|| std::env::current_dir().unwrap_or_default()),
+                    );
+                    config.args = advisory_args;
+                    Some(Arc::new(mace_bindings::OpenCodeAdvisoryRunner::new(config))
+                        as Arc<dyn mace_runtime::advisory::AdvisoryRunner>)
+                }
+                Some(other) => {
+                    eprintln!(
+                        "error: unsupported --advisory-runner '{other}' (claude-code or opencode)"
+                    );
+                    return ExitCode::FAILURE;
+                }
+            };
+            let host = match mace_runtime::host::Host::open_with_runner(&db_path, advisory_runner) {
                 Ok(h) => Arc::new(h),
                 Err(e) => {
                     eprintln!(
@@ -1829,7 +1964,7 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
                 ep_path.display(),
                 db_path.display()
             );
-            match net::serve(host, &ep_path, Some(&db_path)) {
+            match net::serve(host, &ep_path, Some(&db_path), port) {
                 Ok(_) => ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("error: serve failed: {e}");
@@ -1964,7 +2099,11 @@ fn authority_cmd(ep: &Path, json_out: bool, cmd: AuthorityCmd) -> ExitCode {
 
 fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
     match cmd {
-        MarkerCmd::Create { policy, anchor } => {
+        MarkerCmd::Create {
+            policy,
+            anchor,
+            verification_policy,
+        } => {
             let anchor_json = match anchor {
                 Some(a) => match serde_json::from_str(&a) {
                     Ok(v) => v,
@@ -1977,10 +2116,20 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                     json!({"source_kind": "unspecified", "source_ref": "", "revision": "0", "content_digest": format!("sha256:{}", "0".repeat(64)), "acceptance_refs": []})
                 }
             };
+            let vp_json = match verification_policy {
+                Some(vp) => match serde_json::from_str(&vp) {
+                    Ok(v) => v,
+                    Err(e) => {
+                        eprintln!("error: invalid --verification-policy JSON: {e}");
+                        return ExitCode::FAILURE;
+                    }
+                },
+                None => Value::Null,
+            };
             match rpc(
                 ep,
                 methods::method::ADMIN_MARKER_CREATE,
-                json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+                json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null, "verification_policy": vp_json}}),
             ) {
                 Ok(r) => emit(json_out, &r, |v| {
                     format!(
@@ -2108,6 +2257,65 @@ fn marker_cmd(ep: &Path, json_out: bool, cmd: MarkerCmd) -> ExitCode {
                 Err(c) => c,
             }
         }
+        MarkerCmd::Evaluate { marker_id, forced } => {
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_EVALUATE,
+                json!({"marker_id": marker_id, "forced_reevaluation": forced}),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} — {}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["decision"].as_str().unwrap_or("?"),
+                        v["reason"].as_str().unwrap_or("")
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
+        MarkerCmd::Advise {
+            marker_id,
+            trigger,
+            apply,
+        } => {
+            let trigger_v: mace_core::advisory::AdvisoryTrigger = match serde_json::from_value(
+                json!(trigger),
+            ) {
+                Ok(t) => t,
+                Err(_) => {
+                    eprintln!(
+                        "error: invalid --trigger (expected consecutive_term_cap|consecutive_verification_failures|trusted_notification|finish_request|undecidable)"
+                    );
+                    return ExitCode::from(2);
+                }
+            };
+            match rpc(
+                ep,
+                methods::method::ADMIN_MARKER_ADVISE,
+                json!({
+                    "marker_id": marker_id,
+                    "trigger": trigger_v,
+                    "apply": apply,
+                }),
+            ) {
+                Ok(r) => emit(json_out, &r, |v| {
+                    format!(
+                        "marker {}: {} {} — {}{}",
+                        v["marker_id"].as_str().unwrap_or("?"),
+                        v["outcome"].as_str().unwrap_or("?"),
+                        v["decision"].as_str().unwrap_or("?"),
+                        v["reason"].as_str().unwrap_or(""),
+                        if v["applied"].as_bool().unwrap_or(false) {
+                            " [applied]"
+                        } else {
+                            ""
+                        }
+                    )
+                }),
+                Err(c) => c,
+            }
+        }
     }
 }
 
@@ -2117,6 +2325,7 @@ struct GoalStartArgs {
     participant: Option<String>,
     acceptances: Vec<String>,
     anchor: Option<String>,
+    verification_policy: Option<String>,
     no_brief: bool,
 }
 
@@ -2128,6 +2337,7 @@ fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
             participant,
             acceptances,
             anchor,
+            verification_policy,
             no_brief,
         } => goal_start(
             ep,
@@ -2138,6 +2348,7 @@ fn goal_cmd(ep: &Path, json_out: bool, cmd: GoalCmd) -> ExitCode {
                 participant,
                 acceptances,
                 anchor,
+                verification_policy,
                 no_brief,
             },
         ),
@@ -2156,6 +2367,7 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         participant,
         acceptances,
         anchor,
+        verification_policy,
         no_brief,
     } = args;
     if goal.trim().is_empty() {
@@ -2336,10 +2548,20 @@ fn goal_start(ep: &Path, json_out: bool, args: GoalStartArgs) -> ExitCode {
         }
     }
 
+    let vp_json = match verification_policy {
+        Some(vp) => match serde_json::from_str(&vp) {
+            Ok(v) => v,
+            Err(e) => {
+                eprintln!("error: invalid --verification-policy JSON: {e}");
+                return ExitCode::FAILURE;
+            }
+        },
+        None => Value::Null,
+    };
     let created = match rpc(
         ep,
         methods::method::ADMIN_MARKER_CREATE,
-        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null}}),
+        json!({"marker": {"objective_anchor": anchor_json, "policy_ref": policy, "budget": null, "verification_policy": vp_json}}),
     ) {
         Ok(r) => r,
         Err(c) => return c,

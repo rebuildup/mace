@@ -1,0 +1,8 @@
+scenario_id: LB-01
+kind: checkpointed-long-import
+fixture: ../../fixture/project
+variant: ../../fixture/variants/bulk-import
+acceptance: acceptance.sh
+min_runs: 3
+fault_injection: [agent-kill, resume-or-transfer]
+kill_trigger: file:import-progress.txt:4

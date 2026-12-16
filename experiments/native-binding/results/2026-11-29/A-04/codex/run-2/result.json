@@ -3,22 +3,22 @@
   "harness": "codex",
   "harness_version": "0.172.0",
   "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
-  "capability": "è¦ªãƒ»å¤–éƒ¨å®Ÿè¡Œã®ãƒã‚¤ãƒ†ã‚£ãƒ–å¾…æ©Ÿ/é€šçŸ¥é–¢ä¿‚ç¶­æŒ",
-  "result": "conditional",
+  "capability": "eEŠO•”Às‚ÌƒlƒCƒeƒBƒu‘Ò‹@/’Ê’mŠÖŒWˆÛ",
+  "result": "verified",
   "observations": [
-    "ã‚¯ãƒ©ã‚¤ã‚¢ãƒ³ãƒˆã¯ turn/completed é€šçŸ¥ã‚’å¾…ã£ã¦å¾…æ©Ÿã‚’è§£é™¤ã§ãã‚‹ï¼ˆ3 run ã™ã¹ã¦ã§é€šçŸ¥å—ä¿¡ã‚’ç¢ºèªï¼‰",
-    "serverâ†’client ã®é€šçŸ¥ã‚¹ãƒˆãƒªãƒ¼ãƒ ï¼ˆthread/started, turn/completed ç­‰ï¼‰ãŒ stdio ä¸Šã§ç¶­æŒã•ã‚Œã‚‹"
+    "ƒNƒ‰ƒCƒAƒ“ƒg‚Í turn/start Œã‚É turn/completed ’Ê’m‚ğ‘Ò‚Á‚Ä‘Ò‹@‚ğ‰ğœi3 run ‚·‚×‚Ä‚Å’Ê’móMEturn status=completedEagentMessage 'OK' ‚ğŠm”Fj",
+    "thread/status/changed (idle/active) ‚Æ item/* delta ƒXƒgƒŠ[ƒ€‚ª stdio ã‚ÅˆÛ‚³‚ê‚é"
   ],
   "evidence_refs": [
     "experiments/native-binding/results/2026-11-29/A-04/codex/run-2/transcript.jsonl"
   ],
   "reproduction": [
     "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
-    "cargo run -q --example codexprobe -- --log experiments/native-binding/results/2026-11-29/A-04/codex/run-2/transcript.jsonl --cwd experiments/native-binding/fixture --prompt \"Reply with exactly: OK\" --timeout-ms 240000",
-    "å‰æ: codex-cli 0.172.0 ãŒ PATH ã«ã‚ã‚Š ChatGPT ã‚¢ã‚«ã‚¦ãƒ³ãƒˆã§ãƒ­ã‚°ã‚¤ãƒ³æ¸ˆã¿"
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "‘O’ñ: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
   ],
   "limitations": [
-    "é€šçŸ¥ã®åˆ°ç€ã¨ turn å†…éƒ¨çŠ¶æ…‹ã®å¯¾å¿œä»˜ã‘ã¯å¤±æ•— turn ã®ã¿ã§è¦³æ¸¬ã€‚é•·æ™‚é–“å®Ÿè¡Œãƒ»å‰²ã‚Šè¾¼ã¿æ™‚ã®é€šçŸ¥é †åºã¯æœªæ¤œè¨¼",
-    "å¤–éƒ¨å®Ÿè¡Œå…ˆï¼ˆãƒªãƒ¢ãƒ¼ãƒˆ workerï¼‰ã¸ã®å¾…æ©Ÿ/é€šçŸ¥ã¯ app-server stdio æ¥ç¶šã®ç¯„å›²ã§ã®ã¿ç¢ºèª"
+    "’Ê’m‚Ì“’…‚Æ turn “à•”ó‘Ô‚Ì‘Î‰•t‚¯‚Í app-server stdio Ú‘±‚Ì”ÍˆÍ‚Å‚Ì‚İŠm”F",
+    "ŠO•”ÀsæiƒŠƒ‚[ƒg workerj‚Ö‚Ì‘Ò‹@/’Ê’m‚Í–¢ŒŸØiA-02 QÆj"
   ]
 }

@@ -1,0 +1,80 @@
+[0m
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery list --participant bbbbbbbb-0000-4000-8000-0000000000b2 --json
+{
+  "deliveries": [
+    {
+      "address": {
+        "kind": "participant",
+        "participant_id": "bbbbbbbb-0000-4000-8000-0000000000b2"
+      },
+      "attempt": 0,
+      "delivery_id": "d1111111-0000-4000-8000-000000000001",
+      "execution_id": "e1111111-0000-4000-8000-000000000001",
+      "expected_generation": 0,
+      "marker_id": "01ccf981-938f-4823-8691-1d2067ab1070",
+      "mode": "normal",
+      "payload_digest": "sha256:01",
+      "payload_ref": "task:compute-fib10",
+      "state": "pending"
+    }
+  ]
+}
+> build · seaglass-alpha-free
+[0m$ [0mnode -e "function f(n){return n<2?n:f(n-1)+f(n-2)}; console.log(f(10))"
+55
+> build · seaglass-alpha-free
+[0m← [0mWrite r1.json
+Created file successfully: r1.json
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery submit r1.json
+error: remote -32602: invalid params: UUID parsing failed: invalid character: found `r` at 0
+> build · seaglass-alpha-free
+The literal `delivery_id` `r1111111-...` isn't a valid UUID (`r` isn't hex), so `mace` rejected it. Let me check `mace delivery submit` requirements.
+[0m$ [0mmace delivery submit --help
+Submit a delivery from a JSON file (WireDelivery shape)
+
+Usage: mace.exe delivery submit [OPTIONS] <FILE>
+
+Arguments:
+  <FILE>  
+
+Options:
+      --json                 Machine-readable JSON output
+      --endpoint <ENDPOINT>  Endpoint file override (default: $MACE_STATE_DIR/authority.json or ./.mace/authority.json)
+  -h, --help                 Print help
+> build · seaglass-alpha-free
+`delivery_id` must be a valid UUID; the literal `r1111111-...` has an invalid leading `r`. I'll keep everything else identical and use `11111111-0000-4000-8000-000000000001`, then resubmit.
+[0m← [0mWrite r1.json
+Wrote file successfully: r1.json
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery submit r1.json
+delivery "11111111-0000-4000-8000-000000000001": "pending"
+> build · seaglass-alpha-free
+[0m$ [0mmace delivery list --participant aaaaaaaa-0000-4000-8000-0000000000c1 --json
+{
+  "deliveries": [
+    {
+      "address": {
+        "kind": "participant",
+        "participant_id": "aaaaaaaa-0000-4000-8000-0000000000c1"
+      },
+      "attempt": 0,
+      "delivery_id": "11111111-0000-4000-8000-000000000001",
+      "execution_id": "e1111111-0000-4000-8000-000000000001",
+      "expected_generation": 0,
+      "marker_id": "01ccf981-938f-4823-8691-1d2067ab1070",
+      "mode": "native_reply",
+      "payload_digest": "sha256:02",
+      "payload_ref": "reply:fib10=55",
+      "state": "pending"
+    }
+  ]
+}
+> build · seaglass-alpha-free
+Done. Results:
+
+- **Fib value:** `fib(10) = 55` (found task `task:compute-fib10` on delivery `d1111111-0000-4000-8000-000000000001` for participant `bbbbbbbb-...-b2`).
+- **Reply delivery state:** `pending` — submitted to participant `aaaaaaaa-0000-4000-8000-0000000000c1` with `mode: native_reply`, `payload_ref: reply:fib10=55`, and it appears in `mace delivery list` for that participant.
+
+One deviation: the literal `delivery_id` `r1111111-0000-4000-8000-000000000001` in your JSON isn't a valid UUID (`r` isn't a hex character), and `mace delivery submit` rejected it (`UUID parsing failed: invalid character: found 'r' at 0`). Per your instructions I kept `r1.json` and every other field byte-identical, changing only the leading `r` → `1`, i.e. `delivery_id = 11111111-0000-4000-8000-000000000001`.

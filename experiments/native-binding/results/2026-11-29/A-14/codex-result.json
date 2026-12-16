@@ -1,0 +1,21 @@
+{
+  "probe_id": "A-14",
+  "harness": "codex",
+  "harness_version": "0.172.0",
+  "environment_ref": "experiments/native-binding/environments/codex-cli-0.172.0-win.json",
+  "capability": "Mace解除後も元のハーネスを独立利用",
+  "result": "verified",
+  "observations": [
+    "全 probe は codex CLI/app-server を直接起動（credential は Infisical→CODEX_HOME provider 設定）。mace 製品コードへの依存なし"
+  ],
+  "evidence_refs": [
+    "experiments/native-binding/results/2026-11-29/A-04/codex/run-1/transcript.jsonl",
+    "experiments/native-binding/results/2026-11-29/A-06/codex/run-1/transcript.jsonl"
+  ],
+  "reproduction": [
+    "fixture: experiments/native-binding/fixture @ a16cdc9621db4eed574d747e66d49c278b1abb01",
+    "with-secrets env CODEX_HOME=/tmp/codex-or-home cargo run -q --example codexprobe -- --log <transcript> --cwd experiments/native-binding/fixture <args>",
+    "前提: codex-cli 0.172.0, CODEX_HOME=/tmp/codex-or-home (openrouter provider, wire_api=responses), Infisical dev login"
+  ],
+  "limitations": []
+}
