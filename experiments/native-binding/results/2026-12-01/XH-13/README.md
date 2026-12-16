@@ -51,7 +51,7 @@ resume 後の agent が**自律的に**未処理 delivery を発見・完了で�
 
 ## 証跡ファイル
 
-- `pa-xh13-resume.log`: resume session の全出力（接続拒否→自律調査→
+- `pa-resume.log`: resume session の全出力（接続拒否→自律調査→
   回復→完了の全過程を含む）
 - delivery `71dd18f4-e893-4743-83b8-583bc25e807e`: consumed、
   result_ref=`smoke:xh13-resume-check-ok`

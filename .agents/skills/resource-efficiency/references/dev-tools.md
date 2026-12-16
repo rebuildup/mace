@@ -8,7 +8,7 @@ mise、パッケージマネージャ、IDE/エディタ、言語ツールチェ
 - **適用条件**: `~/.local/share/mise` や同等のinstall dir が肥大、プロジェクトの `mise.toml`/`.tool-versions` から参照されないtoolが残っている。
 - **保護対象**: 現在のprojectがpinしているversion、他プロジェクトが参照するversion、実行中のtool。
 - **利用ツール**: `mise ls`、`mise ls --installed`、`mise prune`（未使用versionの削除）、projectごとの `mise.toml`。
-- **実行方法**: `mise ls` でinstalled一覧と各projectの要求versionを照合し、どこからも参照されないversionを `mise prune` または個別uninstallで削除。
+- **実行方法**: `mise ls` でinstalled一覧と各projectの要求versionを照合し、管理対象の設定と他の利用者を照合し、未使用と実証したversionだけを `mise prune` の対応版のdry-runまたは個別uninstallで処理。追跡されていない設定は別途保護する。
 - **副作用/再生成コスト**: 削除したversionが必要になれば再download（ネットワークと時間）。
 - **効果確認**: install dir サイズの前後比較、`mise current` が壊れていないこと。
 - **適用禁止条件**: 「どのprojectが使うか不明」なversionを推測で消すこと。少なくとも直近の `mise ls` 履歴・project一覧で参照を確認する。

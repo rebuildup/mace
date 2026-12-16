@@ -230,6 +230,9 @@ fn dispatch_inner(
                     "delivery.await".into(),
                     "delivery.transition".into(),
                     "delivery.complete".into(),
+                    "delivery.wake_claim".into(),
+                    "delivery.wake_release".into(),
+                    "delivery.wake_claims".into(),
                     "events.read".into(),
                     "events.ack".into(),
                     "streams.list".into(),
@@ -266,17 +269,19 @@ fn dispatch_inner(
                 .get_delivery(p.delivery_id)
                 .map_err(store_err)?
                 .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
+            let wake_claim = store.get_wake_claim(d.delivery_id).map_err(store_err)?;
             Ok(serde_json::to_value(DeliveryInspectResult {
                 delivery_id: d.delivery_id,
                 state: d.state,
                 last_error: None,
                 attempts: d.attempt,
+                wake_claim,
             })
             .unwrap())
         }
         methods::method::DELIVERY_LIST => {
             let p: DeliveryListParams = parse(params)?;
-            let deliveries = store
+            let deliveries: Vec<Delivery> = store
                 .list_deliveries(p.marker_id)
                 .map_err(store_err)?
                 .into_iter()
@@ -294,7 +299,19 @@ fn dispatch_inner(
                 })
                 .take(p.limit.unwrap_or(u32::MAX) as usize)
                 .collect();
-            Ok(serde_json::to_value(DeliveryListResult { deliveries }).unwrap())
+            let ids: std::collections::HashSet<DeliveryId> =
+                deliveries.iter().map(|d| d.delivery_id).collect();
+            let wake_claims = store
+                .list_wake_claims(None)
+                .map_err(store_err)?
+                .into_iter()
+                .filter(|c| ids.contains(&c.delivery_id))
+                .collect();
+            Ok(serde_json::to_value(DeliveryListResult {
+                deliveries,
+                wake_claims,
+            })
+            .unwrap())
         }
         methods::method::DELIVERY_GET => {
             let p: DeliveryGetParams = parse(params)?;
@@ -302,7 +319,12 @@ fn dispatch_inner(
                 .get_delivery(p.delivery_id)
                 .map_err(store_err)?
                 .ok_or_else(|| err(ErrorCode::InvalidArgument, "delivery not found"))?;
-            Ok(serde_json::to_value(DeliveryGetResult { delivery: d }).unwrap())
+            let wake_claim = store.get_wake_claim(d.delivery_id).map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryGetResult {
+                delivery: d,
+                wake_claim,
+            })
+            .unwrap())
         }
         methods::method::DELIVERY_AWAIT => {
             let p: DeliveryAwaitParams = parse(params)?;
@@ -317,6 +339,7 @@ fn dispatch_inner(
                 p.actor.as_deref(),
                 None,
                 None,
+                false,
             )?;
             Ok(serde_json::to_value(DeliveryTransitionResult {
                 delivery_id: id,
@@ -326,19 +349,70 @@ fn dispatch_inner(
         }
         methods::method::DELIVERY_COMPLETE => {
             let p: DeliveryCompleteParams = parse(params)?;
-            let (id, state) = transition_delivery(
+            let completed = transition_delivery(
                 store,
                 p.delivery_id,
                 mace_core::delivery::DeliveryEvent::CompletionObserved,
                 p.actor.as_deref(),
                 p.result_ref.as_deref(),
                 p.result_digest.as_deref(),
-            )?;
+                true,
+            );
+            let (id, state) = match completed {
+                Ok(v) => v,
+                Err(e) => {
+                    // #392: a bare illegal-transition leaves agents guessing.
+                    // When the record is still HostAccepted, name the exact
+                    // recovery (native_accepted first) in the error itself.
+                    if let Ok(Some(d)) = store.get_delivery(p.delivery_id) {
+                        if d.state == DeliveryState::HostAccepted {
+                            let code = e.mace_code.unwrap_or(ErrorCode::PreconditionFailed);
+                            return Err(err(
+                                code,
+                                format!(
+                                    "{}; delivery is host_accepted — run `mace delivery transition {} --event native_accepted` first (session hooks normally do this automatically)",
+                                    e.message, p.delivery_id
+                                ),
+                            ));
+                        }
+                    }
+                    return Err(e);
+                }
+            };
             Ok(serde_json::to_value(DeliveryCompleteResult {
                 delivery_id: id,
                 state,
             })
             .unwrap())
+        }
+        methods::method::DELIVERY_WAKE_CLAIM => {
+            let p: DeliveryWakeClaimParams = parse(params)?;
+            let (claimed, claimant) = store
+                .claim_wake(
+                    p.delivery_id,
+                    p.participant_id,
+                    &p.session_namespace,
+                    &p.session_ref,
+                )
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryWakeClaimResult {
+                delivery_id: p.delivery_id,
+                claimed,
+                claimant: Some(claimant),
+            })
+            .unwrap())
+        }
+        methods::method::DELIVERY_WAKE_RELEASE => {
+            let p: DeliveryWakeReleaseParams = parse(params)?;
+            let released = store
+                .release_wake(p.delivery_id, &p.session_namespace, &p.session_ref)
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryWakeReleaseResult { released }).unwrap())
+        }
+        methods::method::DELIVERY_WAKE_CLAIMS => {
+            let p: DeliveryWakeClaimsParams = parse(params)?;
+            let claims = store.list_wake_claims(p.delivery_id).map_err(store_err)?;
+            Ok(serde_json::to_value(DeliveryWakeClaimsResult { claims }).unwrap())
         }
         methods::method::EVENTS_READ => {
             let p: EventsReadParams = parse(params)?;
@@ -436,6 +510,16 @@ fn dispatch_inner(
             let p: AdvisoryRequestParams = parse(params)?;
             advisory_request(store, p, clock, advisory_runner)
         }
+        methods::method::ADMIN_EVIDENCE_LIST => {
+            let p: AdminEvidenceListParams = parse(params)?;
+            let evidence = store
+                .list_evidence(p.marker_id)
+                .map_err(store_err)?
+                .into_iter()
+                .map(verification_to_wire)
+                .collect();
+            Ok(serde_json::to_value(AdminEvidenceListResult { evidence }).unwrap())
+        }
         methods::method::ADMIN_MARKER_CREATE => {
             let p: AdminMarkerCreateParams = parse(params)?;
             create_marker(store, p)
@@ -450,7 +534,13 @@ fn dispatch_inner(
         }
         methods::method::ADMIN_MARKER_LIST => {
             let p: AdminMarkerListParams = parse(params)?;
-            let markers = store.list_markers(p.status).map_err(store_err)?;
+            let markers = store
+                .list_markers(
+                    p.status,
+                    p.bearer_execution_id,
+                    p.anchor_source_ref.as_deref(),
+                )
+                .map_err(store_err)?;
             Ok(serde_json::to_value(AdminMarkerListResult { markers }).unwrap())
         }
         methods::method::ADMIN_MARKER_STOP => {
@@ -474,6 +564,10 @@ fn dispatch_inner(
             let participant = store.get_participant(p.participant_id).map_err(store_err)?;
             Ok(serde_json::to_value(AdminParticipantGetResult { participant }).unwrap())
         }
+        methods::method::ADMIN_PARTICIPANT_LIST => {
+            let participants = store.list_participants().map_err(store_err)?;
+            Ok(serde_json::to_value(AdminParticipantListResult { participants }).unwrap())
+        }
         methods::method::ADMIN_TARGET_GET => {
             let p: AdminTargetGetParams = parse(params)?;
             let target = store.get_target(p.target_id).map_err(store_err)?;
@@ -494,6 +588,19 @@ fn dispatch_inner(
         methods::method::ADMIN_MARKER_EVALUATE => {
             let p: AdminMarkerEvaluateParams = parse(params)?;
             evaluate_marker(store, p, clock)
+        }
+        methods::method::ADMIN_EXECUTION_GET => {
+            let p: AdminExecutionGetParams = parse(params)?;
+            let execution = store.get_execution(p.execution_id).map_err(store_err)?;
+            Ok(serde_json::to_value(AdminExecutionGetResult { execution }).unwrap())
+        }
+        methods::method::ADMIN_EXECUTION_PREPARE => {
+            let p: AdminExecutionPrepareParams = parse(params)?;
+            prepare_execution(store, p)
+        }
+        methods::method::ADMIN_EXECUTION_REPORT => {
+            let p: AdminExecutionReportParams = parse(params)?;
+            report_execution(store, p)
         }
         methods::method::ADMIN_SESSION_BIND => {
             let p: AdminSessionBindParams = parse(params)?;
@@ -517,17 +624,36 @@ fn dispatch_inner(
                 .map_err(store_err)?;
             Ok(serde_json::to_value(AdminSessionBindResult { binding_id }).unwrap())
         }
+        methods::method::ADMIN_SESSION_AUTO_BIND => {
+            let p: AdminSessionAutoBindParams = parse(params)?;
+            let now = time::OffsetDateTime::now_utc()
+                .format(&time::format_description::well_known::Rfc3339)
+                .unwrap_or_else(|_| "now".into());
+            let (binding_id, execution_id) = store
+                .auto_bind_session(&p.session_namespace, &p.session_ref, p.participant_id, &now)
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(AdminSessionAutoBindResult {
+                binding_id,
+                execution_id,
+            })
+            .unwrap())
+        }
         methods::method::ADMIN_SESSION_GET => {
             let p: AdminSessionGetParams = parse(params)?;
             let binding = store
                 .active_session(p.execution_id)
                 .map_err(store_err)?
                 .map(
-                    |(binding_id, session_namespace, session_ref)| SessionBindingInfo {
-                        binding_id,
-                        session_namespace,
-                        session_ref,
-                        execution_id: p.execution_id,
+                    |(binding_id, session_namespace, session_ref, participant_id)| {
+                        let last_seen_at = store.session_liveness(p.execution_id).ok().flatten();
+                        SessionBindingInfo {
+                            binding_id,
+                            session_namespace,
+                            session_ref,
+                            execution_id: p.execution_id,
+                            participant_id,
+                            last_seen_at,
+                        }
                     },
                 );
             Ok(serde_json::to_value(AdminSessionGetResult { binding }).unwrap())
@@ -540,16 +666,44 @@ fn dispatch_inner(
                 .into_iter()
                 .map(
                     |(binding_id, session_namespace, session_ref, execution_id)| {
+                        let last_seen_at = store.session_liveness(execution_id).ok().flatten();
                         SessionBindingInfo {
                             binding_id,
                             session_namespace,
                             session_ref,
                             execution_id,
+                            participant_id: Some(p.participant_id),
+                            last_seen_at,
                         }
                     },
                 )
                 .collect();
             Ok(serde_json::to_value(AdminSessionFindResult { bindings }).unwrap())
+        }
+        methods::method::ADMIN_SESSION_RESOLVE => {
+            let p: AdminSessionResolveParams = parse(params)?;
+            let binding = store
+                .active_session_by_ref(&p.session_namespace, &p.session_ref)
+                .map_err(store_err)?
+                .map(|(binding_id, execution_id, participant_id)| {
+                    let last_seen_at = store.session_liveness(execution_id).ok().flatten();
+                    SessionBindingInfo {
+                        binding_id,
+                        session_namespace: p.session_namespace.clone(),
+                        session_ref: p.session_ref.clone(),
+                        execution_id,
+                        participant_id,
+                        last_seen_at,
+                    }
+                });
+            Ok(serde_json::to_value(AdminSessionResolveResult { binding }).unwrap())
+        }
+        methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT => {
+            let p: AdminSessionTouchParticipantParams = parse(params)?;
+            let touched = store
+                .touch_participant(p.participant_id)
+                .map_err(store_err)?;
+            Ok(serde_json::to_value(AdminSessionTouchParticipantResult { touched }).unwrap())
         }
         other => Err(err(
             ErrorCode::MethodNotFound,
@@ -570,9 +724,10 @@ fn err(code: ErrorCode, msg: impl Into<String>) -> JsonRpcError {
 fn store_err(e: mace_core::traits::StoreError) -> JsonRpcError {
     match e {
         mace_core::traits::StoreError::NotFound => err(ErrorCode::InvalidArgument, "not found"),
-        mace_core::traits::StoreError::CasConflict { .. } => {
-            err(ErrorCode::StaleGeneration, "CAS conflict")
-        }
+        mace_core::traits::StoreError::CasConflict { expected, actual } => err(
+            ErrorCode::StaleGeneration,
+            format!("cas conflict: expected {expected}, actual {actual}"),
+        ),
         mace_core::traits::StoreError::ConstraintViolation(m) => {
             err(ErrorCode::PreconditionFailed, m)
         }
@@ -754,9 +909,11 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
                     && normal_delivery_available(store, d, &mut hold_cache)
             });
         if let Some(d) = found {
+            let wake_claim = store.get_wake_claim(d.delivery_id).map_err(store_err)?;
             return Ok(serde_json::to_value(DeliveryAwaitResult {
                 delivery: Some(d),
                 timed_out: false,
+                wake_claim,
             })
             .unwrap());
         }
@@ -764,6 +921,7 @@ fn await_delivery(store: &SqliteStore, p: DeliveryAwaitParams) -> Result<Value, 
             return Ok(serde_json::to_value(DeliveryAwaitResult {
                 delivery: None,
                 timed_out: true,
+                wake_claim: None,
             })
             .unwrap());
         }
@@ -792,12 +950,14 @@ fn normal_delivery_available(
     match marker {
         // Unknown marker: keep prior behavior rather than guessing.
         None => true,
-        Some(m) => !m.holds_normal_delivery() && d.expected_generation == m.current_generation,
+        Some(m) => !m.normal_delivery_held() && d.expected_generation == m.current_generation,
     }
 }
 
 /// Applies a delivery state-machine event, persists the record, and writes
-/// a transition-log entry for marker attribution (ADR-0009).
+/// a transition-log entry for marker attribution (ADR-0009). The read,
+/// transition validation, record write, and audit row commit in one store
+/// transaction so concurrent transitions cannot overwrite each other.
 fn transition_delivery(
     store: &SqliteStore,
     delivery_id: DeliveryId,
@@ -805,12 +965,20 @@ fn transition_delivery(
     actor: Option<&str>,
     result_ref: Option<&str>,
     result_digest: Option<&str>,
+    idempotent_complete: bool,
 ) -> Result<(DeliveryId, DeliveryState), JsonRpcError> {
     // Atomic read→validate→persist→audit in one store transaction (#227):
     // concurrent transitions cannot interleave a stale read into an
     // overwrite, and the audit row cannot be lost after the record write.
     store
-        .apply_delivery_event(delivery_id, &event, actor, result_ref, result_digest)
+        .apply_delivery_event(
+            delivery_id,
+            &event,
+            actor,
+            result_ref,
+            result_digest,
+            idempotent_complete,
+        )
         .map_err(store_err)
 }
 
@@ -873,15 +1041,44 @@ fn record_evidence(store: &SqliteStore, e: &VerificationResult) -> Result<bool, 
     Ok(!inserted)
 }
 
+fn verification_to_wire(e: VerificationResult) -> WireVerificationResult {
+    let verified_at = time::OffsetDateTime::from_unix_timestamp(e.verified_at.0)
+        .ok()
+        .and_then(|t| {
+            t.format(&time::format_description::well_known::Rfc3339)
+                .ok()
+        })
+        .unwrap_or_default();
+    WireVerificationResult {
+        evidence_id: e.evidence_id,
+        marker_id: e.marker_id,
+        objective_revision: e.objective_revision,
+        acceptance_ref: e.acceptance_ref,
+        artifact_ref: e.artifact_ref,
+        commit_oid: e.commit_oid,
+        verification_run_id: e.verification_run_id,
+        verifier_id: e.verifier_id,
+        outcome: e.outcome,
+        summary_ref: e.summary_ref,
+        verified_at,
+    }
+}
+
 fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Value, JsonRpcError> {
     let w = p.marker;
     let marker_id = mace_core::ids::MarkerId::new();
     // Caller-supplied anchors are honored when they name a concrete source
     // (#110/G1: the Git ObjectiveAnchor must survive marker creation).
-    // `{}`/absent fields keep the provisional admin anchor; a partially
-    // specified anchor is rejected rather than silently replaced.
-    let unspecified = w.objective_anchor.as_object().is_some_and(|o| o.is_empty());
-    let supplied = if unspecified {
+    // `{}` and the CLI's `unspecified` sentinel (sent when --anchor is
+    // omitted) keep the provisional admin anchor; any other explicit
+    // anchor must carry non-empty source_kind and source_ref or it is
+    // rejected rather than silently replaced.
+    let is_default = w.objective_anchor.as_object().is_some_and(|o| o.is_empty())
+        || w.objective_anchor
+            .get("source_kind")
+            .and_then(Value::as_str)
+            .is_some_and(|k| k == "unspecified");
+    let supplied = if is_default {
         None
     } else {
         Some(
@@ -895,7 +1092,13 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
     };
     let objective_anchor = match supplied {
         Some(a) if !a.source_kind.is_empty() && !a.source_ref.is_empty() => a,
-        _ => {
+        Some(_) => {
+            return Err(err(
+                ErrorCode::InvalidArgument,
+                "objective_anchor requires non-empty source_kind and source_ref",
+            ));
+        }
+        None => {
             let digest = {
                 use sha2::Digest;
                 sha2::Sha256::digest(w.policy_ref.as_bytes())
@@ -929,6 +1132,8 @@ fn create_marker(store: &SqliteStore, p: AdminMarkerCreateParams) -> Result<Valu
         }),
         active_transfer_id: None,
         committed_transfer_id: None,
+        transfer_started_at: None,
+        current_term: None,
         revision: 0,
     };
     store.insert_marker(&marker).map_err(store_err)?;
@@ -1652,7 +1857,7 @@ pub(crate) fn governance_snapshot(
             permissions_ok: participant
                 .as_ref()
                 .is_some_and(|p| p.status == ParticipantStatus::Registered),
-            environment_ok: e.connectivity == ConnectivityState::Connected,
+            env_ok: e.connectivity == ConnectivityState::Connected,
             budget_ok: true,
             term_ok: true,
             session_exclusive_ok: true,
@@ -1987,7 +2192,7 @@ pub fn renew_marker_lease(
 /// after any clock-continuity gap.
 pub fn revalidate_marker_leases(store: &SqliteStore, clock: &dyn Clock) -> Result<u64, StoreError> {
     let mut fenced = 0u64;
-    for marker_id in store.list_markers(None)? {
+    for marker_id in store.list_markers(None, None, None)? {
         let mut marker = store.get_marker(marker_id)?.ok_or(StoreError::NotFound)?;
         let expected_rev = marker.revision;
         let expected_gen = marker.current_generation;
@@ -2007,6 +2212,121 @@ pub fn revalidate_marker_leases(store: &SqliteStore, clock: &dyn Clock) -> Resul
         fenced += 1;
     }
     Ok(fenced)
+}
+
+/// `admin.execution.prepare` (#376): bearer-authorized, operation_id-
+/// idempotent spawn request for the local target. Mechanical checks:
+/// marker live, requester is the current bearer, participant registered,
+/// and no other live execution already covers (marker, participant).
+fn prepare_execution(
+    store: &SqliteStore,
+    p: AdminExecutionPrepareParams,
+) -> Result<Value, JsonRpcError> {
+    if p.operation_id.trim().is_empty() {
+        return Err(err(ErrorCode::InvalidArgument, "operation_id required"));
+    }
+    let marker = store
+        .get_marker(p.marker_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "marker not found"))?;
+    if marker.status.is_terminal() {
+        return Err(err(ErrorCode::PreconditionFailed, "marker closed"));
+    }
+    // Permission: only the marker's current bearer may spawn participants.
+    match marker.bearer_execution_id {
+        Some(bearer) if bearer == p.requester_execution_id => {}
+        _ => {
+            return Err(err(
+                ErrorCode::PreconditionFailed,
+                "only the current bearer may prepare participant executions",
+            ));
+        }
+    }
+    let participant = store
+        .get_participant(p.participant_id)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "participant not found"))?;
+    if participant.status != ParticipantStatus::Registered {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            format!("participant is {:?}", participant.status),
+        ));
+    }
+    // Idempotent replay fast path: a recorded operation returns its
+    // execution before eligibility is re-checked — a retried prepare must
+    // not fail because the participant now has a live execution (its own).
+    if let Some(existing) = store
+        .execution_for_operation(&p.operation_id)
+        .map_err(store_err)?
+    {
+        return Ok(serde_json::to_value(AdminExecutionPrepareResult {
+            execution_id: existing.execution_id,
+            operation_id: p.operation_id,
+            state: existing.state,
+            deduplicated: true,
+        })
+        .unwrap());
+    }
+    // Candidate eligibility: one live execution per (marker, participant).
+    if !store
+        .active_executions_for(p.marker_id, p.participant_id)
+        .map_err(store_err)?
+        .is_empty()
+    {
+        return Err(err(
+            ErrorCode::PreconditionFailed,
+            "participant already has a live execution on this marker",
+        ));
+    }
+    let target_id = match p.target_id {
+        Some(t) => t,
+        None => store.ensure_local_target().map_err(store_err)?.target_id,
+    };
+    let exec = Execution {
+        execution_id: ExecutionId::new(),
+        marker_id: p.marker_id,
+        participant_id: p.participant_id,
+        target_id,
+        native_ref: None,
+        native_invocation_ref: None,
+        initiated_generation: marker.current_generation,
+        state: ExecutionState::Preparing,
+        connectivity: ConnectivityState::Disconnected,
+        current_grant_id: None,
+        last_observed_at: None,
+    };
+    match store
+        .prepare_execution(&p.operation_id, &exec)
+        .map_err(store_err)?
+    {
+        crate::store::ExecutionPrepare::Created(e)
+        | crate::store::ExecutionPrepare::Existing(e) => {
+            Ok(serde_json::to_value(AdminExecutionPrepareResult {
+                execution_id: e.execution_id,
+                operation_id: p.operation_id,
+                state: e.state,
+                deduplicated: false,
+            })
+            .unwrap())
+        }
+    }
+}
+
+/// `admin.execution.report` (#376): the spawning side reports the observed
+/// state; the authority stamps connectivity/last_observed_at.
+fn report_execution(
+    store: &SqliteStore,
+    p: AdminExecutionReportParams,
+) -> Result<Value, JsonRpcError> {
+    let execution = store
+        .report_execution(p.execution_id, p.state)
+        .map_err(store_err)?
+        .ok_or_else(|| err(ErrorCode::InvalidArgument, "execution not found"))?;
+    Ok(serde_json::to_value(AdminExecutionReportResult {
+        execution_id: execution.execution_id,
+        state: execution.state,
+    })
+    .unwrap())
 }
 
 fn hex_lower(digest: &sha2::digest::Output<sha2::Sha256>) -> String {
@@ -5240,5 +5560,822 @@ mod tests {
         )
         .unwrap();
         assert_eq!(inspect["delivery"]["state"], "host_accepted");
+    }
+
+    #[test]
+    fn complete_on_host_accepted_names_recovery() {
+        // #392: agents that reach `delivery complete` while the record is
+        // still host_accepted must get the exact recovery command, not a
+        // bare illegal-transition.
+        let (store, mid) = store_with_marker();
+        let did = submit(&store, mid, &ParticipantId::new().to_string());
+        let err = call(
+            &store,
+            methods::method::DELIVERY_COMPLETE,
+            serde_json::json!({"delivery_id": did, "result_ref": "reply:42"}),
+        )
+        .unwrap_err();
+        assert!(
+            err.message.contains("native_accepted"),
+            "unexpected message: {}",
+            err.message
+        );
+        assert!(err.message.contains(&did.to_string()));
+    }
+
+    #[test]
+    fn auto_session_bind_is_idempotent_and_preserves_parallel_sessions() {
+        let (store, _mid) = store_with_marker();
+        let participant = ParticipantId::new();
+        let first_params = serde_json::json!({
+            "session_namespace": "codex",
+            "session_ref": "session-1",
+            "participant_id": participant,
+        });
+        let first = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            first_params.clone(),
+        )
+        .unwrap();
+        let repeated = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            first_params.clone(),
+        )
+        .unwrap();
+        assert_eq!(first["binding_id"], repeated["binding_id"]);
+        assert_eq!(first["execution_id"], repeated["execution_id"]);
+
+        let parallel = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "session-2",
+                "participant_id": participant,
+            }),
+        )
+        .unwrap();
+        assert_ne!(first["execution_id"], parallel["execution_id"]);
+
+        let bindings = call(
+            &store,
+            methods::method::ADMIN_SESSION_FIND,
+            serde_json::json!({"participant_id": participant}),
+        )
+        .unwrap();
+        let bindings = bindings["bindings"].as_array().unwrap();
+        assert_eq!(bindings.len(), 2);
+        assert!(bindings.iter().any(|b| b["session_ref"] == "session-1"));
+        assert!(bindings.iter().any(|b| b["session_ref"] == "session-2"));
+
+        let wrong_participant = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "session-1",
+                "participant_id": ParticipantId::new(),
+            }),
+        );
+        assert!(wrong_participant.is_err());
+        let bindings_after_conflict = call(
+            &store,
+            methods::method::ADMIN_SESSION_FIND,
+            serde_json::json!({"participant_id": participant}),
+        )
+        .unwrap();
+        assert_eq!(
+            bindings_after_conflict["bindings"]
+                .as_array()
+                .unwrap()
+                .len(),
+            2
+        );
+    }
+
+    #[test]
+    fn touch_participant_refreshes_liveness() {
+        // #395: auto_bind stamps last_seen_at; touch_participant bumps it;
+        // session.get surfaces it for bearer-stale checks.
+        let (store, _mid) = store_with_marker();
+        let pid = ParticipantId::new();
+        let bound = call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-tick",
+                "participant_id": pid,
+            }),
+        )
+        .unwrap();
+        let exec = bound["execution_id"].as_str().unwrap().to_string();
+
+        let got = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": exec}),
+        )
+        .unwrap();
+        let first_seen = got["binding"]["last_seen_at"].as_i64();
+        assert!(first_seen.is_some(), "auto_bind must stamp last_seen_at");
+
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        let touched = call(
+            &store,
+            methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+            serde_json::json!({"participant_id": pid}),
+        )
+        .unwrap();
+        assert!(touched["touched"].as_u64().unwrap() >= 1);
+
+        let got2 = call(
+            &store,
+            methods::method::ADMIN_SESSION_GET,
+            serde_json::json!({"execution_id": exec}),
+        )
+        .unwrap();
+        assert!(got2["binding"]["last_seen_at"].as_i64().unwrap() > first_seen.unwrap());
+
+        // Unknown participant touches nothing.
+        let none = call(
+            &store,
+            methods::method::ADMIN_SESSION_TOUCH_PARTICIPANT,
+            serde_json::json!({"participant_id": ParticipantId::new()}),
+        )
+        .unwrap();
+        assert_eq!(none["touched"].as_u64().unwrap(), 0);
+    }
+
+    /// `admin.session.resolve` reverses session.find: native coordinates
+    /// resolve to the active binding and its participant (#399).
+    #[test]
+    fn session_resolve_by_ref_returns_binding_and_participant() {
+        let (store, _mid) = store_with_marker();
+        let pid = ParticipantId::new();
+
+        // No binding yet.
+        let none = call(
+            &store,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-x",
+            }),
+        )
+        .unwrap();
+        assert!(none["binding"].is_null());
+
+        call(
+            &store,
+            methods::method::ADMIN_SESSION_AUTO_BIND,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-x",
+                "participant_id": pid,
+            }),
+        )
+        .unwrap();
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-x",
+            }),
+        )
+        .unwrap();
+        assert_eq!(res["binding"]["session_ref"], "sess-x");
+        assert_eq!(
+            res["binding"]["participant_id"].as_str().unwrap(),
+            pid.to_string()
+        );
+
+        // Wrong coordinates do not resolve.
+        let miss = call(
+            &store,
+            methods::method::ADMIN_SESSION_RESOLVE,
+            serde_json::json!({
+                "session_namespace": "codex",
+                "session_ref": "sess-y",
+            }),
+        )
+        .unwrap();
+        assert!(miss["binding"].is_null());
+    }
+
+    #[test]
+    fn evidence_list_filters_by_marker() {
+        // Both markers carry a registered verifier and acceptance ref so
+        // `evidence.record` validation passes for each (#227 policy checks).
+        let create_evidence_marker = |store: &SqliteStore| {
+            let res = call(
+                store,
+                methods::method::ADMIN_MARKER_CREATE,
+                serde_json::json!({"marker": {
+                    "objective_anchor": {
+                        "source_kind": "git",
+                        "source_ref": "repo",
+                        "revision": "rev-1",
+                        "content_digest": format!("sha256:{}", "0".repeat(64)),
+                        "acceptance_refs": ["ac:1"]
+                    },
+                    "policy_ref": "test",
+                    "verification_policy": {
+                        "max_consecutive_failures": 2,
+                        "verifiers": [
+                            {"acceptance_ref": "ac:1", "verifier_id": "verifier-1"}
+                        ]
+                    }
+                }}),
+            )
+            .unwrap();
+            serde_json::from_value::<MarkerId>(res["marker_id"].clone()).unwrap()
+        };
+        let store = SqliteStore::in_memory().unwrap();
+        let mid = create_evidence_marker(&store);
+        let other = create_evidence_marker(&store);
+        let evidence = |mid: MarkerId, run: &str| {
+            serde_json::json!({"evidence": {
+                "evidence_id": EvidenceId::new(),
+                "marker_id": mid,
+                "objective_revision": "rev-1",
+                "acceptance_ref": "ac:1",
+                "verification_run_id": run,
+                "verifier_id": "verifier-1",
+                "outcome": "pass",
+                "summary_ref": "file:summary",
+                "verified_at": "2026-01-01T00:00:00Z",
+            }})
+        };
+        call(
+            &store,
+            methods::method::EVIDENCE_RECORD,
+            evidence(mid, "run-a"),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::EVIDENCE_RECORD,
+            evidence(mid, "run-b"),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::EVIDENCE_RECORD,
+            evidence(other, "run-other"),
+        )
+        .unwrap();
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_EVIDENCE_LIST,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        let list = res["evidence"].as_array().unwrap();
+        assert_eq!(list.len(), 2);
+        assert!(list.iter().all(|e| e["marker_id"] == mid.to_string()));
+        assert!(list.iter().all(|e| e["outcome"] == "pass"));
+        assert!(
+            list.iter()
+                .all(|e| e["verified_at"] == "2026-01-01T00:00:00Z")
+        );
+
+        let empty = call(
+            &store,
+            methods::method::ADMIN_EVIDENCE_LIST,
+            serde_json::json!({"marker_id": MarkerId::new()}),
+        )
+        .unwrap();
+        assert_eq!(empty["evidence"].as_array().unwrap().len(), 0);
+    }
+
+    /// `admin.marker.list` with `bearer_execution_id` returns only markers
+    /// borne by that execution (#377 governance lookup).
+    #[test]
+    fn marker_list_filters_by_bearer_execution() {
+        let (store, mid_a) = store_with_marker();
+        let res = call(
+            &store,
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+        )
+        .unwrap();
+        let mid_b: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        for (mid, bearer) in [(mid_a, bearer_a), (mid_b, bearer_b)] {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({
+                    "marker_id": mid,
+                    "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
+                }),
+            )
+            .unwrap();
+        }
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({"bearer_execution_id": bearer_a}),
+        )
+        .unwrap();
+        let markers = res["markers"].as_array().unwrap();
+        assert_eq!(markers.len(), 1);
+        assert_eq!(markers[0].as_str().unwrap(), mid_a.to_string());
+
+        // Unfiltered list still returns both.
+        let all = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({}),
+        )
+        .unwrap();
+        assert_eq!(all["markers"].as_array().unwrap().len(), 2);
+    }
+
+    /// `admin.marker.list` `anchor_source_ref` finds markers derived from
+    /// the same goal source for idempotent goal entry (#375).
+    #[test]
+    fn marker_list_filters_by_anchor_source_ref() {
+        let (store, _mid) = store_with_marker();
+        let anchor = |source_ref: &str| {
+            serde_json::json!({
+                "source_kind": "goal",
+                "source_ref": source_ref,
+                "revision": "1",
+                "content_digest": format!("sha256:{}", "0".repeat(64)),
+                "acceptance_refs": [],
+            })
+        };
+        let mut ids = Vec::new();
+        for src in ["goal:aaa", "goal:bbb"] {
+            let res = call(
+                &store,
+                methods::method::ADMIN_MARKER_CREATE,
+                serde_json::json!({"marker": {"objective_anchor": anchor(src), "policy_ref": "test"}}),
+            )
+            .unwrap();
+            ids.push(res["marker_id"].as_str().unwrap().to_string());
+        }
+
+        let res = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({"anchor_source_ref": "goal:aaa"}),
+        )
+        .unwrap();
+        let markers = res["markers"].as_array().unwrap();
+        assert_eq!(markers.len(), 1);
+        assert_eq!(markers[0].as_str().unwrap(), ids[0]);
+
+        // Unknown source_ref matches nothing; unfiltered still returns all.
+        let none = call(
+            &store,
+            methods::method::ADMIN_MARKER_LIST,
+            serde_json::json!({"anchor_source_ref": "goal:zzz"}),
+        )
+        .unwrap();
+        assert!(none["markers"].as_array().unwrap().is_empty());
+    }
+
+    /// `admin.participant.list` enumerates registered participants (#384).
+    #[test]
+    fn participant_list_returns_registered() {
+        let (store, _mid) = store_with_marker();
+        let pid = ParticipantId::new();
+        call(
+            &store,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+            serde_json::json!({"participant": {
+                "participant_id": pid,
+                "binding_kinds": ["cli"],
+                "wait_refs": [],
+                "capability_profile_ref": "default",
+                "status": "registered",
+            }}),
+        )
+        .unwrap();
+        let res = call(
+            &store,
+            methods::method::ADMIN_PARTICIPANT_LIST,
+            serde_json::json!({}),
+        )
+        .unwrap();
+        let participants = res["participants"].as_array().unwrap();
+        assert_eq!(participants.len(), 1);
+        assert_eq!(
+            participants[0]["participant_id"].as_str().unwrap(),
+            pid.to_string()
+        );
+    }
+
+    /// `admin.execution.get` resolves a stored execution record (#378).
+    #[test]
+    fn execution_get_resolves_record() {
+        let (store, _mid) = store_with_marker();
+        let exec = Execution {
+            execution_id: ExecutionId::new(),
+            marker_id: MarkerId::new(),
+            participant_id: ParticipantId::new(),
+            target_id: TargetId::new(),
+            native_ref: None,
+            native_invocation_ref: None,
+            initiated_generation: 0,
+            state: ExecutionState::Running,
+            connectivity: ConnectivityState::Connected,
+            current_grant_id: None,
+            last_observed_at: None,
+        };
+        store.upsert_execution(&exec).unwrap();
+        let res = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_GET,
+            serde_json::json!({"execution_id": exec.execution_id}),
+        )
+        .unwrap();
+        assert_eq!(res["execution"]["state"], "running");
+        assert_eq!(res["execution"]["connectivity"], "connected");
+        let none = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_GET,
+            serde_json::json!({"execution_id": ExecutionId::new()}),
+        )
+        .unwrap();
+        assert!(none["execution"].is_null());
+    }
+
+    /// Marker with an acquired bearer for execution.prepare tests (#376).
+    fn bearer_marker(store: &SqliteStore) -> (MarkerId, ExecutionId) {
+        let res = call(
+            store,
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {"objective_anchor": {}, "policy_ref": "test"}}),
+        )
+        .unwrap();
+        let mid: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let bearer = ExecutionId::new();
+        call(
+            store,
+            methods::method::ADMIN_MARKER_EVENT,
+            serde_json::json!({
+                "marker_id": mid,
+                "event": {"event": "ownership_acquired", "bearer_execution_id": bearer},
+            }),
+        )
+        .unwrap();
+        (mid, bearer)
+    }
+
+    fn register(store: &SqliteStore, pid: ParticipantId) {
+        call(
+            store,
+            methods::method::ADMIN_PARTICIPANT_REGISTER,
+            serde_json::json!({"participant": {
+                "participant_id": pid,
+                "binding_kinds": ["cli"],
+                "wait_refs": [],
+                "capability_profile_ref": "default",
+                "status": "registered",
+            }}),
+        )
+        .unwrap();
+    }
+
+    fn prepare_params(
+        mid: MarkerId,
+        pid: ParticipantId,
+        requester: ExecutionId,
+        op: &str,
+    ) -> Value {
+        serde_json::json!({
+            "operation_id": op,
+            "marker_id": mid,
+            "participant_id": pid,
+            "requester_execution_id": requester,
+        })
+    }
+
+    /// `admin.execution.prepare`: bearer-only permission, operation_id
+    /// idempotency, one live execution per (marker, participant) (#376).
+    #[test]
+    fn execution_prepare_permission_idempotency_eligibility() {
+        let store = SqliteStore::in_memory().unwrap();
+        let (mid, bearer) = bearer_marker(&store);
+        let pid = ParticipantId::new();
+        register(&store, pid);
+
+        // Non-bearer requester is rejected.
+        let denied = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, ExecutionId::new(), "op-denied"),
+        );
+        assert!(denied.is_err());
+
+        // Bearer prepares; replay with the same operation_id dedupes.
+        let res = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-1"),
+        )
+        .unwrap();
+        assert_eq!(res["state"], "preparing");
+        assert_eq!(res["deduplicated"], false);
+        let exec_id = res["execution_id"].as_str().unwrap().to_string();
+        let res2 = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-1"),
+        )
+        .unwrap();
+        assert_eq!(res2["execution_id"].as_str().unwrap(), exec_id);
+        assert_eq!(res2["deduplicated"], true);
+
+        // A different operation for the same participant is rejected while
+        // the first execution is still live.
+        let dup = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-2"),
+        );
+        assert!(dup.is_err());
+
+        // Unregistered participant is rejected.
+        let ghost = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, ParticipantId::new(), bearer, "op-3"),
+        );
+        assert!(ghost.is_err());
+
+        // A different participant prepares fine.
+        let pid2 = ParticipantId::new();
+        register(&store, pid2);
+        let res3 = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid2, bearer, "op-4"),
+        )
+        .unwrap();
+        assert_ne!(res3["execution_id"].as_str().unwrap(), exec_id);
+    }
+
+    /// `admin.execution.report` records host-observed state (#376).
+    #[test]
+    fn execution_report_updates_state() {
+        let store = SqliteStore::in_memory().unwrap();
+        let (mid, bearer) = bearer_marker(&store);
+        let pid = ParticipantId::new();
+        register(&store, pid);
+        let res = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_PREPARE,
+            prepare_params(mid, pid, bearer, "op-r"),
+        )
+        .unwrap();
+        let exec_id = res["execution_id"].clone();
+
+        let rep = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_REPORT,
+            serde_json::json!({"execution_id": exec_id, "state": "running"}),
+        )
+        .unwrap();
+        assert_eq!(rep["state"], "running");
+
+        let got = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_GET,
+            serde_json::json!({"execution_id": exec_id}),
+        )
+        .unwrap();
+        assert_eq!(got["execution"]["state"], "running");
+        assert_eq!(got["execution"]["connectivity"], "connected");
+        assert!(got["execution"]["last_observed_at"].is_i64());
+
+        // Unknown execution id is rejected.
+        let missing = call(
+            &store,
+            methods::method::ADMIN_EXECUTION_REPORT,
+            serde_json::json!({"execution_id": ExecutionId::new(), "state": "running"}),
+        );
+        assert!(missing.is_err());
+    }
+
+    fn submit_mode_exec(
+        store: &SqliteStore,
+        mid: MarkerId,
+        exec: ExecutionId,
+        generation: u64,
+        mode: &str,
+        tag: &str,
+    ) -> Result<Value, JsonRpcError> {
+        call(
+            store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": DeliveryId::new(),
+                "marker_id": mid,
+                "execution_id": exec,
+                "expected_generation": generation,
+                "address": {"kind": "participant", "participant_id": ParticipantId::new()},
+                "mode": mode,
+                "payload_ref": format!("test/{tag}"),
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        )
+    }
+
+    /// TD 15 hold: while Transferring and after a committed transfer whose
+    /// activation has not confirmed, `mode=normal` submissions are accepted
+    /// into the mailbox but withheld from await/wake; activation deliveries
+    /// stay visible, pre-transfer pending deliveries are preserved, and
+    /// post-commit old-generation submits are rejected as stale (#378).
+    #[test]
+    fn transfer_holds_normal_delivery_until_activation() {
+        let (store, mid) = store_with_marker();
+        let bearer_a = ExecutionId::new();
+        let bearer_b = ExecutionId::new();
+        // The old bearer must reach a safe quiesce boundary before commit
+        // (F-23); register it idle up front.
+        register_execution(&store, mid, bearer_a, ExecutionState::Idle);
+        let transfer = TransferId::new();
+        let ev = |event: Value| {
+            call(
+                &store,
+                methods::method::ADMIN_MARKER_EVENT,
+                serde_json::json!({"marker_id": mid, "event": event}),
+            )
+            .unwrap()
+        };
+        // Pre-transfer pending delivery must survive the whole transfer.
+        let pending = submit(&store, mid, &ParticipantId::new().to_string());
+        let pending_str = pending.to_string();
+        ev(serde_json::json!({"event": "ownership_acquired", "bearer_execution_id": bearer_a}));
+
+        // Commit before transfer_selected is rejected (precondition).
+        let early_commit = call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        );
+        assert!(early_commit.is_err());
+
+        ev(serde_json::json!({"event": "reevaluation_required"}));
+        ev(serde_json::json!({
+            "event": "transfer_selected",
+            "transfer_id": transfer,
+            "candidate": bearer_b,
+        }));
+
+        // While Transferring: normal held, activation allowed.
+        assert!(submit_mode_exec(&store, mid, bearer_b, 1, "normal", "held-normal").is_ok());
+        assert!(submit_mode_exec(&store, mid, bearer_b, 1, "activation", "act-pre").is_ok());
+
+        // Commit: generation bumps; old-generation submits now stale.
+        call(
+            &store,
+            methods::method::ADMIN_MARKER_COMMIT,
+            serde_json::json!({
+                "marker_id": mid,
+                "transfer_id": transfer,
+                "new_bearer": bearer_b,
+            }),
+        )
+        .unwrap();
+        let stale = submit_mode_exec(&store, mid, bearer_a, 1, "activation", "stale-gen");
+        assert!(stale.is_err(), "old generation must be rejected");
+        assert!(submit_mode_exec(&store, mid, bearer_b, 2, "normal", "held-post").is_ok());
+        assert!(submit_mode_exec(&store, mid, bearer_b, 2, "activation", "act-post").is_ok());
+
+        // Activation failure -> Evaluating; committed transfer unresolved so
+        // the hold persists until activation confirms.
+        ev(serde_json::json!({"event": "activation_failed_or_unknown"}));
+        assert!(submit_mode_exec(&store, mid, bearer_b, 2, "normal", "held-eval").is_ok());
+
+        // Mailbox preservation: the pre-transfer pending delivery is still listed.
+        let listed = call(
+            &store,
+            methods::method::DELIVERY_LIST,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        let found = listed["deliveries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["delivery_id"].as_str() == Some(pending_str.as_str()));
+        assert!(found, "pre-transfer pending delivery must be preserved");
+    }
+
+    fn submit_raw(store: &SqliteStore, marker_id: MarkerId, delivery_id: DeliveryId) -> Value {
+        call(
+            store,
+            methods::method::DELIVERY_SUBMIT,
+            serde_json::json!({"delivery": {
+                "delivery_id": delivery_id,
+                "marker_id": marker_id,
+                "execution_id": ExecutionId::new(),
+                "expected_generation": 0,
+                "address": {"kind": "participant", "participant_id": ParticipantId::new()},
+                "mode": "normal",
+                "payload_ref": "test/task",
+                "payload_digest": format!("sha256:{}", "0".repeat(64))
+            }}),
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn submit_replay_preserves_progressed_state() {
+        let (store, mid) = store_with_marker();
+        let did = DeliveryId::new();
+        submit_raw(&store, mid, did);
+        call(
+            &store,
+            methods::method::DELIVERY_TRANSITION,
+            serde_json::json!({"delivery_id": did, "event": {"event": "native_accepted"}, "actor": "test"}),
+        )
+        .unwrap();
+        call(
+            &store,
+            methods::method::DELIVERY_COMPLETE,
+            serde_json::json!({"delivery_id": did, "result_ref": "reply:42"}),
+        )
+        .unwrap();
+        // Replaying the same delivery_id must return the recorded
+        // terminal state, never regress it to Pending.
+        let res = submit_raw(&store, mid, did);
+        assert_eq!(res["replayed"], true);
+        assert_eq!(res["state"], "consumed");
+        let got = call(
+            &store,
+            methods::method::DELIVERY_GET,
+            serde_json::json!({"delivery_id": did}),
+        )
+        .unwrap();
+        assert_eq!(got["delivery"]["result_ref"], "reply:42");
+    }
+
+    #[test]
+    fn create_marker_rejects_anchor_with_empty_source_ref() {
+        let store = SqliteStore::in_memory().unwrap();
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {
+                "objective_anchor": {
+                    "source_kind": "git",
+                    "source_ref": "",
+                    "revision": "abc123",
+                    "content_digest": format!("sha256:{}", "1".repeat(64)),
+                    "acceptance_refs": ["task:x"]
+                },
+                "policy_ref": "test"
+            }}),
+        )
+        .with_operation(OperationId::new());
+        let err = dispatch(&store, &req).unwrap_err();
+        assert_eq!(err.mace_code, Some(ErrorCode::InvalidArgument));
+    }
+
+    #[test]
+    fn create_marker_accepts_unspecified_sentinel() {
+        let store = SqliteStore::in_memory().unwrap();
+        // What the CLI sends when --anchor is omitted.
+        let req = JsonRpcRequest::new(
+            methods::method::ADMIN_MARKER_CREATE,
+            serde_json::json!({"marker": {
+                "objective_anchor": {
+                    "source_kind": "unspecified",
+                    "source_ref": "",
+                    "revision": "0",
+                    "content_digest": format!("sha256:{}", "0".repeat(64)),
+                    "acceptance_refs": []
+                },
+                "policy_ref": "test"
+            }}),
+        )
+        .with_operation(OperationId::new());
+        let res = dispatch(&store, &req).unwrap();
+        let mid: MarkerId = serde_json::from_value(res["marker_id"].clone()).unwrap();
+        let got = call(
+            &store,
+            methods::method::ADMIN_MARKER_GET,
+            serde_json::json!({"marker_id": mid}),
+        )
+        .unwrap();
+        assert_eq!(got["marker"]["objective_anchor"]["source_kind"], "admin");
     }
 }

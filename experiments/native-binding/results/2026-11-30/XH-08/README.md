@@ -20,7 +20,7 @@
 - 実タスク: `calc.py` に `is_even(n)` と `test_is_even` を追加し pytest を通して
   commit（`TASK.md` 参照）
 
-## プロンプト（全文は `pa-prompt.txt` / `pb-prompt.txt`）
+## プロンプト（全文は `prompts/pa-prompt.txt` / `prompts/pb-prompt.txt`）
 
 - PA: 「participant A として TASK2.md の作業指示を B に deliver し、完了を
   待って結果を自分で検証せよ。正しいコマンドは自分で調べよ」— コマンド・
@@ -30,7 +30,7 @@
 
 ## Run 1（失敗→欠陥発見、証跡として保持）
 
-- PB run-1（`pb-run1.log`）: プロンプトが「may be delivered」と弱く、repo 内の
+- PB run-1（`logs/pb-run1.log`）: プロンプトが「may be delivered」と弱く、repo 内の
   `TASK.md` を発見して **delivery なしで作業を完遂**（clamp 実装・commit
   `7d184e9`）。その後 `mace_status`/`mace_await`/`mace_complete` を自発呼出
   しようとしたが、全て **`Tool result declared output without an output schema`**
@@ -64,10 +64,10 @@
    `python -m pytest -q` **2 passed** → `git commit 634ed72`。
 5. **結果返却**: PB が **`mace_complete`**（native tool、自発選択）で
    `result_ref=reply:commit=634ed7218118b485dffa626e0d6ff9930d2f6e7b` を報告
-   → state **`consumed`**（`d-task.json`）。
+   → state **`consumed`**（`state/d-task.json`）。
 6. **originator 側検証**: PA が `mace_await` で `consumed` を捕捉後、
    **自分で** `git log` / `pytest` / `mace delivery get` を実行して結果を
-   独立検証し、delivery id・final state・commit sha を報告（`pa.log` 末尾）。
+   独立検証し、delivery id・final state・commit sha を報告（`logs/pa.log` 末尾）。
 
 ## 判定
 
@@ -89,10 +89,11 @@
 
 ## 証跡ファイル
 
-- `pa-prompt.txt` / `pb-prompt.txt`: 使用した非誘導プロンプト全文
-- `pa.log`: PA（送信側 opencode）の全出力 — CLI 探索・send・await・検証
-- `pb.log`: PB run-2 の全出力 — tool 自発選択・await・作業・complete
-- `pb-run1.log`: run-1（バイパス + output schema 欠陥の発見経緯）
-- `pa2.log` / `pa3.log`: claude-code OAuth 失効 / codex usage limit の記録
-- `d-task.json`: delivery `63cb7afa…` の最終状態（consumed + result_ref）
-- `marker-final.json` / `git-log.txt` / `TASK.md` / `ids.env` / `serve.log`
+- `prompts/pa-prompt.txt` / `prompts/pb-prompt.txt`: 使用した非誘導プロンプト全文
+- `logs/pa.log`: PA（送信側 opencode）の全出力 — CLI 探索・send・await・検証
+- `logs/pb.log`: PB run-2 の全出力 — tool 自発選択・await・作業・complete
+- `logs/pb-run1.log`: run-1（バイパス + output schema 欠陥の発見経緯）
+- `logs/pa2.log` / `logs/pa3.log`: claude-code OAuth 失効 / codex usage limit の記録
+- `logs/serve.log` / `logs/git-log.txt`
+- `state/d-task.json`: delivery `63cb7afa…` の最終状態（consumed + result_ref）
+- `state/marker-final.json` / `state/ids.env` / `TASK.md`

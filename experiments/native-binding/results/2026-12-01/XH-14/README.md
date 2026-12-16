@@ -70,7 +70,7 @@ codex-rs `shared_options.rs` の `take_auto_review_config_overrides` と同値�
 
 ## 証跡ファイル
 
-- `pa-xh14-resume.log`: resume session の全出力（MCP tool 呼出ログを含む。
+- `pa-resume.log`: resume session の全出力（MCP tool 呼出ログを含む。
   `mcp: mace/mace_*` 行が tool 使用の一次証跡、`exec` 行なし）
 - delivery `d49fb231-2a69-49d5-985e-ece2ae0bd127`: consumed、
   result_ref=`smoke:xh14-resume-check-ok`（authority.db 一次証跡、

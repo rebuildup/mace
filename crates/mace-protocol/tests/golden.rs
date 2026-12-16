@@ -118,7 +118,7 @@ fn response_result(frame: &Value) -> Value {
 
 #[test]
 fn invocation_request_fixture() {
-    let frames = decode_all(&fixture("invocation-request.jsonl"));
+    let frames = decode_all(&fixture("methods/invocation-request.jsonl"));
     assert_eq!(frames.len(), 2);
     let req = request_params(&frames[0]);
     let params: InvocationRequestParams = serde_json::from_value(req).unwrap();
@@ -154,7 +154,7 @@ fn invocation_payload_union_is_exclusive() {
 
 #[test]
 fn execution_lifecycle_fixture() {
-    let frames = decode_all(&fixture("execution-lifecycle.jsonl"));
+    let frames = decode_all(&fixture("methods/execution-lifecycle.jsonl"));
     assert_eq!(frames.len(), 12);
     let methods = [
         method::EXECUTION_PREPARE,
@@ -199,7 +199,7 @@ fn execution_lifecycle_fixture() {
 
 #[test]
 fn artifact_advisory_fixture() {
-    let frames = decode_all(&fixture("artifact-advisory.jsonl"));
+    let frames = decode_all(&fixture("methods/artifact-advisory.jsonl"));
     assert_eq!(frames.len(), 4);
     let av: ArtifactVerifyParams = serde_json::from_value(request_params(&frames[0])).unwrap();
     assert_eq!(av.required_artifacts.len(), 1);
@@ -213,7 +213,7 @@ fn artifact_advisory_fixture() {
 
 #[test]
 fn host_ops_fixture() {
-    let frames = decode_all(&fixture("host-ops.jsonl"));
+    let frames = decode_all(&fixture("methods/host-ops.jsonl"));
     assert_eq!(frames.len(), 4);
     let ha: HostAttachParams = serde_json::from_value(request_params(&frames[0])).unwrap();
     assert_eq!(ha.identity.protocol_version, PROTOCOL_VERSION);
@@ -252,7 +252,7 @@ fn hello_compatibility_is_explicit() {
 
 #[test]
 fn delivery_ops_fixture() {
-    let frames = decode_all(&fixture("delivery-ops.jsonl"));
+    let frames = decode_all(&fixture("methods/delivery-ops.jsonl"));
     assert_eq!(frames.len(), 12);
     let methods = [
         method::DELIVERY_INSPECT,
@@ -291,7 +291,7 @@ fn delivery_ops_fixture() {
 
 #[test]
 fn events_streams_fixture() {
-    let frames = decode_all(&fixture("events-streams.jsonl"));
+    let frames = decode_all(&fixture("methods/events-streams.jsonl"));
     assert_eq!(frames.len(), 7);
     // First frame is a notification: no id, no response.
     let note: JsonRpcNotification = serde_json::from_value(frames[0].clone()).unwrap();
@@ -315,7 +315,7 @@ fn events_streams_fixture() {
 
 #[test]
 fn evidence_record_fixture() {
-    let frames = decode_all(&fixture("evidence-record.jsonl"));
+    let frames = decode_all(&fixture("methods/evidence-record.jsonl"));
     assert_eq!(frames.len(), 2);
     let ep: EvidenceRecordParams = serde_json::from_value(request_params(&frames[0])).unwrap();
     assert_eq!(
@@ -328,7 +328,7 @@ fn evidence_record_fixture() {
 
 #[test]
 fn admin_ops_fixture_covers_provisional_surface() {
-    let frames = decode_all(&fixture("admin-ops.jsonl"));
+    let frames = decode_all(&fixture("methods/admin-ops.jsonl"));
     assert_eq!(frames.len(), 26);
     for pair in frames.chunks_exact(2) {
         let req: JsonRpcRequest = serde_json::from_value(pair[0].clone()).unwrap();
@@ -403,7 +403,7 @@ fn negative_fixtures_are_rejected() {
     assert!(serde_json::from_value::<JsonRpcRequest>(v).is_err());
 
     // Non-negative counters reject negatives at deserialization.
-    let neg = fixture_neg("negative-counter.json");
+    let neg = fixture_neg("counter.json");
     let (v, _) = decode_frame(neg.as_bytes()).unwrap().unwrap();
     assert!(serde_json::from_value::<NonNegativeI64>(v).is_err());
 

@@ -345,6 +345,12 @@ fn admin_cli_unreachable_authority_exit_3() {
     )
     .unwrap();
     let dead_arg = format!("--endpoint={}", dead_ep.display());
-    let out = mace(&s, &[&dead_arg, "marker", "list", "--json"]);
+    // Autostart would spawn a fresh authority on connect failure; disable
+    // it so this exercises the unreachable-endpoint path (#399 daemon).
+    let mut cmd = Command::new(MACE);
+    cmd.args([dead_arg.as_str(), "marker", "list", "--json"])
+        .env("MACE_AUTHORITY_AUTOSTART", "0");
+    s.isolate(&mut cmd);
+    let out = cmd.output().expect("failed to spawn mace");
     assert_eq!(out.status.code(), Some(3));
 }

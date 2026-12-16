@@ -64,6 +64,8 @@ fn marker_fixture(status: MarkerStatus) -> Marker {
             None
         },
         committed_transfer_id: None,
+        transfer_started_at: None,
+        current_term: None,
         revision: 0,
     }
 }

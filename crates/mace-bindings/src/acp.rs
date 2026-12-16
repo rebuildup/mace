@@ -241,7 +241,11 @@ impl AcpClient {
             if remaining.is_zero() {
                 return Err(AcpError::Timeout(format!("response id={want_id}")));
             }
-            let msg = match self.recv(remaining.min(Duration::from_secs(5))) {
+            // Wait for the full remaining turn budget: a fixed per-message gap
+            // falsely fails turns when a live harness is silent during slow
+            // cold starts or long inference (#311). The loop-top deadline check
+            // still produces the timeout error.
+            let msg = match self.recv(remaining) {
                 Ok(Some(v)) => v,
                 Ok(None) => return Err(AcpError::Closed),
                 Err(AcpError::Timeout(_)) => continue,
